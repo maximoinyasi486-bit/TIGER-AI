@@ -1,6 +1,7 @@
-"""Typed task lifecycle contracts for TIGER AI."""
+"""Typed task lifecycle and durable checkpoint contracts for TIGER AI."""
 from datetime import datetime,timezone
 from enum import StrEnum
+from typing import Any
 from uuid import UUID,uuid4
 from pydantic import BaseModel,ConfigDict,Field
 class TaskStatus(StrEnum):
@@ -20,9 +21,23 @@ class TaskRecord(BaseModel):
  status:TaskStatus=TaskStatus.QUEUED
  budget:ExecutionBudget=Field(default_factory=ExecutionBudget)
  created_at:datetime=Field(default_factory=lambda:datetime.now(timezone.utc))
+ updated_at:datetime=Field(default_factory=lambda:datetime.now(timezone.utc))
  owner_id:UUID|None=None
  workspace_id:UUID|None=None
-_ALLOWED={TaskStatus.QUEUED:{TaskStatus.PLANNING,TaskStatus.CANCELLED},TaskStatus.PLANNING:{TaskStatus.RUNNING,TaskStatus.WAITING_APPROVAL,TaskStatus.FAILED,TaskStatus.CANCELLED},TaskStatus.RUNNING:{TaskStatus.WAITING_APPROVAL,TaskStatus.SUCCEEDED,TaskStatus.FAILED,TaskStatus.CANCELLED},TaskStatus.WAITING_APPROVAL:{TaskStatus.RUNNING,TaskStatus.CANCELLED},TaskStatus.SUCCEEDED:set(),TaskStatus.FAILED:set(),TaskStatus.CANCELLED:set()}
+ resume_checkpoint_id:UUID|None=None
+class CheckpointCreate(BaseModel):
+ state:dict[str,Any]
+class TaskCheckpoint(BaseModel):
+ checkpoint_id:UUID=Field(default_factory=uuid4)
+ task_id:UUID
+ sequence:int=Field(ge=1)
+ state:dict[str,Any]
+ created_at:datetime=Field(default_factory=lambda:datetime.now(timezone.utc))
+class TaskEventPage(BaseModel):
+ events:list[dict[str,Any]]
+ next_cursor:int|None=None
+ has_more:bool
+_ALLOWED={TaskStatus.QUEUED:{TaskStatus.PLANNING,TaskStatus.CANCELLED},TaskStatus.PLANNING:{TaskStatus.RUNNING,TaskStatus.WAITING_APPROVAL,TaskStatus.FAILED,TaskStatus.CANCELLED},TaskStatus.RUNNING:{TaskStatus.WAITING_APPROVAL,TaskStatus.SUCCEEDED,TaskStatus.FAILED,TaskStatus.CANCELLED},TaskStatus.WAITING_APPROVAL:{TaskStatus.RUNNING,TaskStatus.CANCELLED},TaskStatus.FAILED:{TaskStatus.QUEUED},TaskStatus.SUCCEEDED:set(),TaskStatus.CANCELLED:set()}
 def transition_task(task,next_status):
  if next_status not in _ALLOWED[task.status]:raise ValueError(f"Invalid task transition: {task.status} -> {next_status}")
- return task.model_copy(update={"status":next_status})
+ return task.model_copy(update={"status":next_status,"updated_at":datetime.now(timezone.utc)})
