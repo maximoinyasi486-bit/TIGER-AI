@@ -106,3 +106,14 @@ Deployment requirement: configure `TIGER_AI_AUTH_SECRET` with a random secret of
 - [x] Added tests for exhausted limits, zero allowances, invalid checkpoint counters, and resumed elapsed-time enforcement.
 - [x] GitHub Actions Backend CI run [48315310656](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48315310656) passed: 38 tests, 5 warnings.
 - [ ] The tracker is not yet wired into a background worker; end-to-end execution, cancellation during an in-flight tool, worker retries and crash-safe resume remain open.
+
+
+## Durable worker lifecycle foundation — 2026-12-09
+- [x] Added atomic SQLite task claiming using a write transaction so concurrent workers do not claim the same queued task.
+- [x] Added exact checkpoint lookup by checkpoint ID, scoped to the task owner and workspace.
+- [x] Added a cooperative `TaskWorker` that transitions queued → planning → running → succeeded/failed, restores checkpoint state, and persists lifecycle events.
+- [x] Added a task execution context for budget snapshots, bounded checkpoint writes, and owner cancellation checks between executor operations.
+- [x] Added worker tests for successful execution, exact checkpoint resume after failure, cancellation, budget exhaustion, and duplicate claims.
+- [x] Backend CI run [48316327692](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48316327692) passed: **43 tests, 5 warnings**.
+- [ ] Production worker process supervision, leases/heartbeats, recovery of tasks stranded by process death, in-flight tool interruption, and automatic retry classification remain incomplete.
+- [ ] No real model inference or built-in planner/tool adapter is claimed; the worker accepts an injected executor.
