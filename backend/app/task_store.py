@@ -1,6 +1,7 @@
 from __future__ import annotations
 """SQLite persistence for accounts, workspaces, tasks, events and checkpoints."""
 import json,sqlite3
+from datetime import datetime,timezone
 from pathlib import Path
 from uuid import UUID,uuid4
 from .tasking import TaskCheckpoint,TaskRecord,TaskStatus,transition_task
@@ -99,7 +100,7 @@ class SQLiteTaskStore:
   terminal=task.status in {TaskStatus.SUCCEEDED,TaskStatus.FAILED,TaskStatus.CANCELLED}
   with self._connect() as c:
    c.execute("BEGIN IMMEDIATE")
-   cur=c.execute("UPDATE tasks SET payload=?,lease_owner=?,lease_expires_at=? WHERE task_id=? AND owner_user_id=? AND workspace_id=? AND lease_owner=? AND lease_expires_at>? AND json_extract(payload,'$.status') IN (?,?)",(p,None if terminal else str(worker_id),None if terminal else (now+timedelta(seconds=60)).isoformat(),str(task.task_id),str(uid),str(wid),str(worker_id),now,TaskStatus.PLANNING.value,TaskStatus.RUNNING.value))
+   cur=c.execute("UPDATE tasks SET payload=?,lease_owner=?,lease_expires_at=? WHERE task_id=? AND owner_user_id=? AND workspace_id=? AND lease_owner=? AND lease_expires_at>? AND json_extract(payload,'$.status') IN (?,?)",(p,None if terminal else str(worker_id),None if terminal else (now+timedelta(seconds=60)).isoformat(),str(task.task_id),str(uid),str(wid),str(worker_id),now.isoformat(),TaskStatus.PLANNING.value,TaskStatus.RUNNING.value))
    if cur.rowcount!=1:raise TaskNotFoundError("Worker lease lost; stale worker is fenced")
    c.execute("INSERT INTO task_events(task_id,event_type,payload,created_at) VALUES(?,?,?,?)",(str(task.task_id),event_type,p,task.updated_at.isoformat()))
   return task
@@ -133,8 +134,12 @@ class SQLiteTaskStore:
    rows=c.execute("SELECT event_id,event_type,payload,created_at FROM task_events WHERE task_id=? AND event_id>? ORDER BY event_id LIMIT ?",(str(tid),after_event_id,limit+1)).fetchall()
   has_more=len(rows)>limit;rows=rows[:limit]
   return {"events":[dict(x) for x in rows],"next_cursor":rows[-1]["event_id"] if rows else None,"has_more":has_more}
- def create_checkpoint(self,tid,uid,wid,state,created_at):
+ def create_checkpoint(self,tid,uid,wid,state,created_at,worker_id=None):
   with self._connect() as c:
+   if worker_id is not None:
+    c.execute("BEGIN IMMEDIATE")
+    live=c.execute("SELECT 1 FROM tasks WHERE task_id=? AND owner_user_id=? AND workspace_id=? AND lease_owner=? AND lease_expires_at>? AND json_extract(payload,'$.status')=?",(str(tid),str(uid),str(wid),str(worker_id),datetime.now(timezone.utc).isoformat(),TaskStatus.RUNNING.value)).fetchone()
+    if live is None:raise TaskNotFoundError("Worker lease lost; checkpoint write fenced")
    row=c.execute("SELECT 1 FROM tasks WHERE task_id=? AND owner_user_id=? AND workspace_id=?",(str(tid),str(uid),str(wid))).fetchone()
    if row is None:raise TaskNotFoundError(str(tid))
    seq=int(c.execute("SELECT COALESCE(MAX(sequence),0)+1 AS n FROM task_checkpoints WHERE task_id=?",(str(tid),)).fetchone()["n"])
