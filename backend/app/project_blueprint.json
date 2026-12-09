@@ -270,7 +270,8 @@
         {
           "id": "sandbox_tests",
           "name": "Sandboxed tests, linting and static analysis",
-          "status": "not_started"
+          "status": "in_progress",
+          "note": "Added opt-in coding.tests.run backed by Docker Engine API. It executes only fixed pytest commands in a non-root container with network disabled, read-only root filesystem/workspace snapshot, dropped Linux capabilities, no-new-privileges and CPU/memory/PID/time limits. Snapshot excludes credentials, symlinks and generated folders. CI tests and an isolated-host integration test remain pending; no Docker socket/image is configured on Render, so the capability is not active there."
         },
         {
           "id": "pr_review",
