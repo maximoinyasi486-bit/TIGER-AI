@@ -12,7 +12,7 @@ from backend.app.research import (
     research_fetcher_from_env,
     validate_research_url,
 )
-from backend.app.tool_gateway import ToolGateway
+from backend.app.tool_gateway import ToolArgumentError, ToolGateway
 
 
 def test_url_validation_requires_exact_allowlisted_https_host():
