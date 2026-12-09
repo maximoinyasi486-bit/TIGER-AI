@@ -114,18 +114,18 @@
         {
           "id": "task_api",
           "name": "Task create/list/detail APIs",
-          "status": "not_started"
+          "status": "completed"
         },
         {
           "id": "task_persistence",
           "name": "Persistent task state and event history",
-          "status": "not_started"
+          "status": "completed"
         },
         {
           "id": "budgets_and_cancel",
           "name": "Cancellation, retries and bounded execution budgets",
           "status": "in_progress",
-          "note": "Task lifecycle contracts and budget validation exist; runtime enforcement and APIs remain."
+          "note": "SQLite persistence, task cancellation, event history and hard budget contracts exist; runtime execution-budget enforcement, retry worker and resume remain."
         },
         {
           "id": "mobile_dashboard",
@@ -364,10 +364,11 @@
     }
   ],
   "next_required_work": [
-    "Implement structured planning contracts and acceptance criteria",
-    "Implement supervisor orchestration over bounded task steps",
-    "Add tests for dependency ordering, blocked steps, cancellation and budget exhaustion",
-    "Update PROGRESS.md and this blueprint only from verified CI evidence"
+    "Add authenticated user/workspace identity and enforce task ownership on every task and event endpoint",
+    "Add task update timestamps, event pagination and durable checkpoint/resume contracts",
+    "Implement runtime enforcement for step, tool-call, retry and wall-clock budgets",
+    "Connect structured planner and supervisor to the project blueprint with dependency-aware execution",
+    "Update phase status only after CI and acceptance evidence"
   ],
   "feature_coverage": {
     "policy": "This is a capability-completeness target, not a claim of feature parity with proprietary implementations. Every item is tracked as planned/in_progress/verified and must pass its own acceptance tests.",
