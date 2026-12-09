@@ -48,3 +48,21 @@ Only mark a check complete after the corresponding GitHub operation or test outp
 - [ ] Latest CI for the phase-control update is still running; do not mark the newest commit green until run `48310708487` completes.
 
 The feature matrix is a target inventory, not a claim that these features already exist. Each feature remains planned until its implementation and acceptance tests are verified.
+
+
+## Persistent task workspace implementation — 2026-12-09
+- [x] Added SQLite-backed task records and append-only lifecycle event storage.
+- [x] Added task create, list, detail, event-history, and cancellation API endpoints.
+- [x] Added bounded list pagination and 404/409 handling for missing or invalid task operations.
+- [x] Added API tests for create/list/detail, persistence across store reopen, event history, cancellation, and unknown tasks.
+- [x] GitHub Actions CI passed on run `48311697485` for commit `681bae6908634d91a55add5251fc327448b1dbdf`.
+- [x] Updated the machine-readable blueprint to mark task API and SQLite persistence complete.
+- [ ] Authentication and user/workspace ownership are not implemented; current task endpoints are a single-workspace development foundation and must not be exposed as a multi-user service.
+- [ ] Runtime execution, retries, worker scheduling, budget enforcement, and checkpoint resume are not implemented.
+- [ ] No real model inference provider is connected; planner and tool contracts do not yet constitute autonomous execution.
+
+## Next verified work
+1. Add authentication and workspace-scoped task ownership before multi-user exposure.
+2. Add task lifecycle timestamps, event pagination, and checkpoint/resume.
+3. Implement runtime budget enforcement and worker execution.
+4. Upgrade the planner/supervisor to dependency-aware orchestration driven by the canonical project blueprint.
