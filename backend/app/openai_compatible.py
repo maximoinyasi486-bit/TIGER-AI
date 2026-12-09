@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import ipaddress
 import os
+import re
 from urllib.parse import urlsplit
 
 import httpx
@@ -16,6 +17,23 @@ from .providers import ModelCapability, ModelRequest, ModelResponse
 
 class ProviderRequestError(RuntimeError):
     """A configured inference provider returned an unusable response."""
+
+
+def _safe_provider_error_metadata(response: httpx.Response) -> str:
+    """Return only short, structured identifiers; never expose provider messages."""
+    try:
+        body = response.json()
+    except ValueError:
+        return ""
+    error = body.get("error") if isinstance(body, dict) else None
+    if not isinstance(error, dict):
+        return ""
+    parts = []
+    for key in ("code", "type", "param"):
+        value = error.get(key)
+        if isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_.:-]{1,64}", value):
+            parts.append(f"{key}={value}")
+    return f" ({', '.join(parts)})" if parts else ""
 
 
 class OpenAICompatibleProvider:
@@ -140,12 +158,14 @@ class OpenAICompatibleProvider:
                 response.raise_for_status()
                 return response
             except httpx.HTTPStatusError as error:
-                # Report only status metadata. Never log provider response bodies,
-                # request headers, prompts, or credentials.
+                # Include only status and allowlisted structured identifiers. Never
+                # expose provider messages, response bodies, prompts, or credentials.
                 status = error.response.status_code
                 reason = error.response.reason_phrase or "Unknown"
+                metadata = _safe_provider_error_metadata(error.response)
                 raise ProviderRequestError(
-                    f"Inference request to {self.provider_id} failed: HTTP {status} {reason}"
+                    f"Inference request to {self.provider_id} (model {self.model_id}) "
+                    f"failed: HTTP {status} {reason}{metadata}"
                 ) from error
             except httpx.HTTPError as error:
                 raise ProviderRequestError(
