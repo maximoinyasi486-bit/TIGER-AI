@@ -81,3 +81,13 @@ Prioritize small models and remote inference where free access is available. Kee
 
 ## Verified checkpoint — 2026-12-09
 The persistent task workspace API and SQLite event history passed GitHub Actions run `48311697485`. Authentication, tenant isolation, background execution, runtime budget enforcement, retries, and resumability remain open gates; do not expose this development API as a multi-user production service yet.
+
+
+## Authentication checkpoint — 2026-12-09
+- [x] Registration/login with salted PBKDF2 password hashes and signed expiring bearer tokens.
+- [x] Authenticated task APIs scoped to a user's workspace.
+- [x] Cross-user read, event, and cancellation isolation tests passed (CI runs `48312934865` and `48312941154`).
+- [ ] Production auth hardening (rate limits, email verification/recovery, token revocation/refresh) and security review.
+- [ ] Resume/checkpoint support, background workers, runtime budget enforcement, and dashboard remain open.
+
+Deployment requirement: configure `TIGER_AI_AUTH_SECRET` with a random secret of at least 32 bytes. SQLite remains single-process only; do not enable multi-worker production deployment until moved to a shared database.
