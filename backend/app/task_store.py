@@ -82,13 +82,13 @@ class SQLiteTaskStore:
    if cur.rowcount==0:raise TaskNotFoundError(str(task.task_id))
    c.execute("INSERT INTO task_events(task_id,event_type,payload,created_at) VALUES(?,?,?,?)",(str(task.task_id),event_type,p,task.updated_at.isoformat()))
   return task
- def claim_next_task(self,worker_id,lease_seconds=60):
-  """Atomically claim a queued task and establish a time-limited worker lease."""
+ def claim_next_task(self,worker_id,lease_seconds=60,require_plan=False):
+  """Atomically claim queued work; plan workers can skip tasks not yet planned."""
   from datetime import datetime,timedelta,timezone
   now=datetime.now(timezone.utc);expires=(now+timedelta(seconds=lease_seconds)).isoformat()
   with self._connect() as c:
    c.execute("BEGIN IMMEDIATE")
-   row=c.execute("SELECT payload FROM tasks WHERE json_extract(payload,'$.status')=? ORDER BY created_at,task_id LIMIT 1",(TaskStatus.QUEUED.value,)).fetchone()
+   row=c.execute("SELECT t.payload FROM tasks t WHERE json_extract(t.payload,'$.status')=? AND (?=0 OR EXISTS(SELECT 1 FROM task_plans p WHERE p.task_id=t.task_id AND p.owner_user_id=t.owner_user_id AND p.workspace_id=t.workspace_id)) ORDER BY t.created_at,t.task_id LIMIT 1",(TaskStatus.QUEUED.value,1 if require_plan else 0)).fetchone()
    if row is None:return None
    task=TaskRecord.model_validate_json(row["payload"])
    claimed=transition_task(task,TaskStatus.PLANNING)
