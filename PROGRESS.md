@@ -468,3 +468,10 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Implemented optional token-backed `github.repo.branch.create` and `github.repo.file.write`; both require explicit approval and remote writes are restricted to `tiger-ai/<current task UUID>` branches. Sensitive paths and arbitrary/main branches are rejected.
 - [x] GitHub Actions Backend CI run [48388890093](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48388890093) passed **178 tests, 9 warnings, 7.21 seconds**, including GitHub API mock tests, allowlist/path checks, approval gating and task-branch write restrictions. No GitHub token has been configured in Render, so remote writes are not yet enabled or live-verified.
 - [ ] Full GitHub OAuth/App installation, multi-file patching, diff/PR review, terminal execution sandbox and test runner remain incomplete.
+
+
+## Static coding validation — 2026-12-09
+- [x] Added `coding.code.validate` read-only tool for bounded Python, JSON, TOML and XML parsing in the authenticated workspace.
+- [x] Validation skips sensitive paths, symlinks, generated folders and oversized files. It does not import/execute project code or run arbitrary shell commands.
+- [ ] CI validation and live API capability check pending.
+- [ ] A genuinely isolated test/command sandbox is still required before arbitrary test execution is enabled.
