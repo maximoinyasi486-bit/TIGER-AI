@@ -27,16 +27,16 @@ This matrix makes the product target explicit so the project can track what exis
 
 | ID | Capability | Planned phase | Current status |
 |---|---|---:|---|
-| C01 | Least-privilege GitHub authentication and repository connection | 4 | Planned |
-| C02 | Repository tree and AGENTS.md/README/instruction discovery | 4 | Planned |
-| C03 | Code search, symbol navigation and architecture understanding | 4 | Planned |
+| C01 | Least-privilege GitHub authentication and repository connection | 4 | In progress (exact repository allowlist and optional server-side token are supported; GitHub App/OAuth installation and permission lifecycle remain pending) |
+| C02 | Repository tree and AGENTS.md/README/instruction discovery | 4 | In progress (allowlisted GitHub tree inspection discovers instruction files; mocked API/permission tests passed in CI run 48388890093 (178 passed); live repository validation pending) |
+| C03 | Code search, symbol navigation and architecture understanding | 4 | In progress (bounded `coding.code.search` searches source-like UTF-8 files already present in the authenticated workspace and returns file paths/line numbers; GitHub repository indexing and symbol navigation remain pending) |
 | C04 | Issue/bug diagnosis, root-cause analysis and implementation plan | 4 | Planned |
-| C05 | Multi-file edits on isolated task branches | 4 | Planned |
+| C05 | Multi-file edits on isolated task branches | 4 | In progress (approval-gated remote writes are restricted to a per-task `tiger-ai/<task UUID>` branch; multi-file patch orchestration and live validation pending) |
 | C06 | Terminal/command execution in disposable resource-limited sandbox | 4 | Planned |
 | C07 | Tests, lint, type checks, builds and static analysis | 4 | Planned |
 | C08 | Debugging from logs, stack traces and failing tests | 4 | Planned |
 | C09 | Diff review, code review and security review | 4 | Planned |
-| C10 | Git branches, commits and conflict handling | 4 | Planned |
+| C10 | Git branches, commits and conflict handling | 4 | In progress (task-scoped branch creation and file commits are implemented behind explicit approval; conflict recovery and PR lifecycle pending) |
 | C11 | Pull-request creation and iterative review fixes | 4 | Planned |
 | C12 | CI monitoring and evidence-backed completion reports | 4 | Planned |
 | C13 | Large task decomposition, checkpoints and safe resume | 5 | Planned |
@@ -91,3 +91,12 @@ At the start of each work session, the agent must read `backend/app/project_blue
 - Probe behavior is tested with deterministic HTTP transports: expected model-list path, bearer header transport, redirect rejection and connection-error handling.
 - Backend CI run [48358307515](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48358307515) passed **164 tests, 9 warnings, 6.83 seconds**.
 - Tests do not claim live provider reachability or inference; a real endpoint remains a release gate.
+
+| C11 | Safe static syntax/config validation | 4 | Verified in CI (182 tests passed; Python, JSON, TOML and XML parsing; does not execute code) |
+| C12 | Isolated test/command execution sandbox | 4 | CI verified (197 tests passed; fixed-command Docker pytest runner is approval-gated and hardened; real Docker Engine integration pending; not configured on Render) |
+
+| C13 | Python symbol navigation (classes/functions/methods) | 4 | Verified in CI (186 tests passed; AST-only, non-executing Python symbol navigation) |
+
+| C14 | Approval-gated draft pull request creation | 4 | Verified in CI (189 tests passed; approval-gated, task-scoped, default-base draft PR; live token-backed API not enabled) |
+
+| C15 | Approval-gated atomic multi-file repository patch | 4 | Verified in CI (192 tests passed; one atomic Git Trees/Commits commit, approval-gated; no live token) |

@@ -242,7 +242,7 @@
     {
       "id": "phase_4",
       "name": "Codex-like software engineering",
-      "status": "not_started",
+      "status": "in_progress",
       "goal": "Inspect, modify, test and prepare repository changes safely.",
       "deliverables": [
         {
@@ -253,7 +253,8 @@
         {
           "id": "repo_mapper",
           "name": "Repository and instruction-file inspection",
-          "status": "not_started"
+          "status": "in_progress",
+          "note": "Added allowlist-scoped GitHub repository inspection and bounded UTF-8 file reads. Tools discover repository tree and AGENTS.md/README instructions. Automated tests are being added; OAuth/App installation, repository checkout and complete code search/symbol navigation remain pending."
         },
         {
           "id": "engineering_planner",
@@ -263,17 +264,55 @@
         {
           "id": "branch_editor",
           "name": "Branch-scoped code editing",
-          "status": "not_started"
+          "status": "in_progress",
+          "note": "Added optional server-token-backed GitHub tools that create tiger-ai/<task UUID> branches and write only to the current task's branch. Both branch creation and file writes require explicit approval; main/arbitrary branches and sensitive paths are rejected. Token configuration and end-to-end live GitHub write validation remain pending."
         },
         {
           "id": "sandbox_tests",
           "name": "Sandboxed tests, linting and static analysis",
-          "status": "not_started"
+          "status": "in_progress",
+          "note": "CI-verified by run 48394448158: 197 passed, 9 warnings, 8.19 seconds. The opt-in coding.tests.run tool uses fixed pytest invocation in Docker with network disabled, non-root UID, read-only snapshot, no Linux capabilities, no-new-privileges and CPU/memory/PID/time bounds. Snapshot filters secrets, symlinks and generated folders. Real Docker Engine integration and deployment configuration remain pending; no Docker socket/image is configured on Render."
         },
         {
           "id": "pr_review",
           "name": "Diff review and pull-request creation",
           "status": "not_started"
+        },
+        {
+          "id": "workspace_code_search",
+          "name": "Bounded source-code search in authenticated workspaces",
+          "status": "completed",
+          "note": "Verified bounded coding.code.search in authenticated workspaces. CI run 48387805299 passed 171 tests, including workspace isolation, case matching, match bounds and exclusion of credentials/generated directories/symlinks. This completes workspace-local search only; GitHub repository indexing and symbol navigation remain pending."
+        },
+        {
+          "id": "github_repository_tools",
+          "name": "Allowlisted GitHub repository inspection, file reads and task-branch writes",
+          "status": "in_progress",
+          "note": "Added allowlist-scoped GitHub tree/file reads and optional token-backed task-branch create/write tools. CI run 48388890093 passed 178 tests including allowlist/path protections, bounded UTF-8 reads, approval-gated writes, per-task branch enforcement and credential transport. No Render GitHub token is configured, so live remote writes remain disabled and unverified; GitHub App/OAuth and PR lifecycle remain pending."
+        },
+        {
+          "id": "static_code_validation",
+          "name": "Non-executing syntax and configuration validation",
+          "status": "completed",
+          "note": "Verified by Backend CI run 48389846289: 182 passed, 9 warnings, 6.02 seconds. The tool statically parses bounded Python, JSON, TOML and XML files, skips sensitive/generated/symlinked paths and explicitly does not execute project code. A process/network-isolated test sandbox remains a separate pending milestone."
+        },
+        {
+          "id": "python_symbol_navigation",
+          "name": "Static Python class/function/method navigation",
+          "status": "completed",
+          "note": "Verified in Backend CI run 48390761469: 186 passed, 9 warnings, 7.69 seconds. AST-only symbol search locates Python classes, functions, async functions and class methods with source lines; bounded scanning and truncation reporting are covered. It does not import or execute project code."
+        },
+        {
+          "id": "draft_pull_request_creation",
+          "name": "Approval-gated task draft pull request creation",
+          "status": "completed",
+          "note": "Verified by Backend CI run 48391685039: 189 passed, 9 warnings, 6.34 seconds. Tests prove task-scoped head, default-branch-only base, draft-only creation, approval required before any API call, allowlist enforcement, and no registration without a server token. Live GitHub PR creation remains unverified until the server-side token is configured."
+        },
+        {
+          "id": "atomic_multi_file_patches",
+          "name": "Approval-gated atomic multi-file repository patches",
+          "status": "completed",
+          "note": "Verified by Backend CI run 48392423358: 192 passed, 9 warnings, 7.21 seconds. Tests verify one Git Trees/Commits transaction, task-branch-only writes, force=false ref update, explicit approval before network requests, and rejection of duplicate, traversal and sensitive paths. Live GitHub writes remain unverified until a server-side token is configured."
         }
       ],
       "exit_criteria": [
@@ -571,22 +610,24 @@
   },
   "last_verified_milestone": {
     "date": "2026-12-09",
-    "area": "provider_connectivity_probe_regression_coverage",
-    "commit": "1e02510154d1f27d6508890bcd850fb2a0380e83",
-    "ci_run": 48358307515,
-    "ci_result": "164 passed, 9 warnings, 6.83 seconds",
+    "area": "approval_gated_docker_isolated_python_test_runner",
+    "commit": "3b9fc975c96e57f7ff3b321f1f671540bdbdabb2",
+    "ci_run": 48394448158,
+    "ci_result": "197 passed, 9 warnings, 8.19 seconds",
     "completed": [
-      "probe configured OpenAI-compatible model-list endpoint with a five-second maximum timeout and redirects disabled",
-      "report only reachable or unreachable without exposing endpoint URLs, response bodies or API keys",
-      "test model-list URL and bearer header using a deterministic injected HTTP transport",
-      "verify redirects are not followed and transport errors map to unreachable",
-      "verify complete backend CI suite"
+      "register optional coding.tests.run only when Docker Unix socket and sandbox image are configured",
+      "accept only fixed pytest invocation and test paths under workspace tests/",
+      "require explicit approval before Docker Engine access",
+      "create disposable workspace snapshot excluding credential paths, symlinks and generated folders",
+      "enforce network-disabled, non-root, read-only, capability-dropped, no-new-privileges and resource-limited container settings",
+      "bound test timeout, snapshot size, file count and returned logs; force-remove containers after execution",
+      "verify fixed command, container restrictions, secret exclusion, approval gating, invalid path rejection and timeout cleanup in CI"
     ],
     "remaining": [
-      "live chat-completions inference smoke test against a real configured provider",
-      "verify model quality, quotas and operational behavior with a real endpoint",
-      "independently verify deployed research proxy DNS/IP destination restrictions and DNS-rebinding resistance",
-      "perform live allowlisted HTTPS research and end-to-end task"
+      "run integration tests against a real isolated Docker Engine and inspect container security settings",
+      "configure a trusted private Docker runner endpoint/socket without exposing the Docker socket publicly",
+      "verify the live Render service reports the test runner disabled until its isolated runner is connected",
+      "add safe lint/type-check/build command profiles after separate sandbox validation"
     ]
   }
 }

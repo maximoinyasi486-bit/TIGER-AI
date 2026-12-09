@@ -130,3 +130,50 @@ The authenticated provider-status route performs a bounded reachability probe ag
 
 ### Connectivity probe test scope
 The connectivity probe is covered by mocked-transport tests for the model-list URL, bearer-header forwarding, redirect rejection and network errors. Backend CI run [48358307515](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48358307515) passed 164 tests. These tests validate adapter behavior, not live endpoint availability or successful model inference.
+
+
+## Coding workspace tools
+
+The task planner can use the typed `coding.code.search` tool to find matching lines in source-like UTF-8 files already present in the authenticated workspace. Search is bounded to 300 files and 100 matches, skips credential paths, symlinks, generated directories and files larger than 48 KiB, and returns relative paths with line numbers. The existing `workspace.file.read` and `workspace.file.list` tools inspect files; `workspace.file.write` performs workspace-scoped writes only after explicit user approval.
+
+These tools do not yet clone or index a GitHub repository, write to a remote branch, execute shell commands, or run tests in an isolated sandbox. Those are separate Codex Phase 4 release gates. Never treat workspace-local file editing as a completed GitHub coding workflow.
+
+
+## GitHub repository coding tools
+
+Set `TIGER_AI_GITHUB_ALLOWED_REPOS` to a comma-separated list of exact `owner/name` repositories. Only those repositories are visible to the agent. With this allowlist, `github.repo.inspect` reads the repository tree and discovers `AGENTS.md`/README instructions, and `github.repo.read_file` reads bounded UTF-8 text files. Both are read-only and use the public GitHub API when no token is configured.
+
+To enable remote branch writes, set `TIGER_AI_GITHUB_TOKEN` as a server-side secret with only the required repository Contents read/write permission. Never put it in `.env.example`, prompts, or commits. With a token, the gateway additionally registers approval-gated `github.repo.branch.create` and `github.repo.file.write`. Writes are restricted to `tiger-ai/<current task UUID>`; the service rejects `main`, arbitrary branches, paths containing traversal, credential files and oversized files. The token is never returned by status endpoints or tool results. GitHub OAuth installation, PR opening/review and CI-driven sandbox execution remain future gates; this token-backed integration is not a substitute for a full GitHub App OAuth flow.
+
+
+## Static code validation
+
+The coding agent exposes `coding.code.validate` for non-executing syntax/config checks of bounded Python, JSON, TOML and XML files in the authenticated workspace. It skips credential paths, symlinks, generated directories and files above 64 KiB. It does not import modules, execute user code, install packages or run arbitrary shell commands. A process/network-isolated test runner is a separate security milestone and is not yet enabled.
+
+
+## Python symbol navigation
+
+The coding agent exposes `coding.symbols.search` to locate Python classes, functions, async functions and class methods with source line ranges. It uses AST parsing only and does not import or execute project modules. The scan is bounded and excludes sensitive paths, symlinks and generated directories.
+
+
+### Draft pull requests
+
+When a server-side GitHub token is configured, `github.repo.pull_request.create` is registered as a high-impact tool requiring explicit approval. It can create a **draft** PR only, from the trusted task branch `tiger-ai/<task UUID>` to the repository's default branch. The caller cannot choose another head or base branch, and this tool cannot merge PRs. No live PR creation is enabled until the server token and repository permissions are configured.
+
+
+### Atomic multi-file patches
+
+When a server-side GitHub token is configured, `github.repo.patch.apply` can apply up to 20 UTF-8 text-file changes (256 KiB combined) as one commit on the current task's `tiger-ai/<task UUID>` branch. It uses the Git Trees/Commits API and updates the branch ref with `force=false`, so a concurrent update is rejected rather than overwritten. Duplicate paths, path traversal, credential files and oversized patches are rejected. This is an approval-gated write tool; no live remote write is enabled without server-side token configuration.
+
+
+## Opt-in isolated Python test runner
+
+The optional coding.tests.run tool is registered only when both TIGER_AI_SANDBOX_DOCKER_SOCKET and TIGER_AI_SANDBOX_IMAGE are configured. It requires explicit user approval and accepts only a fixed python -m pytest invocation against a Python test file beneath tests/ (or the top-level tests directory); callers cannot provide shell commands, executables or arbitrary command arguments.
+
+Build the sandbox image from the repository root:
+
+    docker build -f backend/sandbox/Dockerfile -t tiger-ai-test-sandbox:1 .
+
+Set the two environment variables to the local Docker Engine Unix socket and prebuilt image tag. The runner creates a disposable workspace snapshot that excludes credential paths, symlinks and generated directories. The container runs as UID 65534 with network mode none, read-only root filesystem and workspace mount, all Linux capabilities dropped, no-new-privileges, 512 MiB memory, 0.5 CPU, 128 PIDs, a 64 MiB no-exec tmpfs and a maximum 120-second timeout. Snapshot limits are 2,000 files, 50 MiB total and 2 MiB per file. Containers are force-removed after execution and logs are bounded.
+
+Deployment warning: access to a Docker Engine socket is highly privileged and can amount to host-level control if the API process is compromised. Never expose the socket over public networking or mount it into an internet-facing service without a restricted socket proxy and a separately hardened host. The backend CI suite passed [197 tests, 9 warnings](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48394448158), including mock Docker API, approval, secret-filtering and timeout-cleanup coverage. Real Docker Engine integration remains pending. The current Render deployment has no Docker socket or sandbox image configured; therefore this capability is not available to live tasks yet. Arbitrary shell execution remains disabled.

@@ -14,6 +14,11 @@ from .providers import ModelRouter,NoModelProviderError
 from .openai_compatible import OpenAICompatibleProvider,ProviderRequestError
 from .tool_gateway import ToolGateway
 from .workspace_files import register_workspace_file_tools
+from .coding_tools import register_workspace_code_search_tool
+from .validation_tools import register_workspace_code_validation_tool
+from .symbol_tools import register_workspace_python_symbols_tool
+from .sandbox_runner import DockerSandboxRunner, register_workspace_test_runner_tool
+from .github_repository import register_github_repository_tools
 from .document_files import register_workspace_document_tool
 from .workspace_artifacts import WorkspaceArtifactStore,MAX_ARTIFACT_BYTES,register_workspace_artifact_tools
 from .worker import TaskWorker
@@ -29,6 +34,12 @@ async def initialize_task_store():
  if getattr(app.state,"tool_gateway",None) is None:
   gateway=ToolGateway()
   workspace_files=register_workspace_file_tools(gateway,os.getenv("TIGER_AI_WORKSPACE_ROOT"))
+  register_workspace_code_search_tool(gateway,workspace_files)
+  register_workspace_code_validation_tool(gateway,workspace_files)
+  register_workspace_python_symbols_tool(gateway,workspace_files)
+  sandbox_runner=DockerSandboxRunner.from_env(workspace_files)
+  if sandbox_runner is not None:register_workspace_test_runner_tool(gateway,sandbox_runner)
+  app.state.github_repository_service=register_github_repository_tools(gateway)
   artifact_store=WorkspaceArtifactStore(workspace_files)
   register_workspace_document_tool(gateway,workspace_files,artifact_store)
   register_workspace_artifact_tools(gateway,artifact_store)
@@ -114,6 +125,13 @@ async def provider_status(request:Request,user:UserRecord=Depends(require_user))
    "research_search":"research.search_web" in tool_names,
    "research_synthesis":"research.synthesize_dossier" in tool_names,
    "browser_navigation":"browser.open_page" in tool_names,
+   "github_repository_read":"github.repo.inspect" in tool_names,
+   "coding_static_validation":"coding.code.validate" in tool_names,
+   "coding_symbol_navigation":"coding.symbols.search" in tool_names,
+   "github_repository_write":"github.repo.file.write" in tool_names,
+   "github_draft_pull_request":"github.repo.pull_request.create" in tool_names,
+   "github_atomic_multi_file_patch":"github.repo.patch.apply" in tool_names,
+   "coding_isolated_test_runner":"coding.tests.run" in tool_names,
   },
   "worker":{
    "enabled":os.getenv("TIGER_AI_ENABLE_WORKER","").strip().lower()=="true",

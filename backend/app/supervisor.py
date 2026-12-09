@@ -13,6 +13,11 @@ from .planning import InvalidPlanError, PlanStep, TaskPlan
 from .tasking import TaskRecord
 from .tool_gateway import ApprovalRequired, RiskLevel, ToolGateway
 from .workspace_files import WorkspaceFileService, register_workspace_file_tools
+from .coding_tools import register_workspace_code_search_tool
+from .validation_tools import register_workspace_code_validation_tool
+from .symbol_tools import register_workspace_python_symbols_tool
+from .sandbox_runner import DockerSandboxRunner, register_workspace_test_runner_tool
+from .github_repository import register_github_repository_tools
 from .document_files import register_workspace_document_tool
 from .workspace_artifacts import WorkspaceArtifactStore, register_workspace_artifact_tools
 
@@ -192,6 +197,19 @@ def create_plan_task_executor(
         files = register_workspace_file_tools(gateway, workspace_root)
     else:
         files = WorkspaceFileService(workspace_root)
+    if "coding.code.search" not in {spec.name for spec in gateway.describe()}:
+        register_workspace_code_search_tool(gateway, files)
+    registered_names = {spec.name for spec in gateway.describe()}
+    if "coding.symbols.search" not in registered_names:
+        register_workspace_python_symbols_tool(gateway, files)
+    if "coding.code.validate" not in registered_names:
+        register_workspace_code_validation_tool(gateway, files)
+    if "coding.tests.run" not in registered_names:
+        sandbox_runner = DockerSandboxRunner.from_env(files)
+        if sandbox_runner is not None:
+            register_workspace_test_runner_tool(gateway, sandbox_runner)
+    if "github.repo.inspect" not in registered_names:
+        register_github_repository_tools(gateway)
     artifacts = WorkspaceArtifactStore(files)
     register_workspace_document_tool(gateway, files, artifacts)
     register_workspace_artifact_tools(gateway, artifacts)

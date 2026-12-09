@@ -287,3 +287,54 @@ Deployment requirement: configure `TIGER_AI_AUTH_SECRET` with a random secret of
 - [x] Added regression tests for HTTP proxy URLs, embedded credentials, non-standard ports, query/fragment injection and hostname case/trailing-dot normalization.
 - [x] CI run [48355536771](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48355536771) passed: **159 tests, 9 warnings, 10.41 seconds**.
 - [ ] Verify actual deployed egress proxy DNS/IP enforcement, private/loopback/link-local/multicast/reserved address blocking, DNS rebinding resistance and live allowlisted HTTPS connectivity. MockTransport tests do not establish network-layer safety.
+
+
+### Codex groundwork — 2026-12-09
+- [x] Added a bounded `coding.code.search` tool for source files already present in the authenticated workspace. It returns paths and line numbers and skips credentials, symlinks, generated folders and oversized files.
+- [ ] Existing `workspace.file.read`, `workspace.file.list` and approval-gated `workspace.file.write` provide the initial read/write primitives. This does **not** yet connect a GitHub repository, create remote branches, or run code in a sandbox; those remain required Phase 4 gates.
+
+
+### GitHub coding integration groundwork — 2026-12-09
+- [x] Added allowlist-scoped `github.repo.inspect` and `github.repo.read_file` tools for repository tree/instruction discovery and bounded UTF-8 file reads.
+- [x] Added optional token-backed, approval-gated `github.repo.branch.create` and `github.repo.file.write`; writes are restricted to `tiger-ai/<task UUID>` branches and reject main/arbitrary refs and sensitive paths.
+- [x] GitHub Actions Backend CI run [48388890093](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48388890093) passed **178 tests, 9 warnings, 7.21 seconds** for these GitHub tools and the full backend suite. These are preliminary repository operations, not complete GitHub OAuth/App integration. Token configuration, live write validation, multi-file patch review, PR workflow and isolated command/test sandbox remain outstanding.
+
+
+### Static code validation — 2026-12-09
+- [x] Added read-only `coding.code.validate` for bounded Python, JSON, TOML and XML syntax/config validation.
+- [x] Validator excludes secrets, symlinks and generated directories; it does not import, execute, install packages or run arbitrary commands.
+- [x] Backend CI run [48389846289](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48389846289) passed **182 tests, 9 warnings, 6.02 seconds**. Live Render capability check is pending.
+- [x] Added an opt-in Docker Engine-backed coding.tests.run tool. It accepts only fixed pytest commands and paths beneath tests/; execution is approval-gated, non-root, network-disabled, read-only, capability-dropped and resource/time bounded.
+- [x] The runner creates a disposable workspace snapshot that excludes credentials, symlinks and generated folders; the container receives no API keys or host environment variables.
+- [x] Backend CI run [48394448158](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48394448158) passed **197 tests, 9 warnings, 8.19 seconds**, including fixed-command, sandbox hardening, secret filtering, approval and timeout cleanup tests.
+- [ ] Real Docker Engine integration and deployment configuration remain pending. The Render service has no Docker socket/image configured, so this capability remains disabled in the deployed service. Never expose the Docker socket over a public network.
+
+
+### Python symbol navigation — 2026-12-09
+- [x] Added read-only `coding.symbols.search` to discover Python classes, functions, async functions and class methods with line numbers using AST parsing only.
+- [x] Search is bounded and skips secrets, symlinks, generated directories and oversized files; no module imports or code execution.
+- [x] Backend CI run [48390761469](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48390761469) passed **186 tests, 9 warnings, 7.69 seconds**.
+
+
+### Approval-gated draft pull requests — 2026-12-09
+- [x] Added `github.repo.pull_request.create` for token-enabled installations. The source is fixed to the trusted task's `tiger-ai/<task UUID>` branch; the target is fixed to the repository default branch.
+- [x] PR creation is classified high-impact and requires explicit user approval. It creates **draft** PRs only; no merge, publish or main-branch write is performed.
+- [x] API capability status exposes whether draft PR creation is registered.
+- [x] Backend CI run [48391685039](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48391685039) passed **189 tests, 9 warnings, 6.34 seconds**, including task-branch/base/draft enforcement and approval-before-network tests.
+- [ ] Live GitHub API creation requires the server-side GitHub token and repository permissions.
+
+
+### Atomic multi-file repository patches — 2026-12-09
+- [x] Added approval-gated `github.repo.patch.apply` for up to 20 UTF-8 text files (256 KiB combined) in a single Git commit on the trusted task branch.
+- [x] Uses Git Trees/Commits APIs and a non-forced ref update; rejects duplicate paths, traversal, secret files and oversized patches. Concurrent branch changes fail instead of being force-overwritten.
+- [x] Exposed atomic multi-file patch capability in API status.
+- [x] Backend CI run [48392423358](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48392423358) passed **192 tests, 9 warnings, 7.21 seconds**.
+- [ ] Live GitHub writes remain unavailable until a server-side token is configured.
+
+
+### Opt-in Docker-isolated Python test runner — 2026-12-09
+- [x] Added coding.tests.run, an approval-gated tool that executes only python -m pytest against a .py file under tests/ or the top-level tests/ directory. No model-supplied shell command, arguments or executable are accepted.
+- [x] Docker container restrictions: network mode none, non-root UID, read-only root filesystem and workspace mount, all Linux capabilities dropped, no-new-privileges, 512 MiB memory, 0.5 CPU, 128 PID limit, 64 MiB no-exec tmpfs and a 120-second maximum execution timeout.
+- [x] Creates a disposable source snapshot; credential paths, symlinks and generated folders are excluded. Snapshot is capped at 2,000 files / 50 MiB / 2 MiB per file.
+- [x] Added a minimal pytest sandbox image at backend/sandbox/Dockerfile.
+- [ ] CI validation and integration testing against a real Docker Engine remain pending. Render currently has no configured Docker socket or sandbox image, so the capability is not active in the deployed API. Never expose the Docker socket publicly; use a trusted isolated host or restricted socket proxy.
