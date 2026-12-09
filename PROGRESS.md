@@ -495,4 +495,5 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Added `github.repo.patch.apply`: up to 20 UTF-8 text files / 256 KiB combined are committed together on the task-scoped branch.
 - [x] Uses Git Trees/Commits and `force=false` branch update; duplicate paths, traversal and sensitive paths are rejected. Requires explicit approval.
 - [x] Added capability reporting.
-- [ ] CI and live token-backed repository write validation pending.
+- [x] Backend CI run [48392423358](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48392423358) passed **192 tests, 9 warnings, 7.21 seconds**; regression tests verify atomic commit flow and approval before network access.
+- [ ] Live token-backed repository write validation pending.
