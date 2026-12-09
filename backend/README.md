@@ -130,3 +130,10 @@ The authenticated provider-status route performs a bounded reachability probe ag
 
 ### Connectivity probe test scope
 The connectivity probe is covered by mocked-transport tests for the model-list URL, bearer-header forwarding, redirect rejection and network errors. Backend CI run [48358307515](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48358307515) passed 164 tests. These tests validate adapter behavior, not live endpoint availability or successful model inference.
+
+
+## Coding workspace tools
+
+The task planner can use the typed `coding.code.search` tool to find matching lines in source-like UTF-8 files already present in the authenticated workspace. Search is bounded to 300 files and 100 matches, skips credential paths, symlinks, generated directories and files larger than 48 KiB, and returns relative paths with line numbers. The existing `workspace.file.read` and `workspace.file.list` tools inspect files; `workspace.file.write` performs workspace-scoped writes only after explicit user approval.
+
+These tools do not yet clone or index a GitHub repository, write to a remote branch, execute shell commands, or run tests in an isolated sandbox. Those are separate Codex Phase 4 release gates. Never treat workspace-local file editing as a completed GitHub coding workflow.
