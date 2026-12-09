@@ -381,7 +381,13 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Added authenticated upload, list and attachment-download endpoints; upload streams are bounded at 10 MiB and workspace storage is capped at 100 artifacts.
 - [x] Allowed only PDF, DOCX, XLSX, TXT, Markdown, CSV, PNG, JPEG and WebP extensions; HTML, SVG, scripts, executables and macro-enabled Office formats are rejected. Files are never executed.
 - [x] Dashboard now supports file selection, upload, artifact listing and authenticated download.
-- [x] GitHub Actions run `48349524594` passed **154 tests, 9 warnings, 6.96 seconds**. Added typed `workspace.artifact.extract` for uploaded PDF/DOCX/XLSX and SHA-256/size verification before download/extraction.
+- [x] GitHub Actions run `48349986199` passed **155 tests, 9 warnings, 8.03 seconds**. Dashboard keyboard focus, live status announcements and reduced-motion affordances are also covered. Added typed `workspace.artifact.extract` for uploaded PDF/DOCX/XLSX and SHA-256/size verification before download/extraction.
 - [x] Uploaded PDF/DOCX/XLSX files are now connected to the typed read-only `workspace.artifact.extract` tool; content remains untrusted and parser limits apply.
 - [x] Internal artifact storage is blocked from generic workspace file tools; artifact integrity is checked before download and extraction.
 - [ ] Generated artifact packaging, conversion/export, OCR, accessibility/device testing and deployed worker integration remain open.
+
+
+### Dashboard accessibility affordances — verified 2026-12-09
+- [x] Added keyboard-visible focus indicators, `aria-live="polite"` announcements for key status values, and reduced-motion CSS support.
+- [x] Dashboard accessibility affordance test passed as part of CI run `48349986199`: **155 passed, 9 warnings, 8.03 seconds**.
+- [ ] Full accessibility audit with assistive technology, contrast evaluation and real Android device/browser testing remains pending.
