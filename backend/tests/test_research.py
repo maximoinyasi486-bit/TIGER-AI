@@ -3,6 +3,7 @@ import pytest
 
 from backend.app.research import (
     MAX_RESPONSE_BYTES,
+    ProxyDuckDuckGoSearch,
     ProxyResearchFetcher,
     ResearchAgent,
     ResearchConfigurationError,
@@ -251,4 +252,95 @@ async def test_evidence_dossier_rejects_completed_step_not_declared_as_dependenc
                 "allowed_dependency_step_ids": [],
                 "step_results": {"completed-but-unrelated": {"sources": []}},
             },
+        )
+
+
+@pytest.mark.asyncio
+async def test_duckduckgo_search_filters_results_to_exact_allowlisted_hosts_and_collects_them():
+    html_body = """
+    <a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.org%2Farticle">Example Article</a>
+    <a class="result__snippet">Evidence excerpt from search.</a>
+    <a class="result__a" href="https://blocked.example/private">Blocked Result</a>
+    <a class="result__snippet">This result must not escape the allowlist.</a>
+    """
+
+    async def search_handler(request):
+        assert request.url.host == "html.duckduckgo.com"
+        assert request.url.params["q"] == "TIGER AI research"
+        return httpx.Response(200, headers={"content-type": "text/html; charset=utf-8"}, text=html_body)
+
+    search_client = httpx.AsyncClient(transport=httpx.MockTransport(search_handler))
+    search_provider = ProxyDuckDuckGoSearch(
+        "https://proxy.example",
+        {"html.duckduckgo.com", "example.org"},
+        client=search_client,
+    )
+
+    class FakeFetcher:
+        async def fetch(self, url):
+            return ResearchSource(
+                source_id="article-1", url=url, title="Fetched Article", content="full article evidence",
+                content_sha256="f" * 64, retrieved_at="2026-12-09T00:00:00+00:00",
+                citation="[article-1]",
+            )
+
+    gateway = ToolGateway()
+    register_research_tool(gateway, FakeFetcher(), search_provider=search_provider)
+    search_result = await gateway.invoke("research.search_web", {"query": "TIGER AI research"})
+    assert search_result["result_count"] == 1
+    assert search_result["results"][0]["url"] == "https://example.org/article"
+    assert search_result["results"][0]["title"] == "Example Article"
+    assert search_result["content_is_untrusted"] is True
+
+    collected = await gateway.invoke(
+        "research.collect_search_results",
+        {"search_step_id": "search-step", "limit": 5},
+        context={
+            "completed_step_ids": ["search-step"],
+            "allowed_dependency_step_ids": ["search-step"],
+            "step_results": {"search-step": search_result},
+        },
+    )
+    assert collected["source_count"] == 1
+    assert collected["sources"][0]["citation"] == "[article-1]"
+    assert collected["content_is_untrusted"] is True
+    await search_client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_duckduckgo_search_requires_allowlisted_search_host_and_rejects_redirects():
+    with pytest.raises(ResearchConfigurationError, match="html.duckduckgo.com"):
+        ProxyDuckDuckGoSearch("https://proxy.example", {"example.org"})
+
+    async def redirect(_request):
+        return httpx.Response(302, headers={"location": "https://example.org/"})
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(redirect))
+    searcher = ProxyDuckDuckGoSearch(
+        "https://proxy.example",
+        {"html.duckduckgo.com", "example.org"},
+        client=client,
+    )
+    with pytest.raises(ResearchFetchError, match="redirects are blocked"):
+        await searcher.search("research query")
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_collect_search_results_requires_a_completed_declared_search_dependency():
+    class FakeSearch:
+        async def search(self, _query, _max_results=10):
+            return []
+
+    class FakeFetcher:
+        async def fetch(self, _url):
+            raise AssertionError("No source URL should be fetched")
+
+    gateway = ToolGateway()
+    register_research_tool(gateway, FakeFetcher(), search_provider=FakeSearch())
+    with pytest.raises(ResearchFetchError, match="completed declared dependency"):
+        await gateway.invoke(
+            "research.collect_search_results",
+            {"search_step_id": "not-a-dependency"},
+            context={"completed_step_ids": [], "allowed_dependency_step_ids": [], "step_results": {}},
         )

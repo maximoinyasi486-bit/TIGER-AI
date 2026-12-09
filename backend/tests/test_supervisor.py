@@ -250,3 +250,41 @@ async def test_supervisor_passes_only_completed_step_results_to_contextual_tools
     gateway.register(ToolSpec(name="compile", description="Compile prior evidence", risk=RiskLevel.READ_ONLY), StepReferenceArguments, compile, contextual=True)
     result = await PlanTaskExecutor(lambda *_: plan, gateway).execute(task, None, Context())
     assert result["step_results"][str(second_id)] == {"citation_count": 1}
+
+
+@pytest.mark.asyncio
+async def test_supervisor_prunes_results_after_the_last_declared_consumer():
+    task = make_task()
+    first_id, second_id, third_id = uuid4(), uuid4(), uuid4()
+    plan = TaskPlan(
+        task_id=task.task_id,
+        summary="Bound dependency data",
+        steps=(
+            PlanStep(step_id=first_id, title="First", objective="First", tool_name="first"),
+            PlanStep(step_id=second_id, title="Second", objective="Second", tool_name="second", depends_on=(first_id,)),
+            PlanStep(step_id=third_id, title="Third", objective="Third", tool_name="third", depends_on=(second_id,)),
+        ),
+    )
+    gateway = ToolGateway()
+
+    async def first(_args):
+        return {"payload": "first-result"}
+
+    async def second(args, context):
+        assert context["step_results"][args["step_id"]]["payload"] == "first-result"
+        return {"payload": "second-result"}
+
+    async def third(args, context):
+        assert context["step_results"][args["step_id"]]["payload"] == "second-result"
+        assert str(first_id) not in context["step_results"]
+        return {"done": True}
+
+    gateway.register(ToolSpec(name="first", description="First", risk=RiskLevel.READ_ONLY), EmptyArguments, first)
+    gateway.register(ToolSpec(name="second", description="Second", risk=RiskLevel.READ_ONLY), StepReferenceArguments, second, contextual=True)
+    gateway.register(ToolSpec(name="third", description="Third", risk=RiskLevel.READ_ONLY), StepReferenceArguments, third, contextual=True)
+    context = Context()
+    await PlanTaskExecutor(lambda *_: plan, gateway).execute(task, None, context)
+    assert str(first_id) in context.checkpoints[0]["step_results"]
+    assert str(first_id) not in context.checkpoints[1]["step_results"]
+    assert str(second_id) in context.checkpoints[1]["step_results"]
+    assert context.checkpoints[2]["step_results"] == {}

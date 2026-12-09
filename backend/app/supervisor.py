@@ -59,11 +59,19 @@ class PlanTaskExecutor:
         approved_steps = set(approved_raw)
         if not approved_steps.issubset(known):
             raise InvalidPlanError("Checkpoint contains an approval for an unknown plan step")
-        if not completed.issubset(known) or set(results_raw) != completed:
-            raise InvalidPlanError("Checkpoint step results do not match completed plan steps")
+        if not completed.issubset(known) or not set(results_raw).issubset(completed):
+            raise InvalidPlanError("Checkpoint step results must belong to completed plan steps")
         dependencies = {str(step.step_id): {str(dep) for dep in step.depends_on} for step in plan.steps}
         if any(not required.issubset(completed) for step_id, required in dependencies.items() if step_id in completed):
             raise InvalidPlanError("Checkpoint marks a step complete before its dependencies")
+        required_results = {
+            dependency
+            for step in plan.steps
+            if str(step.step_id) not in completed
+            for dependency in dependencies[str(step.step_id)]
+        }
+        if not required_results.issubset(set(results_raw)):
+            raise InvalidPlanError("Checkpoint is missing results required by pending dependency steps")
 
         specs = {spec.name: spec for spec in self._gateway.describe()}
         pending = {step.step_id: step for step in plan.steps if str(step.step_id) not in completed}
@@ -142,6 +150,16 @@ class PlanTaskExecutor:
             completed.add(str(step.step_id))
             results_raw[str(step.step_id)] = result
             pending.pop(step.step_id)
+            # Keep only outputs still needed by a pending step. This bounds durable
+            # checkpoints without losing any declared dependency data.
+            required_results = {
+                str(dependency)
+                for pending_step in pending.values()
+                for dependency in pending_step.depends_on
+            }
+            for completed_step_id in list(results_raw):
+                if completed_step_id not in required_results:
+                    results_raw.pop(completed_step_id, None)
             context.checkpoint({
                 "completed_steps": sorted(completed),
                 "step_results": results_raw,
