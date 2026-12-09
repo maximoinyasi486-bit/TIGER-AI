@@ -114,3 +114,13 @@ def test_workspace_directory_cannot_be_redirected_by_symlink(tmp_path):
 
     with pytest.raises(PermissionError, match="Workspace directory"):
         service.list_directory(owner, ".")
+
+
+def test_workspace_file_tools_cannot_access_internal_artifact_storage(tmp_path):
+    service = WorkspaceFileService(tmp_path)
+    owner = context()
+    with pytest.raises(PermissionError, match="credential and secret"):
+        service.list_directory(owner, "artifacts")
+    with pytest.raises(PermissionError, match="credential and secret"):
+        service.read_text(owner, "artifacts/private.json")
+    assert all(item["name"] != "artifacts" for item in service.list_directory(owner, ".")["items"])
