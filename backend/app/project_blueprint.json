@@ -142,7 +142,13 @@
           "id": "checkpoint_resume",
           "name": "Durable checkpoints, paginated events and safe resume contract",
           "status": "in_progress",
-          "note": "SQLite queue claims establish worker leases; heartbeats and fenced lifecycle/checkpoint writes prevent stale workers from committing after lease loss. Expired tasks resume from the latest durable checkpoint; tasks without a checkpoint fail closed. CI verifies renewal, expiry recovery, stale-worker fencing and checkpoint-write fencing. Process supervision/deployment, in-flight tool cancellation and a production executor remain outstanding."
+          "note": "SQLite queue claims establish worker leases; heartbeats and fenced lifecycle/checkpoint writes prevent stale workers from committing after lease loss. Expired tasks resume from the latest durable checkpoint; tasks without a checkpoint fail closed. An opt-in same-process worker starts/stops with FastAPI and claims only tasks with persisted plans. Multi-process deployment and in-flight tool cancellation remain outstanding."
+        },
+        {
+          "id": "in_process_worker",
+          "name": "Opt-in same-process worker for planned tasks",
+          "status": "in_progress",
+          "note": "TIGER_AI_ENABLE_WORKER=true starts TaskWorker.serve() inside FastAPI and shuts it down with app lifespan. Plan workers claim only tasks with persisted plans. This is for single-process SQLite operation; external process supervision, shared database and production deployment remain outstanding."
         }
       ],
       "exit_criteria": [
@@ -172,13 +178,13 @@
           "id": "planner",
           "name": "Structured planner and acceptance-criteria generator",
           "status": "in_progress",
-          "note": "ModelBackedPlanner requests strict JSON plans from ModelRouter; PlanningEngine validates task identity, step budget, unique IDs and acyclic known dependencies. Authenticated POST/GET task-plan APIs persist plans per workspace and emit task.plan.created. CI tests use stubs; live model planning and supervisor execution remain unverified."
+          "note": "ModelBackedPlanner requests strict JSON plans from ModelRouter, includes the registered ToolGateway catalog in its prompt, and rejects invented tool names. PlanningEngine validates task identity, step budget, unique IDs, acyclic known dependencies and secret-free arguments. Authenticated plan APIs persist plans per workspace. CI uses mocked providers; live model planning remains unverified."
         },
         {
           "id": "supervisor",
           "name": "Supervisor that tracks plan steps, dependencies, budgets and outcomes",
           "status": "in_progress",
-          "note": "Dependency-aware PlanTaskExecutor loads workspace-scoped plans, dispatches only registered typed tools, enforces dependencies/budgets, checkpoints step outcomes, and pauses before approval-required actions. Durable approval requests, argument redaction, authenticated decision endpoints, rejection cancellation, exact-argument one-time approval consumption, and approved checkpoint resume are implemented and CI-tested. A canonical executor factory wires plan loading and approval consumption; production worker process deployment, tool registrations, dashboard approval UI and live inference remain outstanding."
+          "note": "Dependency-aware PlanTaskExecutor dispatches only registered typed tools, enforces dependencies/budgets, checkpoints step outcomes and pauses before approval-required actions. The canonical factory registers workspace file tools and wires exact one-time approval consumption. An opt-in FastAPI in-process worker executes only persisted plans. Durable approval APIs, redaction, rejection cancellation and resume are CI-tested; production process supervision, browser/research tools and live inference remain outstanding."
         },
         {
           "id": "project_memory",
@@ -379,7 +385,7 @@
   "next_required_work": [
     "Implement a restricted web research/fetch tool with explicit domain policy, SSRF defenses, source capture and evidence records",
     "Add upload/download, document parsing and artifact storage to the workspace file tools",
-    "Build a supervised worker process entrypoint and move beyond single-process SQLite before multi-worker deployment",
+    "Move from single-process SQLite to a shared transactional database and add process supervision before multi-process deployment",
     "Verify live model inference connectivity and quota behavior; no live endpoint is configured in this repository",
     "Complete production authentication hardening, dashboard live progress/artifacts and accessibility/device testing",
     "Add independent security review, dependency scanning, audit retention and task-success evaluations"
