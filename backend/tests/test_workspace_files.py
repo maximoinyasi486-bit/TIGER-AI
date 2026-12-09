@@ -101,3 +101,16 @@ async def test_workspace_tools_require_trusted_context_and_list_hides_secrets(tm
         context=owner,
     )
     assert [item["name"] for item in result["items"]] == ["notes.txt"]
+
+
+
+def test_workspace_directory_cannot_be_redirected_by_symlink(tmp_path):
+    service = WorkspaceFileService(tmp_path / "root")
+    owner = context()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    workspace_root = service.root / owner["workspace_id"]
+    workspace_root.symlink_to(outside, target_is_directory=True)
+
+    with pytest.raises(PermissionError, match="Workspace directory"):
+        service.list_directory(owner, ".")
