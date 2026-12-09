@@ -39,3 +39,12 @@ TIGER AI is not merely a chat interface. Every capability must be backed by work
 
 ## Definition of done
 A feature is done only when implementation, tests, security review, documentation, and observable evidence agree. A green syntax check alone is not production readiness.
+
+## Mandatory project-goal and phase awareness
+Before every implementation session, read these files in this order:
+1. `backend/app/project_blueprint.json` — canonical machine-readable mission, capability inventory, phase statuses, dependencies, and next required work.
+2. `DEVELOPMENT_ROADMAP.md` — human-readable phase goals and exit criteria.
+3. `FEATURE_COVERAGE.md` — full Manus-style and Codex-style capability coverage matrix.
+4. `PROGRESS.md` — latest verified implementation and blockers.
+
+Then inspect the actual code, tests, and latest CI evidence. Select the earliest incomplete prerequisite in the active phase; do not jump to attractive later features while required dependencies remain incomplete. Update the blueprint and progress record after each verified increment. Never infer completion from a file existing or a feature being described. Keep statuses evidence-based and consistent across all four project-control documents.
