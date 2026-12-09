@@ -6,7 +6,10 @@ from uuid import UUID
 from fastapi import Depends,FastAPI,HTTPException,Query,Request
 from .auth import LoginRequest,RegisterRequest,UserRecord,hash_password,issue_token,require_user,verify_password
 from .tasking import CheckpointCreate,TaskCheckpoint,TaskCreate,TaskRecord,TaskStatus,transition_task
-from .task_store import CheckpointNotFoundError,SQLiteTaskStore,TaskNotFoundError,UserAlreadyExistsError
+from .task_store import CheckpointNotFoundError,PlanNotFoundError,SQLiteTaskStore,TaskNotFoundError,UserAlreadyExistsError
+from .planning import InvalidPlanError,ModelBackedPlanner,PlanningEngine,TaskPlan
+from .providers import ModelRouter,NoModelProviderError
+from .openai_compatible import OpenAICompatibleProvider,ProviderRequestError
 app=FastAPI(title="TIGER AI API",description="Manus + Codex autonomous agent platform",version="0.5.0")
 @app.on_event("startup")
 async def initialize_task_store():
@@ -16,6 +19,10 @@ def get_store(request):
  if store is None:
   store=SQLiteTaskStore(os.getenv("TIGER_AI_DATABASE_PATH","data/tiger_ai.sqlite3"));request.app.state.task_store=store
  return store
+def get_planning_engine():
+ try:provider=OpenAICompatibleProvider.from_env()
+ except ValueError as e:raise HTTPException(status_code=503,detail="Model provider configuration is invalid") from e
+ return PlanningEngine(ModelBackedPlanner(ModelRouter([provider] if provider else [])))
 def verify_active_user(user,store):
  version=store.get_token_version(user.user_id,user.workspace_id)
  if version is None:raise HTTPException(status_code=401,detail="Account no longer exists")
@@ -46,6 +53,25 @@ async def logout(request:Request,user:UserRecord=Depends(require_user)):
 @app.get("/auth/me",tags=["auth"])
 async def me(request:Request,user:UserRecord=Depends(require_user)):
  verify_active_user(user,get_store(request));return user.model_dump(mode="json")
+@app.post("/tasks/{task_id}/plan",response_model=TaskPlan,tags=["planning"])
+async def create_task_plan(task_id:UUID,request:Request,engine:PlanningEngine=Depends(get_planning_engine),user:UserRecord=Depends(require_user)):
+ store=get_store(request);verify_active_user(user,store)
+ try:
+  task=store.get(task_id,user.user_id,user.workspace_id)
+  if task.status!=TaskStatus.QUEUED:raise HTTPException(status_code=409,detail="Only queued tasks can be planned")
+  plan=await engine.plan(task)
+  return store.save_plan(plan,user.user_id,user.workspace_id,datetime.now(timezone.utc))
+ except TaskNotFoundError as e:raise HTTPException(status_code=404,detail="Task not found") from e
+ except NoModelProviderError as e:raise HTTPException(status_code=503,detail=str(e)) from e
+ except ProviderRequestError as e:raise HTTPException(status_code=502,detail=str(e)) from e
+ except InvalidPlanError as e:raise HTTPException(status_code=422,detail=str(e)) from e
+ except ValueError as e:raise HTTPException(status_code=409,detail=str(e)) from e
+@app.get("/tasks/{task_id}/plan",response_model=TaskPlan,tags=["planning"])
+async def get_task_plan(task_id:UUID,request:Request,user:UserRecord=Depends(require_user)):
+ store=get_store(request);verify_active_user(user,store)
+ try:return store.get_plan(task_id,user.user_id,user.workspace_id)
+ except TaskNotFoundError as e:raise HTTPException(status_code=404,detail="Task not found") from e
+ except PlanNotFoundError as e:raise HTTPException(status_code=404,detail="Task plan not found") from e
 @app.post("/tasks",response_model=TaskRecord,status_code=201,tags=["tasks"])
 async def create_task(payload:TaskCreate,request:Request,user:UserRecord=Depends(require_user)):
  store=get_store(request);verify_active_user(user,store);return store.create(TaskRecord(goal=payload.goal,budget=payload.budget),user.user_id,user.workspace_id)
