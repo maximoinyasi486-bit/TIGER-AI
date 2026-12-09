@@ -1,26 +1,37 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "product": "TIGER AI",
   "mission": "Build a safe, evidence-first autonomous agent workspace combining Manus-like general task execution and Codex-like software engineering.",
   "north_star": {
     "manus_capabilities": [
-      "goal intake",
-      "task clarification",
-      "research and source verification",
-      "structured planning",
-      "browser and file tools",
-      "bounded multi-step execution",
-      "progress and checkpoint tracking",
-      "evidence-based final reports"
+      "natural-language goal intake and clarification",
+      "multi-step planning, dependency ordering and acceptance criteria",
+      "autonomous browser navigation with isolated sessions and domain permissions",
+      "web research, source citations and cross-source verification",
+      "file upload, download, parsing, transformation and artifact generation",
+      "spreadsheet, data analysis, charting and report generation",
+      "connectors/plugins for external apps with scoped permissions",
+      "task execution across tools with progress streaming and checkpoints",
+      "long-running tasks, resumability, scheduled runs and notifications",
+      "team/workspace collaboration, shared projects and task handoff",
+      "human approval queue for sensitive or irreversible actions",
+      "memory and project context with user controls and retention",
+      "final deliverables with evidence, logs, citations and limitations"
     ],
     "codex_capabilities": [
-      "repository and instruction inspection",
-      "codebase understanding",
-      "issue analysis",
-      "branch-scoped code edits",
-      "sandboxed tests and debugging",
-      "diff review",
-      "pull-request preparation"
+      "GitHub repository connection and least-privilege authentication",
+      "repository tree, AGENTS.md, README and project instruction discovery",
+      "codebase search, symbol navigation and dependency understanding",
+      "issue/bug analysis, root-cause investigation and implementation planning",
+      "multi-file code edits on isolated branches",
+      "terminal and command execution in disposable resource-limited sandboxes",
+      "test, lint, type-check, build and static-analysis execution",
+      "debugging from logs, stack traces and failing tests",
+      "diff inspection, code review and security review",
+      "Git operations, commits, branch management and conflict handling",
+      "pull-request creation, review feedback and iterative fixes",
+      "CI status monitoring and evidence-backed completion reports",
+      "large task decomposition, checkpoints and safe resume"
     ],
     "delivery_target": "A multi-user platform controlled from a mobile-first dashboard; inference and code execution run on verified remote or self-hosted compute."
   },
@@ -357,5 +368,178 @@
     "Implement supervisor orchestration over bounded task steps",
     "Add tests for dependency ordering, blocked steps, cancellation and budget exhaustion",
     "Update PROGRESS.md and this blueprint only from verified CI evidence"
-  ]
+  ],
+  "feature_coverage": {
+    "policy": "This is a capability-completeness target, not a claim of feature parity with proprietary implementations. Every item is tracked as planned/in_progress/verified and must pass its own acceptance tests.",
+    "manus": [
+      {
+        "id": "M01",
+        "feature": "Goal intake and clarification",
+        "phase": "phase_1",
+        "status": "planned"
+      },
+      {
+        "id": "M02",
+        "feature": "Planner, subtask graph and dependencies",
+        "phase": "phase_2",
+        "status": "planned"
+      },
+      {
+        "id": "M03",
+        "feature": "Browser automation and isolated sessions",
+        "phase": "phase_3",
+        "status": "planned"
+      },
+      {
+        "id": "M04",
+        "feature": "Research, citations and source verification",
+        "phase": "phase_3",
+        "status": "planned"
+      },
+      {
+        "id": "M05",
+        "feature": "File handling and artifact generation",
+        "phase": "phase_3",
+        "status": "planned"
+      },
+      {
+        "id": "M06",
+        "feature": "Spreadsheet and data analysis",
+        "phase": "phase_7",
+        "status": "planned"
+      },
+      {
+        "id": "M07",
+        "feature": "External connectors/plugins",
+        "phase": "phase_7",
+        "status": "planned"
+      },
+      {
+        "id": "M08",
+        "feature": "Progress streaming, checkpoints and resume",
+        "phase": "phase_1",
+        "status": "planned"
+      },
+      {
+        "id": "M09",
+        "feature": "Long-running and scheduled tasks",
+        "phase": "phase_7",
+        "status": "planned"
+      },
+      {
+        "id": "M10",
+        "feature": "Workspace collaboration and handoff",
+        "phase": "phase_6",
+        "status": "planned"
+      },
+      {
+        "id": "M11",
+        "feature": "Approval queue and action permissions",
+        "phase": "phase_3",
+        "status": "planned"
+      },
+      {
+        "id": "M12",
+        "feature": "User/project memory controls",
+        "phase": "phase_2",
+        "status": "planned"
+      },
+      {
+        "id": "M13",
+        "feature": "Evidence-based reports and deliverables",
+        "phase": "phase_3",
+        "status": "planned"
+      }
+    ],
+    "codex": [
+      {
+        "id": "C01",
+        "feature": "GitHub authentication and repository connection",
+        "phase": "phase_4",
+        "status": "planned"
+      },
+      {
+        "id": "C02",
+        "feature": "Repository and instruction discovery",
+        "phase": "phase_4",
+        "status": "planned"
+      },
+      {
+        "id": "C03",
+        "feature": "Code search and architecture understanding",
+        "phase": "phase_4",
+        "status": "planned"
+      },
+      {
+        "id": "C04",
+        "feature": "Issue diagnosis and implementation plans",
+        "phase": "phase_4",
+        "status": "planned"
+      },
+      {
+        "id": "C05",
+        "feature": "Branch-scoped multi-file editing",
+        "phase": "phase_4",
+        "status": "planned"
+      },
+      {
+        "id": "C06",
+        "feature": "Sandboxed terminal and command execution",
+        "phase": "phase_4",
+        "status": "planned"
+      },
+      {
+        "id": "C07",
+        "feature": "Tests, lint, type-check and builds",
+        "phase": "phase_4",
+        "status": "planned"
+      },
+      {
+        "id": "C08",
+        "feature": "Debugging and test-failure repair",
+        "phase": "phase_4",
+        "status": "planned"
+      },
+      {
+        "id": "C09",
+        "feature": "Diff, code and security review",
+        "phase": "phase_4",
+        "status": "planned"
+      },
+      {
+        "id": "C10",
+        "feature": "Git branch/commit/conflict workflows",
+        "phase": "phase_4",
+        "status": "planned"
+      },
+      {
+        "id": "C11",
+        "feature": "Pull-request creation and iteration",
+        "phase": "phase_4",
+        "status": "planned"
+      },
+      {
+        "id": "C12",
+        "feature": "CI monitoring and verified reports",
+        "phase": "phase_4",
+        "status": "planned"
+      },
+      {
+        "id": "C13",
+        "feature": "Task decomposition and resumable checkpoints",
+        "phase": "phase_5",
+        "status": "planned"
+      }
+    ],
+    "shared_foundations": [
+      "multi-model routing and fallback with honest quota reporting",
+      "task lifecycle, cancellation and resource budgets",
+      "typed tool gateway with allowlists and approval policy",
+      "durable state, audit events and checkpoint recovery",
+      "multi-tenant authentication and isolation",
+      "security controls, secret redaction and sandbox isolation",
+      "mobile-first dashboard and artifact workspace",
+      "evaluation suite and phase-gate tracking"
+    ]
+  }
 }
