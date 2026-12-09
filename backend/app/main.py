@@ -1,87 +1,65 @@
-"""TIGER AI foundation API: health, project blueprint and persistent task workspace."""
-import json
-import os
+"""Authenticated TIGER AI API with workspace-scoped task access."""
+import json,os
+from datetime import datetime,timezone
 from pathlib import Path
 from uuid import UUID
-
-from fastapi import FastAPI, HTTPException, Request, Query
-
-from .tasking import TaskCreate, TaskRecord, TaskStatus, transition_task
-from .task_store import SQLiteTaskStore, TaskNotFoundError
-
-app = FastAPI(
-    title="TIGER AI API",
-    description="Foundation API for the Manus + Codex autonomous agent platform.",
-    version="0.2.0",
-)
-
-
+from fastapi import Depends,FastAPI,HTTPException,Query,Request
+from .auth import LoginRequest,RegisterRequest,UserRecord,hash_password,issue_token,require_user,verify_password
+from .tasking import TaskCreate,TaskRecord,TaskStatus,transition_task
+from .task_store import SQLiteTaskStore,TaskNotFoundError,UserAlreadyExistsError
+app=FastAPI(title="TIGER AI API",description="Manus + Codex autonomous agent platform",version="0.3.0")
 @app.on_event("startup")
-async def initialize_task_store() -> None:
-    if getattr(app.state, "task_store", None) is None:
-        database_path = os.getenv("TIGER_AI_DATABASE_PATH", "data/tiger_ai.sqlite3")
-        app.state.task_store = SQLiteTaskStore(database_path)
-
-
-def get_store(request: Request) -> SQLiteTaskStore:
-    store = getattr(request.app.state, "task_store", None)
-    if store is None:
-        database_path = os.getenv("TIGER_AI_DATABASE_PATH", "data/tiger_ai.sqlite3")
-        store = SQLiteTaskStore(database_path)
-        request.app.state.task_store = store
-    return store
-
-
-@app.get("/health", tags=["system"])
-async def health() -> dict[str, str]:
-    return {"status": "ok", "service": "tiger-ai-api", "version": "0.2.0"}
-
-
-@app.get("/project/blueprint", tags=["project"])
-async def project_blueprint() -> dict:
-    blueprint_path = Path(__file__).with_name("project_blueprint.json")
-    with blueprint_path.open("r", encoding="utf-8") as blueprint_file:
-        return json.load(blueprint_file)
-
-
-@app.post("/tasks", response_model=TaskRecord, status_code=201, tags=["tasks"])
-async def create_task(payload: TaskCreate, request: Request) -> TaskRecord:
-    task = TaskRecord(goal=payload.goal, budget=payload.budget)
-    return get_store(request).create(task)
-
-
-@app.get("/tasks", response_model=list[TaskRecord], tags=["tasks"])
-async def list_tasks(
-    request: Request,
-    limit: int = Query(default=50, ge=1, le=200),
-) -> list[TaskRecord]:
-    return get_store(request).list(limit=limit)
-
-
-@app.get("/tasks/{task_id}", response_model=TaskRecord, tags=["tasks"])
-async def get_task(task_id: UUID, request: Request) -> TaskRecord:
-    try:
-        return get_store(request).get(task_id)
-    except TaskNotFoundError as exc:
-        raise HTTPException(status_code=404, detail="Task not found") from exc
-
-
-@app.get("/tasks/{task_id}/events", tags=["tasks"])
-async def get_task_events(task_id: UUID, request: Request) -> list[dict]:
-    try:
-        return get_store(request).events(task_id)
-    except TaskNotFoundError as exc:
-        raise HTTPException(status_code=404, detail="Task not found") from exc
-
-
-@app.post("/tasks/{task_id}/cancel", response_model=TaskRecord, tags=["tasks"])
-async def cancel_task(task_id: UUID, request: Request) -> TaskRecord:
-    store = get_store(request)
-    try:
-        task = store.get(task_id)
-        cancelled = transition_task(task, TaskStatus.CANCELLED)
-        return store.update(cancelled, "task.cancelled")
-    except TaskNotFoundError as exc:
-        raise HTTPException(status_code=404, detail="Task not found") from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+async def initialize_task_store():
+ if getattr(app.state,"task_store",None) is None:app.state.task_store=SQLiteTaskStore(os.getenv("TIGER_AI_DATABASE_PATH","data/tiger_ai.sqlite3"))
+def get_store(request):
+ store=getattr(request.app.state,"task_store",None)
+ if store is None:
+  store=SQLiteTaskStore(os.getenv("TIGER_AI_DATABASE_PATH","data/tiger_ai.sqlite3"));request.app.state.task_store=store
+ return store
+def verify_active_user(user,store):
+ if not store.user_exists(user.user_id,user.workspace_id):raise HTTPException(status_code=401,detail="Account no longer exists")
+@app.get("/health")
+async def health():return {"status":"ok","service":"tiger-ai-api","version":"0.3.0"}
+@app.get("/project/blueprint")
+async def project_blueprint():
+ with Path(__file__).with_name("project_blueprint.json").open(encoding="utf-8") as f:return json.load(f)
+@app.post("/auth/register",status_code=201,tags=["auth"])
+async def register(payload:RegisterRequest,request:Request):
+ store=get_store(request);now=datetime.now(timezone.utc).isoformat()
+ try:uid,wid=store.create_user(payload.email,hash_password(payload.password),now)
+ except UserAlreadyExistsError as e:raise HTTPException(status_code=409,detail="Account already exists") from e
+ user=UserRecord(user_id=uid,workspace_id=wid,email=payload.email.strip().lower())
+ return {"access_token":issue_token(user),"token_type":"bearer","user":user.model_dump(mode="json")}
+@app.post("/auth/login",tags=["auth"])
+async def login(payload:LoginRequest,request:Request):
+ row=get_store(request).get_user_by_email(payload.email)
+ if row is None or not verify_password(payload.password,row["password_hash"]):raise HTTPException(status_code=401,detail="Invalid email or password")
+ user=UserRecord(user_id=UUID(row["user_id"]),workspace_id=UUID(row["workspace_id"]),email=row["email"])
+ return {"access_token":issue_token(user),"token_type":"bearer","user":user.model_dump(mode="json")}
+@app.get("/auth/me",tags=["auth"])
+async def me(request:Request,user:UserRecord=Depends(require_user)):
+ verify_active_user(user,get_store(request));return user.model_dump(mode="json")
+@app.post("/tasks",response_model=TaskRecord,status_code=201,tags=["tasks"])
+async def create_task(payload:TaskCreate,request:Request,user:UserRecord=Depends(require_user)):
+ store=get_store(request);verify_active_user(user,store);return store.create(TaskRecord(goal=payload.goal,budget=payload.budget),user.user_id,user.workspace_id)
+@app.get("/tasks",response_model=list[TaskRecord],tags=["tasks"])
+async def list_tasks(request:Request,limit:int=Query(default=50,ge=1,le=200),user:UserRecord=Depends(require_user)):
+ store=get_store(request);verify_active_user(user,store);return store.list(user.user_id,user.workspace_id,limit)
+@app.get("/tasks/{task_id}",response_model=TaskRecord,tags=["tasks"])
+async def get_task(task_id:UUID,request:Request,user:UserRecord=Depends(require_user)):
+ store=get_store(request);verify_active_user(user,store)
+ try:return store.get(task_id,user.user_id,user.workspace_id)
+ except TaskNotFoundError as e:raise HTTPException(status_code=404,detail="Task not found") from e
+@app.get("/tasks/{task_id}/events",tags=["tasks"])
+async def get_task_events(task_id:UUID,request:Request,user:UserRecord=Depends(require_user)):
+ store=get_store(request);verify_active_user(user,store)
+ try:return store.events(task_id,user.user_id,user.workspace_id)
+ except TaskNotFoundError as e:raise HTTPException(status_code=404,detail="Task not found") from e
+@app.post("/tasks/{task_id}/cancel",response_model=TaskRecord,tags=["tasks"])
+async def cancel_task(task_id:UUID,request:Request,user:UserRecord=Depends(require_user)):
+ store=get_store(request);verify_active_user(user,store)
+ try:
+  task=store.get(task_id,user.user_id,user.workspace_id)
+  return store.update(transition_task(task,TaskStatus.CANCELLED),"task.cancelled",user.user_id,user.workspace_id)
+ except TaskNotFoundError as e:raise HTTPException(status_code=404,detail="Task not found") from e
+ except ValueError as e:raise HTTPException(status_code=409,detail=str(e)) from e
