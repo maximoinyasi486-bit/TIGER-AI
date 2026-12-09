@@ -177,7 +177,7 @@
           "id": "supervisor",
           "name": "Supervisor that tracks plan steps, dependencies, budgets and outcomes",
           "status": "in_progress",
-          "note": "Added a dependency-aware PlanTaskExecutor that loads workspace-scoped persisted plans, dispatches only registered tools through ToolGateway, consumes step/tool budgets, checkpoints each completed step, resumes from validated completed-step state, and refuses approval-required actions. A user-visible approval queue and production executor/tool registrations are still absent."
+          "note": "Dependency-aware PlanTaskExecutor loads workspace-scoped plans, dispatches only registered typed tools, enforces dependencies/budgets, checkpoints step outcomes, and pauses before approval-required actions. Durable approval requests, argument redaction, authenticated decision endpoints, rejection cancellation, and approved checkpoint resume are implemented and CI-tested. Production tool registrations, dashboard approval UI, live inference, and executor deployment remain outstanding."
         },
         {
           "id": "project_memory",
@@ -215,7 +215,8 @@
         {
           "id": "tool_gateway",
           "name": "Typed tool gateway, policy checks and approval queue",
-          "status": "not_started"
+          "status": "in_progress",
+          "note": "Typed allowlisted tool gateway validates Pydantic arguments, bounds execution time and result size, and enforces explicit approval. SQLite-backed workspace-scoped approval queue exposes authenticated list/decision APIs; sensitive argument keys are redacted, approval decisions are checkpointed, and rejected actions cancel tasks. Browser/research/file tool implementations and dashboard UI remain outstanding."
         },
         {
           "id": "progress_evidence",
@@ -373,9 +374,9 @@
     }
   ],
   "next_required_work": [
-    "Add persisted approval requests and a user decision API; keep approval-required tool calls undispatched until explicitly approved",
-    "Add bounded retry policy with classified transient/permanent failures and persisted retry counters",
-    "Wire a production executor factory and process supervisor; use a shared database suitable for multiple worker processes",
+    "Add classified transient/permanent failure handling and bounded persisted retry policy",
+    "Wire a production executor factory and process supervisor; move beyond single-process SQLite before multi-worker deployment",
+    "Register real research/browser/file tools with domain permissions, safe schemas, evidence capture and independent tests",
     "Verify live model inference connectivity and quota behavior; no live endpoint is configured in this repository",
     "Complete production authentication hardening and build the mobile-first dashboard"
   ],
@@ -392,7 +393,7 @@
         "id": "M02",
         "feature": "Planner, subtask graph and dependencies",
         "phase": "phase_2",
-        "status": "planned"
+        "status": "in_progress"
       },
       {
         "id": "M03",
@@ -447,7 +448,8 @@
         "id": "M11",
         "feature": "Approval queue and action permissions",
         "phase": "phase_3",
-        "status": "planned"
+        "status": "in_progress",
+        "note": "Authenticated pending-approval queue and decision API implemented; approval is persisted, redacted, checkpointed, and required before dispatch. Dashboard UX and independent security review remain open."
       },
       {
         "id": "M12",
