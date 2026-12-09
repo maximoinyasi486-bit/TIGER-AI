@@ -403,7 +403,7 @@
             const anchor = document.createElement("a");
             anchor.href = url; anchor.download = item.filename;
             document.body.appendChild(anchor); anchor.click(); anchor.remove();
-            URL.revokeObjectURL(url);
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
           } catch (error) { setError("artifact-error",error.message); }
           finally { download.disabled = false; }
         });
