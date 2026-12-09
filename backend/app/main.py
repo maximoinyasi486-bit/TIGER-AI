@@ -15,6 +15,7 @@ from .openai_compatible import OpenAICompatibleProvider,ProviderRequestError
 from .tool_gateway import ToolGateway
 from .workspace_files import register_workspace_file_tools
 from .document_files import register_workspace_document_tool
+from .workspace_artifacts import WorkspaceArtifactStore,MAX_ARTIFACT_BYTES
 from .worker import TaskWorker
 from .supervisor import create_plan_task_executor
 from .memory import MemoryCreate,ProjectMemory
@@ -30,6 +31,7 @@ async def initialize_task_store():
   workspace_files=register_workspace_file_tools(gateway,os.getenv("TIGER_AI_WORKSPACE_ROOT"))
   register_workspace_document_tool(gateway,workspace_files)
   app.state.workspace_files=workspace_files
+  app.state.artifact_store=WorkspaceArtifactStore(workspace_files)
   research_fetcher=research_fetcher_from_env()
   if research_fetcher is not None:
    try:model_provider=OpenAICompatibleProvider.from_env()
@@ -158,6 +160,48 @@ async def get_task_plan(task_id:UUID,request:Request,user:UserRecord=Depends(req
  try:return store.get_plan(task_id,user.user_id,user.workspace_id)
  except TaskNotFoundError as e:raise HTTPException(status_code=404,detail="Task not found") from e
  except PlanNotFoundError as e:raise HTTPException(status_code=404,detail="Task plan not found") from e
+
+def get_artifact_store(request:Request):
+ store=getattr(request.app.state,"artifact_store",None)
+ if store is None:
+  files=getattr(request.app.state,"workspace_files",None)
+  if files is None:
+   from .workspace_files import WorkspaceFileService
+   files=WorkspaceFileService(os.getenv("TIGER_AI_WORKSPACE_ROOT"))
+   request.app.state.workspace_files=files
+  store=WorkspaceArtifactStore(files);request.app.state.artifact_store=store
+ return store
+@app.post("/artifacts",status_code=201,tags=["artifacts"])
+async def upload_artifact(request:Request,filename:str=Query(min_length=1,max_length=180),user:UserRecord=Depends(require_user)):
+ store=get_store(request);verify_active_user(user,store)
+ length=request.headers.get("content-length")
+ if length:
+  try:
+   if int(length)>MAX_ARTIFACT_BYTES:raise HTTPException(status_code=413,detail="Artifact exceeds the 10 MiB upload limit")
+  except ValueError as error:
+   if isinstance(error,HTTPException):raise
+   raise HTTPException(status_code=400,detail="Invalid Content-Length header") from error
+ chunks=[];total=0
+ async for chunk in request.stream():
+  total+=len(chunk)
+  if total>MAX_ARTIFACT_BYTES:raise HTTPException(status_code=413,detail="Artifact exceeds the 10 MiB upload limit")
+  chunks.append(chunk)
+ try:
+  return get_artifact_store(request).save({"workspace_id":str(user.workspace_id)},filename,b"".join(chunks))
+ except (ValueError,PermissionError) as error:raise HTTPException(status_code=400 if isinstance(error,ValueError) else 403,detail=str(error)) from error
+@app.get("/artifacts",tags=["artifacts"])
+async def list_artifacts(request:Request,user:UserRecord=Depends(require_user)):
+ store=get_store(request);verify_active_user(user,store)
+ return get_artifact_store(request).list_artifacts({"workspace_id":str(user.workspace_id)})
+@app.get("/artifacts/{artifact_id}/download",tags=["artifacts"])
+async def download_artifact(artifact_id:UUID,request:Request,user:UserRecord=Depends(require_user)):
+ store=get_store(request);verify_active_user(user,store)
+ try:
+  path,metadata=get_artifact_store(request).get_download({"workspace_id":str(user.workspace_id)},artifact_id)
+  return FileResponse(path,media_type=metadata["content_type"],filename=metadata["filename"],content_disposition_type="attachment")
+ except FileNotFoundError as error:raise HTTPException(status_code=404,detail="Artifact not found") from error
+ except PermissionError as error:raise HTTPException(status_code=403,detail="Artifact access denied") from error
+
 @app.post("/memory",response_model=ProjectMemory,status_code=201,tags=["memory"])
 async def save_project_memory(payload:MemoryCreate,request:Request,user:UserRecord=Depends(require_user)):
  store=get_store(request);verify_active_user(user,store)
