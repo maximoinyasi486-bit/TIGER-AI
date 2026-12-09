@@ -37,7 +37,7 @@ The target is Manus + Codex capability, delivered in verifiable stages. A roadma
 - [ ] Research and source-verification agent (implemented increments: optional allowlisted DuckDuckGo search, bounded fetch/collect, dependency-scoped evidence dossier and optional model-backed cited synthesis; live proxy/model validation and independent source verification pending).
 - [x] Read-only browser navigation foundation: `browser.open_page` uses the mandatory HTTPS research proxy and exact-host allowlist, with per-task bounded in-memory session history; no cookies, JavaScript, downloads or persistent profiles.
 - [ ] Full interactive browser agent (JavaScript, click/form interaction, downloads, durable profile isolation, and live proxy validation) remains pending.
-- [x] Bounded read-only document extraction foundation for workspace PDF, DOCX and XLSX files (CI validation pending for this increment); upload/download and artifact packaging remain pending.
+- [x] Bounded read-only document extraction foundation for workspace PDF, DOCX and XLSX files; GitHub Actions run `48346227985` passed 138 tests. Upload/download and artifact packaging remain pending.
 - [x] Typed allowlisted tool gateway with Pydantic argument validation, bounded time/results, approval queue, redaction and authenticated decision API.
 - [ ] Progress streaming, checkpoints, and evidence report.
 
@@ -232,3 +232,7 @@ Deployment requirement: configure `TIGER_AI_AUTH_SECRET` with a random secret of
 - [ ] The configured egress proxy must enforce DNS/IP egress restrictions for private, loopback, link-local, multicast and reserved IPv4/IPv6 ranges. This policy and live proxy connectivity have not yet been independently verified; no direct-network fallback is allowed.
 - [ ] Multi-source synthesis, independent source verification, final cited reports, artifact storage and isolated browser automation remain incomplete.
 - [x] Backend CI run [48333396725](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48333396725) passed: **106 tests, 9 warnings, 5.00 seconds**. An earlier run failed due to a missing `asyncio` import in the concurrency increment; the fix was applied and verified by the passing run.\n
+
+### Document extraction checkpoint — 2026-12-09
+- [x] Workspace document extraction for PDF, DOCX and XLSX passed CI run [48346227985](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48346227985): **138 passed, 9 warnings, 5.94 seconds**.
+- [ ] Upload/download, persistent artifact storage and artifact delivery remain required for the Phase 3 exit criteria.
