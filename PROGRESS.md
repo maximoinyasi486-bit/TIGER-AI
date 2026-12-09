@@ -446,3 +446,9 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Added tests for the exact `/v1/models` URL, bearer credential transport, redirect rejection (no second request), and network-error handling as `unreachable`.
 - [x] Backend CI run [48358307515](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48358307515) passed **164 tests, 9 warnings, 6.83 seconds**.
 - [ ] This validates probe behavior under mocked transport only. A real provider endpoint and successful chat-completions inference are still not configured or verified.
+
+
+### Provider-status blueprint reconciliation — verified 2026-12-09
+- [x] Corrected the canonical project blueprint to match the implemented authenticated live model-list reachability probe (five-second cap, no redirects, secret-safe `reachable`/`unreachable` result).
+- [x] Re-ran Backend CI for the blueprint change: [48359069394](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48359069394) passed **164 tests, 9 warnings, 6.84 seconds**.
+- [ ] This is still endpoint-reachability validation only. A real successful chat-completions inference smoke test, model quality/quota checks and live research-proxy DNS/IP enforcement remain blocked on an actual configured provider/proxy environment.
