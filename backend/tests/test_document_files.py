@@ -163,5 +163,5 @@ def await_extract(gateway, context, artifact_id):
     return asyncio.run(gateway.invoke(
         "workspace.artifact.extract",
         {"artifact_id": artifact_id},
-        context={"task_id": str(uuid.uuid4()), **context},
+        context={"task_id": str(uuid4()), **context},
     ))
