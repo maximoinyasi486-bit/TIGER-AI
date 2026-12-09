@@ -151,3 +151,11 @@ Deployment requirement: configure `TIGER_AI_AUTH_SECRET` with a random secret of
 - [x] Added tests for request payloads, model identity, token usage, unsupported capabilities, malformed responses, auth-header handling and missing configuration.
 - [x] Backend CI run [48319350638](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48319350638) passed: **55 passed, 5 warnings, 2.59 seconds**.
 - [ ] Live inference connectivity, real provider quota behavior and runtime planner integration are not yet verified. The adapter's mocked tests do not prove a remote model is reachable.
+
+
+### Model-backed planner foundation — 2026-12-09
+- [x] Added ModelBackedPlanner, which requests strict JSON plans from the configured ModelRouter and refuses malformed output.
+- [x] Added dependency declarations to plan steps and validation for unique IDs, known dependencies, self-dependencies and dependency cycles.
+- [x] Added tests for valid model output, malformed output and dependency graph failures.
+- [x] Backend CI run [48319996956](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48319996956) passed: **59 passed, 5 warnings, 1.75 seconds**.
+- [ ] Live model-generated planning, persisted plan state, step execution, approval queue integration and supervisor recovery remain incomplete.
