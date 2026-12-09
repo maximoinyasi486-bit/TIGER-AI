@@ -466,5 +466,5 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Added exact-repository allowlist support through `TIGER_AI_GITHUB_ALLOWED_REPOS`.
 - [x] Implemented read-only `github.repo.inspect` and `github.repo.read_file` tools for repository tree/instruction discovery and bounded UTF-8 file reads.
 - [x] Implemented optional token-backed `github.repo.branch.create` and `github.repo.file.write`; both require explicit approval and remote writes are restricted to `tiger-ai/<current task UUID>` branches. Sensitive paths and arbitrary/main branches are rejected.
-- [ ] Automated tests/CI for these GitHub tools are pending. No GitHub token has been configured in Render, so remote writes are not yet enabled or live-verified.
+- [x] GitHub Actions Backend CI run [48388890093](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48388890093) passed **178 tests, 9 warnings, 7.21 seconds**, including GitHub API mock tests, allowlist/path checks, approval gating and task-branch write restrictions. No GitHub token has been configured in Render, so remote writes are not yet enabled or live-verified.
 - [ ] Full GitHub OAuth/App installation, multi-file patching, diff/PR review, terminal execution sandbox and test runner remain incomplete.
