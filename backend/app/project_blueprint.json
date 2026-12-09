@@ -65,7 +65,7 @@
     "blocked_rule": "Record the exact blocker and do not silently skip a required gate.",
     "main_branch_rule": "Do not merge to main until required CI, review, security checks, and explicit merge authorization are satisfied."
   },
-  "current_phase": "phase_1_workspace_and_phase_2_agent_brain",
+  "current_phase": "phase_3_manus_execution",
   "phases": [
     {
       "id": "phase_0",
@@ -386,12 +386,12 @@
     }
   ],
   "next_required_work": [
-    "Implement a restricted web research/fetch tool with explicit domain policy, SSRF defenses, source capture and evidence records",
-    "Add upload/download, document parsing and artifact storage to the workspace file tools",
-    "Move from single-process SQLite to a shared transactional database and add process supervision before multi-process deployment",
-    "Verify live model inference connectivity and quota behavior; no live endpoint is configured in this repository",
-    "Complete production authentication hardening, dashboard live progress/artifacts and accessibility/device testing",
-    "Add independent security review, dependency scanning, audit retention and task-success evaluations"
+    "Independently validate the configured research egress proxy's DNS/IP restrictions and perform a live allowlisted HTTPS fetch; mocked CI does not prove proxy safety or connectivity.",
+    "Configure an explicitly chosen OpenAI-compatible model endpoint and verify live inference, structured planning, research synthesis and quota/cost behavior; no live provider is currently verified.",
+    "Complete an end-to-end bounded research task using live search, source collection, evidence dossier, model synthesis and approval-gated artifact publishing, then retain the task/event/artifact evidence.",
+    "Complete interactive browser capabilities only after isolated sessions, domain permissions, download handling and sandbox boundaries are designed and tested; the current browser is read-only.",
+    "Finish production gates: shared transactional database and process supervision, authentication hardening, dependency/security scanning, independent security review and Android accessibility/device testing.",
+    "Start Codex phase 4 only after the Manus phase 3 exit criteria have verifiable end-to-end evidence; implement repository inspection, sandboxed edits/tests and reviewable pull requests without writing to main."
   ],
   "feature_coverage": {
     "policy": "This is a capability-completeness target, not a claim of feature parity with proprietary implementations. Every item is tracked as planned/in_progress/verified and must pass its own acceptance tests.",
@@ -425,7 +425,7 @@
         "id": "M05",
         "feature": "File handling and artifact generation",
         "phase": "phase_3",
-        "status": "planned"
+        "status": "in_progress"
       },
       {
         "id": "M06",
@@ -469,13 +469,13 @@
         "id": "M12",
         "feature": "User/project memory controls",
         "phase": "phase_2",
-        "status": "planned"
+        "status": "verified"
       },
       {
         "id": "M13",
         "feature": "Evidence-based reports and deliverables",
         "phase": "phase_3",
-        "status": "planned"
+        "status": "in_progress"
       }
     ],
     "codex": [
