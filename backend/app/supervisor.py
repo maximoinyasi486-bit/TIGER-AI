@@ -14,7 +14,7 @@ from .tasking import TaskRecord
 from .tool_gateway import ApprovalRequired, RiskLevel, ToolGateway
 from .workspace_files import WorkspaceFileService, register_workspace_file_tools
 from .document_files import register_workspace_document_tool
-from .workspace_artifacts import WorkspaceArtifactStore
+from .workspace_artifacts import WorkspaceArtifactStore, register_workspace_artifact_tools
 
 
 PlanLoader = Callable[[UUID, UUID, UUID], TaskPlan]
@@ -192,7 +192,9 @@ def create_plan_task_executor(
         files = register_workspace_file_tools(gateway, workspace_root)
     else:
         files = WorkspaceFileService(workspace_root)
-    register_workspace_document_tool(gateway, files, WorkspaceArtifactStore(files))
+    artifacts = WorkspaceArtifactStore(files)
+    register_workspace_document_tool(gateway, files, artifacts)
+    register_workspace_artifact_tools(gateway, artifacts)
     return PlanTaskExecutor(
         lambda task_id, owner_id, workspace_id: store.get_plan(task_id, owner_id, workspace_id),
         gateway,
