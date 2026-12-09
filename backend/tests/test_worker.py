@@ -1,5 +1,5 @@
-from datetime import datetime, timezone
-from uuid import UUID
+from datetime import datetime, timedelta, timezone
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -112,8 +112,8 @@ async def test_worker_marks_budget_exhaustion_failed(tmp_path):
 def test_atomic_claim_does_not_claim_same_task_twice(tmp_path):
     store = SQLiteTaskStore(tmp_path / "claim.sqlite3")
     task = make_task(store)
-    first = store.claim_next_task()
-    second = store.claim_next_task()
+    first = store.claim_next_task(uuid4())
+    second = store.claim_next_task(uuid4())
     assert first.task_id == task.task_id
     assert second is None
 
@@ -140,3 +140,57 @@ async def test_worker_rejects_unbounded_poll_interval(tmp_path):
     worker = TaskWorker(store, CheckpointingExecutor())
     with pytest.raises(ValueError, match="between 0.05 and 30"):
         await worker.serve(__import__("asyncio").Event(), idle_sleep_seconds=100)
+
+
+
+def test_expired_worker_lease_requeues_from_latest_checkpoint_and_fences_old_worker(tmp_path):
+    from backend.app.task_store import TaskNotFoundError
+
+    store = SQLiteTaskStore(tmp_path / "lease-recovery.sqlite3")
+    task = make_task(store)
+    old_worker = uuid4()
+    claimed = store.claim_next_task(old_worker, lease_seconds=1)
+    checkpoint = store.create_checkpoint(
+        task.task_id, task.owner_id, task.workspace_id,
+        {"step": "durable"}, datetime.now(timezone.utc),
+    )
+    expired_at = datetime.now(timezone.utc) + timedelta(seconds=2)
+
+    recovered = store.recover_expired_tasks(expired_at)
+    assert len(recovered) == 1
+    assert recovered[0].status == TaskStatus.QUEUED
+    assert recovered[0].resume_checkpoint_id == checkpoint.checkpoint_id
+    assert store.heartbeat_task(task.task_id, old_worker) is False
+
+    new_worker = uuid4()
+    reclaimed = store.claim_next_task(new_worker)
+    assert reclaimed.task_id == task.task_id
+    with pytest.raises(TaskNotFoundError, match="lease lost"):
+        store.update_leased(
+            transition_task(reclaimed, TaskStatus.RUNNING),
+            "task.started", task.owner_id, task.workspace_id, old_worker,
+        )
+
+
+def test_expired_worker_without_checkpoint_fails_closed(tmp_path):
+    store = SQLiteTaskStore(tmp_path / "lease-no-checkpoint.sqlite3")
+    task = make_task(store)
+    worker_id = uuid4()
+    store.claim_next_task(worker_id, lease_seconds=1)
+    expired_at = datetime.now(timezone.utc) + timedelta(seconds=2)
+
+    recovered = store.recover_expired_tasks(expired_at)
+    assert len(recovered) == 1
+    assert recovered[0].status == TaskStatus.FAILED
+    assert recovered[0].resume_checkpoint_id is None
+    assert store.recover_expired_tasks(expired_at) == []
+
+
+def test_worker_heartbeat_extends_only_current_live_lease(tmp_path):
+    store = SQLiteTaskStore(tmp_path / "lease-heartbeat.sqlite3")
+    task = make_task(store)
+    worker_id = uuid4()
+    store.claim_next_task(worker_id, lease_seconds=1)
+
+    assert store.heartbeat_task(task.task_id, worker_id, lease_seconds=30) is True
+    assert store.heartbeat_task(task.task_id, uuid4(), lease_seconds=30) is False
