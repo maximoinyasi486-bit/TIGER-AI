@@ -91,6 +91,9 @@ class ToolGateway:
             raise ApprovalRequired(f"Explicit approval required for tool '{name}'")
         if not isinstance(arguments, Mapping):
             raise ToolArgumentError("Tool arguments must be an object")
+        unknown_fields = set(arguments) - set(arguments_model.model_fields)
+        if unknown_fields:
+            raise ToolArgumentError("Tool arguments contain unknown fields")
         try:
             validated = arguments_model.model_validate(dict(arguments))
         except ValidationError as error:
