@@ -475,3 +475,9 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Validation skips sensitive paths, symlinks, generated folders and oversized files. It does not import/execute project code or run arbitrary shell commands.
 - [x] GitHub Actions Backend CI run [48389846289](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48389846289) passed **182 tests, 9 warnings, 6.02 seconds**. Live Render capability check remains pending.
 - [ ] A genuinely isolated test/command sandbox is still required before arbitrary test execution is enabled.
+
+
+## Python symbol navigation — 2026-12-09
+- [x] Added `coding.symbols.search` to locate Python classes, functions, async functions and methods with file/line references using AST parsing only.
+- [x] No imports or project code execution; bounded scan excludes secrets, symlinks and generated folders.
+- [ ] CI validation pending.
