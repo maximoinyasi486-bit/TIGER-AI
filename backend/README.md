@@ -154,3 +154,8 @@ The coding agent exposes `coding.code.validate` for non-executing syntax/config 
 ## Python symbol navigation
 
 The coding agent exposes `coding.symbols.search` to locate Python classes, functions, async functions and class methods with source line ranges. It uses AST parsing only and does not import or execute project modules. The scan is bounded and excludes sensitive paths, symlinks and generated directories.
+
+
+### Draft pull requests
+
+When a server-side GitHub token is configured, `github.repo.pull_request.create` is registered as a high-impact tool requiring explicit approval. It can create a **draft** PR only, from the trusted task branch `tiger-ai/<task UUID>` to the repository's default branch. The caller cannot choose another head or base branch, and this tool cannot merge PRs. No live PR creation is enabled until the server token and repository permissions are configured.
