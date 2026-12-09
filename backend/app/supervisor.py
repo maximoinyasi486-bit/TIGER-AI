@@ -14,6 +14,7 @@ from .tasking import TaskRecord
 from .tool_gateway import ApprovalRequired, RiskLevel, ToolGateway
 from .workspace_files import WorkspaceFileService, register_workspace_file_tools
 from .document_files import register_workspace_document_tool
+from .workspace_artifacts import WorkspaceArtifactStore
 
 
 PlanLoader = Callable[[UUID, UUID, UUID], TaskPlan]
@@ -188,7 +189,10 @@ def create_plan_task_executor(
     if not file_tool_names.issubset(registered_names):
         if file_tool_names.intersection(registered_names):
             raise ValueError("Workspace file tools must be registered as a complete set")
-        register_workspace_file_tools(gateway, workspace_root)
+        files = register_workspace_file_tools(gateway, workspace_root)
+    else:
+        files = WorkspaceFileService(workspace_root)
+    register_workspace_document_tool(gateway, files, WorkspaceArtifactStore(files))
     return PlanTaskExecutor(
         lambda task_id, owner_id, workspace_id: store.get_plan(task_id, owner_id, workspace_id),
         gateway,
