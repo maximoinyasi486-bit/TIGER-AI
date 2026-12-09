@@ -39,7 +39,7 @@ async def initialize_task_store():
    try:model_provider=OpenAICompatibleProvider.from_env()
    except ValueError:model_provider=None
    synthesis_router=ModelRouter([model_provider]) if model_provider is not None else None
-   register_research_tool(gateway,research_fetcher,synthesis_router=synthesis_router)
+   register_research_tool(gateway,research_fetcher,synthesis_router=synthesis_router,artifact_store=artifact_store)
    app.state.browser_sessions=register_browser_tool(gateway,research_fetcher)
   app.state.research_fetcher=research_fetcher
   app.state.tool_gateway=gateway
