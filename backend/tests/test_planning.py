@@ -115,3 +115,54 @@ async def test_planning_engine_rejects_unknown_dependencies():
     plan = TaskPlan(task_id=task.task_id, summary="Unknown dependency", steps=(step,))
     with pytest.raises(InvalidPlanError, match="unknown dependency"):
         await PlanningEngine(StubPlanner(plan)).plan(task)
+
+
+
+@pytest.mark.asyncio
+async def test_model_backed_planner_uses_registered_tool_catalog():
+    import json
+    task = TaskRecord(goal="Read a workspace note")
+    step_id = "66666666-6666-4666-8666-666666666666"
+    router = StubRouter(json.dumps({
+        "task_id": str(task.task_id),
+        "summary": "Read the note",
+        "steps": [{
+            "step_id": step_id,
+            "title": "Read note",
+            "objective": "Read notes.txt",
+            "tool_name": "workspace.file.read",
+            "tool_arguments": {"path": "notes.txt"},
+        }],
+    }))
+    catalog = ({
+        "name": "workspace.file.read",
+        "description": "Read a workspace text file",
+        "risk": "read_only",
+        "requires_approval": False,
+    },)
+    plan = await ModelBackedPlanner(router, available_tools=catalog).create_plan(task)
+    prompt = json.loads(router.request.prompt)
+    assert prompt["available_tools"] == list(catalog)
+    assert plan.steps[0].tool_name == "workspace.file.read"
+
+
+@pytest.mark.asyncio
+async def test_model_backed_planner_rejects_tool_not_in_catalog():
+    import json
+    task = TaskRecord(goal="Run an arbitrary command")
+    router = StubRouter(json.dumps({
+        "task_id": str(task.task_id),
+        "summary": "Run command",
+        "steps": [{
+            "step_id": "77777777-7777-4777-8777-777777777777",
+            "title": "Run shell",
+            "objective": "Run shell",
+            "tool_name": "shell.exec",
+            "tool_arguments": {"command": "whoami"},
+        }],
+    }))
+    with pytest.raises(InvalidPlanError, match="not in the available tool catalog"):
+        await ModelBackedPlanner(router, available_tools=({
+            "name": "workspace.file.read",
+            "description": "Read files",
+        },)).create_plan(task)
