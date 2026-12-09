@@ -10,7 +10,9 @@ class SQLiteTaskStore:
  def __init__(self,database_path):
   self.database_path=str(database_path);Path(self.database_path).parent.mkdir(parents=True,exist_ok=True)
   with self._connect() as c:
-   c.execute("CREATE TABLE IF NOT EXISTS users(user_id TEXT PRIMARY KEY,email TEXT NOT NULL UNIQUE COLLATE NOCASE,password_hash TEXT NOT NULL,created_at TEXT NOT NULL)")
+   c.execute("CREATE TABLE IF NOT EXISTS users(user_id TEXT PRIMARY KEY,email TEXT NOT NULL UNIQUE COLLATE NOCASE,password_hash TEXT NOT NULL,created_at TEXT NOT NULL,token_version INTEGER NOT NULL DEFAULT 0)")
+   user_cols={x["name"] for x in c.execute("PRAGMA table_info(users)")}
+   if "token_version" not in user_cols:c.execute("ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 0")
    c.execute("CREATE TABLE IF NOT EXISTS workspaces(workspace_id TEXT PRIMARY KEY,owner_user_id TEXT NOT NULL UNIQUE,created_at TEXT NOT NULL,FOREIGN KEY(owner_user_id) REFERENCES users(user_id))")
    c.execute("CREATE TABLE IF NOT EXISTS tasks(task_id TEXT PRIMARY KEY,payload TEXT NOT NULL,created_at TEXT NOT NULL,owner_user_id TEXT,workspace_id TEXT)")
    cols={x["name"] for x in c.execute("PRAGMA table_info(tasks)")}
@@ -24,15 +26,23 @@ class SQLiteTaskStore:
  def create_user(self,email,password_hash,created_at):
   uid,wid=uuid4(),uuid4()
   with self._connect() as c:
-   try:c.execute("INSERT INTO users VALUES(?,?,?,?)",(str(uid),email.strip().lower(),password_hash,created_at))
+   try:c.execute("INSERT INTO users(user_id,email,password_hash,created_at) VALUES(?,?,?,?)",(str(uid),email.strip().lower(),password_hash,created_at))
    except sqlite3.IntegrityError as e:raise UserAlreadyExistsError(email) from e
    c.execute("INSERT INTO workspaces VALUES(?,?,?)",(str(wid),str(uid),created_at))
   return uid,wid
  def get_user_by_email(self,email):
-  with self._connect() as c:r=c.execute("SELECT u.user_id,u.email,u.password_hash,w.workspace_id FROM users u JOIN workspaces w ON w.owner_user_id=u.user_id WHERE u.email=? COLLATE NOCASE",(email.strip(),)).fetchone()
+  with self._connect() as c:r=c.execute("SELECT u.user_id,u.email,u.password_hash,u.token_version,w.workspace_id FROM users u JOIN workspaces w ON w.owner_user_id=u.user_id WHERE u.email=? COLLATE NOCASE",(email.strip(),)).fetchone()
   return dict(r) if r else None
  def user_exists(self,uid,wid):
   with self._connect() as c:return c.execute("SELECT 1 FROM users u JOIN workspaces w ON w.owner_user_id=u.user_id WHERE u.user_id=? AND w.workspace_id=?",(str(uid),str(wid))).fetchone() is not None
+ def get_token_version(self,uid,wid):
+  with self._connect() as c:r=c.execute("SELECT u.token_version FROM users u JOIN workspaces w ON w.owner_user_id=u.user_id WHERE u.user_id=? AND w.workspace_id=?",(str(uid),str(wid))).fetchone()
+  return None if r is None else int(r["token_version"])
+ def revoke_user_tokens(self,uid,wid):
+  with self._connect() as c:
+   cur=c.execute("UPDATE users SET token_version=token_version+1 WHERE user_id=? AND EXISTS(SELECT 1 FROM workspaces WHERE owner_user_id=? AND workspace_id=?)",(str(uid),str(uid),str(wid)))
+   if cur.rowcount==0:return None
+   return int(c.execute("SELECT token_version FROM users WHERE user_id=?",(str(uid),)).fetchone()["token_version"])
  def create(self,task,owner_id,workspace_id):
   task=task.model_copy(update={"owner_id":owner_id,"workspace_id":workspace_id});p=task.model_dump_json()
   with self._connect() as c:
