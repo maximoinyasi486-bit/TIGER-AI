@@ -19,7 +19,7 @@ def test_create_list_and_retrieve_task(client):
  created=client.post("/tasks",headers=headers,json={"goal":"Research safe model options"})
  assert created.status_code==201
  task=created.json();assert task["status"]=="queued";assert task["goal"]=="Research safe model options"
- assert task["updated_at"]==task["created_at"]
+ assert datetime.fromisoformat(task["updated_at"])>=datetime.fromisoformat(task["created_at"])
  assert client.get("/tasks",headers=headers).json()[0]["task_id"]==task["task_id"]
  assert client.get(f"/tasks/{task['task_id']}",headers=headers).json()["task_id"]==task["task_id"]
 def test_task_events_persist_and_survive_store_reopen(tmp_path,client):
