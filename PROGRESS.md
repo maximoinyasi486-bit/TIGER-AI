@@ -139,3 +139,10 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [ ] External executors need periodic heartbeat calls during long-running tool operations; blocked calls are not forcibly interrupted.
 - [ ] Still required: supervised process deployment, production executor factory, shared database for multiple processes, classified retries, real inference/planner and dashboard.
 - [ ] main remains unchanged; changes are confined to development/tiger-ai-foundation.
+
+
+### Lease and checkpoint fencing hardening — 2026-12-09
+- [x] Corrected lease-expiry comparisons to use normalized UTC ISO timestamps.
+- [x] Checkpoint persistence now verifies the worker still owns a live running lease inside a write transaction; stale workers cannot save checkpoints after recovery.
+- [x] Backend CI run [48318704764](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48318704764) passed: **49 passed, 5 warnings, 2.24 seconds**.
+- [ ] Lease safety is cooperative: executor adapters must heartbeat during long tool calls, and external side effects need their own idempotency keys/timeouts.
