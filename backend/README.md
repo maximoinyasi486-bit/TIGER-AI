@@ -20,6 +20,8 @@ From the repository root:
 
 ```bash
 export TIGER_AI_AUTH_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+# Optional: execute persisted plans in the same API process
+export TIGER_AI_ENABLE_WORKER=true
 uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 ```
 
@@ -35,7 +37,7 @@ Optional database location:
 export TIGER_AI_DATABASE_PATH="data/tiger_ai.sqlite3"
 ```
 
-SQLite is a single-process development store. Do not run multiple production API/worker processes against this database; move to a shared transactional database first.
+SQLite is a single-process development store. The optional worker runs inside the same FastAPI process. Do not run multiple production API/worker processes against this database; move to a shared transactional database and add process supervision first. The worker only claims tasks after a plan has been persisted.
 
 ## Model provider configuration
 
@@ -66,6 +68,7 @@ The adapter's CI tests use mocked HTTP transport. They verify request formatting
 - Bounded retries only for `RetryableExecutionError`, which tool adapters may raise only when failure is guaranteed to precede external side effects. Ambiguous timeouts and unclassified exceptions are not retried.
 - Mobile-first dashboard for tasks, plans, events and approvals.
 - Workspace file tools for bounded UTF-8 text read/list/write; writes require explicit approval.
+- Optional same-process background worker, enabled with `TIGER_AI_ENABLE_WORKER=true`; planner prompts include the registered tool catalog and reject invented tools.
 
 ## Important limitations
 
