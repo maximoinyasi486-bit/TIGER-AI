@@ -294,6 +294,12 @@
           "name": "Non-executing syntax and configuration validation",
           "status": "completed",
           "note": "Verified by Backend CI run 48389846289: 182 passed, 9 warnings, 6.02 seconds. The tool statically parses bounded Python, JSON, TOML and XML files, skips sensitive/generated/symlinked paths and explicitly does not execute project code. A process/network-isolated test sandbox remains a separate pending milestone."
+        },
+        {
+          "id": "python_symbol_navigation",
+          "name": "Static Python class/function/method navigation",
+          "status": "in_progress",
+          "note": "Added coding.symbols.search using Python AST only. It reports class/function/async-function/method names and line ranges without importing or executing modules. CI validation pending."
         }
       ],
       "exit_criteria": [
