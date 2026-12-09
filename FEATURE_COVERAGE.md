@@ -93,7 +93,7 @@ At the start of each work session, the agent must read `backend/app/project_blue
 - Tests do not claim live provider reachability or inference; a real endpoint remains a release gate.
 
 | C11 | Safe static syntax/config validation | 4 | Verified in CI (182 tests passed; Python, JSON, TOML and XML parsing; does not execute code) |
-| C12 | Isolated test/command execution sandbox | 4 | Planned (requires process, filesystem, credential and network isolation) |
+| C12 | Isolated test/command execution sandbox | 4 | In progress (fixed-command Docker pytest runner implemented; approval-gated and hardened; CI/real-host validation pending; not configured on Render) |
 
 | C13 | Python symbol navigation (classes/functions/methods) | 4 | Verified in CI (186 tests passed; AST-only, non-executing Python symbol navigation) |
 
