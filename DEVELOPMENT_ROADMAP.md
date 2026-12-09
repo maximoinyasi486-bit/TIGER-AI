@@ -13,7 +13,7 @@ The target is Manus + Codex capability, delivered in verifiable stages. A roadma
 **Exit criteria:** clean install, API starts, health test passes, CI is green.
 
 ## Phase 1 — Working task workspace
-- [ ] Mobile-first dashboard shell.
+- [x] Mobile-first dashboard shell for auth, tasks, plans, events and approvals (live streaming/artifacts pending).
 - [x] Task create/list/detail APIs.
 - [x] Persistent task state and event history (SQLite single-process foundation).
 - [x] Task lifecycle updated_at, cursor-paginated event history, durable checkpoint storage, and failed-task resume contract (worker consumption pending).
@@ -191,3 +191,10 @@ Deployment requirement: configure `TIGER_AI_AUTH_SECRET` with a random secret of
 - [x] Budget exhaustion fails closed; unknown exceptions and ambiguous timeouts are not retried.
 - [x] Backend CI run [48325115757](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48325115757) passed: **78 tests, 5 warnings, 4.54 seconds**.
 - [ ] Production adapters must implement the safe classification and idempotency policy before relying on retries for external actions.
+
+
+### Mobile-first dashboard — 2026-12-09
+- [x] Dashboard served at `/` supports registration/login/logout, task create/list/detail, event history, plan generation, cancellation and checkpoint resume.
+- [x] Pending approvals can be explicitly approved or rejected from the dashboard.
+- [x] CI run [48325908493](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48325908493) passed: **80 tests, 5 warnings, 6.67 seconds**.
+- [ ] Live progress streaming, artifact workspace, accessibility/device testing and deployed worker integration remain.
