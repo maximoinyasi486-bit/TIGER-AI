@@ -79,7 +79,7 @@ The `research.synthesize_dossier` tool is registered only when both `TIGER_AI_MO
 
 - Optional `browser.open_page` read-only navigation tool, registered only alongside configured strict research egress; each task has an isolated bounded in-memory navigation history, page text is untrusted, and scripts/cookies/downloads/persistent profiles are not supported.
 
-- Authenticated `GET /system/providers/status` reports configured provider/model identity, registered research capabilities and worker state without exposing secrets; connectivity is explicitly reported as untested and no network probe is performed.
+- Authenticated `GET /system/providers/status` reports configured provider/model identity, registered research capabilities and worker state without exposing secrets; it probes the configured OpenAI-compatible model-list endpoint with a five-second cap and reports only `reachable`/`unreachable` (missing configuration remains `not_checked`). Reachability does not prove chat inference; live completion smoke testing remains required.
 
 - Registration, login, logout and account-wide bearer-token revocation.
 - Authenticated task create/list/detail, cancellation, paginated event history, checkpoint creation/listing and failed-task resume.
@@ -122,3 +122,7 @@ When a real model provider and the research egress proxy are configured, the gat
 
 ### Model endpoint transport security
 If `TIGER_AI_MODEL_API_KEY` is set, the provider requires an HTTPS endpoint unless the endpoint host is loopback (`localhost`, `127.0.0.1` or `::1`). This prevents sending bearer credentials to a remote provider over unencrypted HTTP. Keyless HTTP remains available for trusted local/self-hosted inference endpoints; remote keyless HTTP is not recommended and should be protected by a private network. A configured endpoint is not proof of connectivity: perform a live inference smoke test before enabling production workflows.
+
+
+### Provider connectivity status
+The authenticated provider-status route performs a bounded reachability probe against the configured model-list endpoint. The probe does not follow redirects, is capped at five seconds, and returns only `reachable` or `unreachable`; no configured endpoint remains `not_checked`. This confirms endpoint reachability only, not successful chat completion, model quality, available quota or production readiness. A real inference smoke test is still required before enabling production workflows.
