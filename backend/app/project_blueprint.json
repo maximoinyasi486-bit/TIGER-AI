@@ -189,7 +189,8 @@
         {
           "id": "project_memory",
           "name": "User/project-scoped memory with retention and deletion controls",
-          "status": "not_started"
+          "status": "in_progress",
+          "note": "User-controlled project memory contracts and authenticated workspace-scoped create/list/upsert/delete/clear APIs implemented. Entries have bounded retention (1–365 days), expire on read cleanup, and reject credential-like keys/values. CI validation is running; planner context injection, UI and deeper privacy review remain."
         }
       ],
       "exit_criteria": [
