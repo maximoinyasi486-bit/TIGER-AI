@@ -489,3 +489,10 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Added capability reporting for draft PR support.
 - [x] Backend CI run [48391685039](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48391685039) passed **189 tests, 9 warnings, 6.34 seconds**; tests verify approval is required before any GitHub API request.
 - [ ] Live remote creation remains unavailable until a least-privilege server token is configured.
+
+
+## Atomic multi-file GitHub patch — 2026-12-09
+- [x] Added `github.repo.patch.apply`: up to 20 UTF-8 text files / 256 KiB combined are committed together on the task-scoped branch.
+- [x] Uses Git Trees/Commits and `force=false` branch update; duplicate paths, traversal and sensitive paths are rejected. Requires explicit approval.
+- [x] Added capability reporting.
+- [ ] CI and live token-backed repository write validation pending.
