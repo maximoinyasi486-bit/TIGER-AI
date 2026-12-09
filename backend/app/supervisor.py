@@ -8,20 +8,22 @@ from __future__ import annotations
 from typing import Any, Callable
 from uuid import UUID
 
-from .planning import InvalidPlanError, TaskPlan
+from .planning import InvalidPlanError, PlanStep, TaskPlan
 from .tasking import TaskRecord
 from .tool_gateway import ApprovalRequired, RiskLevel, ToolGateway
 
 
 PlanLoader = Callable[[UUID, UUID, UUID], TaskPlan]
+ApprovalConsumer = Callable[[TaskRecord, PlanStep], bool]
 
 
 class PlanTaskExecutor:
     """Execute a persisted plan as a bounded TaskExecutor implementation."""
 
-    def __init__(self, load_plan: PlanLoader, gateway: ToolGateway) -> None:
+    def __init__(self, load_plan: PlanLoader, gateway: ToolGateway, consume_approval: ApprovalConsumer | None = None) -> None:
         self._load_plan = load_plan
         self._gateway = gateway
+        self._consume_approval = consume_approval or (lambda _task, _step: False)
 
     async def execute(
         self,
