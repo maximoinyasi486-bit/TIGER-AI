@@ -17,17 +17,17 @@ The target is Manus + Codex capability, delivered in verifiable stages. A roadma
 - [x] Task create/list/detail APIs.
 - [x] Persistent task state and event history (SQLite single-process foundation).
 - [x] Task lifecycle updated_at, cursor-paginated event history, durable checkpoint storage, and failed-task resume contract (worker consumption pending).
-- [ ] Cancellation endpoint and bounded lifecycle contracts (implemented); runtime retries, enforcement, and resumability remain.
+- [x] Cancellation endpoint, bounded runtime budgets, cooperative worker execution, lease recovery and checkpoint resume foundation (automatic classified retries and blocked-tool interruption remain).
 - [x] Authentication and user/workspace isolation (development foundation; production hardening remains).
 
 **Exit criteria:** a user can create, monitor, cancel, and retrieve a task safely.
 
 ## Phase 2 — Agent brain and model routing
 - [x] Provider interface and capability registry.
-- [ ] Model router supporting configurable local/self-hosted and free-tier endpoints.
-- [ ] Planner that emits structured plans and acceptance criteria.
+- [x] Capability-aware model router and configurable OpenAI-compatible local/self-hosted endpoint adapter (live connectivity and hosted quota verification remain).
+- [x] Model-backed structured planner with dependency validation and workspace-scoped plan persistence (live model output evaluation remains).
 - [ ] Memory scoped by user/project with deletion and retention controls.
-- [ ] Graceful behavior when no model provider is configured.
+- [x] Graceful no-provider behavior returns an explicit unavailable response; no fake plan is generated.
 
 **Exit criteria:** a task can be planned through a configured model adapter, with provider failures handled honestly.
 
@@ -35,7 +35,7 @@ The target is Manus + Codex capability, delivered in verifiable stages. A roadma
 - [ ] Research and source-verification agent.
 - [ ] Browser agent with isolated sessions and domain allowlists.
 - [ ] File/document processing tools.
-- [ ] Typed tool gateway and approval policy.
+- [x] Typed allowlisted tool gateway with Pydantic argument validation, bounded time/results, approval queue, redaction and authenticated decision API.
 - [ ] Progress streaming, checkpoints, and evidence report.
 
 **Exit criteria:** complete a bounded research/browser task and provide verifiable artifacts and citations.
@@ -167,3 +167,12 @@ Deployment requirement: configure `TIGER_AI_AUTH_SECRET` with a random secret of
 - [x] No-provider configuration returns HTTP 503 rather than creating a fabricated plan; provider failures and invalid plans are mapped to explicit errors.
 - [x] Backend CI run [48320551212](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48320551212) passed: **62 passed, 5 warnings, 2.73 seconds**.
 - [ ] Live provider connectivity, planner output quality evaluation, supervisor step execution, approval queue and resume of partially executed plans remain incomplete.
+
+
+## Supervisor and approval checkpoint — 2026-12-09
+- [x] Dependency-aware supervisor executes only registered tools, enforces step/tool budgets, and checkpoints completed steps.
+- [x] Approval-required steps pause before dispatch. Owners can approve to resume from an exact checkpoint or reject to cancel.
+- [x] Approval arguments are redacted before persistence/display; workspace scoping and replay protection are covered by tests.
+- [x] Supervisor CI run [48321996435](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48321996435) passed: 72 tests.
+- [x] Approval workflow CI run [48323377847](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48323377847) passed: 75 tests.
+- [ ] Production tool registrations, approval UI, live provider verification, process supervision, shared database, automatic classified retries, and deployment remain open.
