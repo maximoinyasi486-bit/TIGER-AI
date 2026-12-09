@@ -75,7 +75,7 @@ async def test_approval_pauses_worker_then_one_time_approval_resumes_execution(t
     requests = store.list_approvals(owner, workspace)
     assert len(requests) == 1
     approval = requests[0]
-    assert approval.step_id == str(step_id)
+    assert approval.step_id == step_id
     assert approval.arguments == {"content": "Hello users"}
     assert store._redact_approval_arguments({
         "api_key": "sensitive-value", "nested": {"password": "hidden"},
