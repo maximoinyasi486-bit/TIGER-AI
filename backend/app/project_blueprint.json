@@ -571,19 +571,20 @@
   },
   "last_verified_milestone": {
     "date": "2026-12-09",
-    "area": "manus_research_egress_validation",
-    "commit": "26ec8584986bd7552d5fef3d897350b535482595",
-    "ci_run": 48355536771,
-    "ci_result": "159 passed, 9 warnings, 10.41 seconds",
+    "area": "model_endpoint_credential_transport",
+    "commit": "85ba723101c1b112ef73f2381b001b2881e29782",
+    "ci_run": 48356115495,
+    "ci_result": "160 passed, 9 warnings, 6.85 seconds",
     "completed": [
-      "shared HTTPS proxy URL validation for page-fetch and search clients",
-      "exact allowlist hostname normalization",
-      "regression tests for insecure proxy schemes, credentials, ports, query/fragment and hostname normalization"
+      "reject malformed model endpoint ports",
+      "require HTTPS when API-key credentials are sent to non-loopback model endpoints",
+      "preserve keyless HTTP for local/self-hosted inference such as Ollama",
+      "regression tests for transport policy and local/keyless compatibility"
     ],
     "remaining": [
-      "independent verification of deployed proxy DNS/IP restrictions and DNS-rebinding resistance",
-      "live allowlisted HTTPS connectivity test",
-      "live configured model inference and end-to-end research task"
+      "live model endpoint connectivity, inference quality and quota behavior",
+      "independent verification of deployed research proxy DNS/IP restrictions and DNS-rebinding resistance",
+      "live allowlisted HTTPS connectivity and end-to-end research task"
     ]
   }
 }
