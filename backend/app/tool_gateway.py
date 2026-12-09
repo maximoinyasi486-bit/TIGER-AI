@@ -64,6 +64,19 @@ class ToolResultError(ValueError):
 ToolHandler = Callable[[Mapping[str, Any]], Awaitable[dict[str, Any]]]
 
 
+def _contains_secret_argument(value: Any) -> bool:
+    sensitive = ("password", "secret", "token", "authorization", "api_key", "private_key")
+    if isinstance(value, Mapping):
+        return any(
+            any(part in str(key).lower() for part in sensitive)
+            or _contains_secret_argument(item)
+            for key, item in value.items()
+        )
+    if isinstance(value, (list, tuple)):
+        return any(_contains_secret_argument(item) for item in value)
+    return False
+
+
 class ToolGateway:
     """Allowlisted dispatch; each registered tool must declare a Pydantic input model."""
 
@@ -109,6 +122,8 @@ class ToolGateway:
         unknown_fields = set(arguments) - set(arguments_model.model_fields)
         if unknown_fields:
             raise ToolArgumentError("Tool arguments contain unknown fields")
+        if _contains_secret_argument(arguments):
+            raise ToolArgumentError("Tool arguments must not contain secrets; tools must read server-side secrets")
         try:
             validated = arguments_model.model_validate(dict(arguments))
         except ValidationError as error:
