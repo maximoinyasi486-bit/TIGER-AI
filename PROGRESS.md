@@ -369,5 +369,5 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Added limits for input size, extracted output, PDF pages, DOCX paragraphs/tables and spreadsheet sheets/rows/columns/cells. Spreadsheet values are read with `data_only`; no macros, scripts or embedded code are executed.
 - [x] Extracted content is explicitly marked untrusted; unsupported formats, encrypted PDFs, missing files, traversal and oversized inputs fail closed.
 - [x] Added focused tests for PDF/DOCX/XLSX extraction, workspace isolation boundaries, typed tool arguments and read-only risk classification.
-- [ ] GitHub Actions validation for this increment is pending; do not treat the document tool as verified until the new backend suite passes.
+- [x] GitHub Actions Backend CI run `48346227985` passed: **138 passed, 9 warnings, 5.94 seconds**. Logs confirm dependency installation and the full backend test suite succeeded.
 - [ ] Upload/download, persistent artifact storage, conversion/export, OCR for scanned PDFs and artifact delivery remain open.
