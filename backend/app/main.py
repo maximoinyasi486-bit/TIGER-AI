@@ -7,7 +7,7 @@ from fastapi import Depends,FastAPI,HTTPException,Query,Request
 from .auth import LoginRequest,RegisterRequest,UserRecord,hash_password,issue_token,require_user,verify_password
 from .tasking import TaskCreate,TaskRecord,TaskStatus,transition_task
 from .task_store import SQLiteTaskStore,TaskNotFoundError,UserAlreadyExistsError
-app=FastAPI(title="TIGER AI API",description="Manus + Codex autonomous agent platform",version="0.3.0")
+app=FastAPI(title="TIGER AI API",description="Manus + Codex autonomous agent platform",version="0.4.0")
 @app.on_event("startup")
 async def initialize_task_store():
  if getattr(app.state,"task_store",None) is None:app.state.task_store=SQLiteTaskStore(os.getenv("TIGER_AI_DATABASE_PATH","data/tiger_ai.sqlite3"))
@@ -17,9 +17,11 @@ def get_store(request):
   store=SQLiteTaskStore(os.getenv("TIGER_AI_DATABASE_PATH","data/tiger_ai.sqlite3"));request.app.state.task_store=store
  return store
 def verify_active_user(user,store):
- if not store.user_exists(user.user_id,user.workspace_id):raise HTTPException(status_code=401,detail="Account no longer exists")
+ version=store.get_token_version(user.user_id,user.workspace_id)
+ if version is None:raise HTTPException(status_code=401,detail="Account no longer exists")
+ if version!=user.token_version:raise HTTPException(status_code=401,detail="Session has been revoked")
 @app.get("/health")
-async def health():return {"status":"ok","service":"tiger-ai-api","version":"0.3.0"}
+async def health():return {"status":"ok","service":"tiger-ai-api","version":"0.4.0"}
 @app.get("/project/blueprint")
 async def project_blueprint():
  with Path(__file__).with_name("project_blueprint.json").open(encoding="utf-8") as f:return json.load(f)
@@ -34,8 +36,13 @@ async def register(payload:RegisterRequest,request:Request):
 async def login(payload:LoginRequest,request:Request):
  row=get_store(request).get_user_by_email(payload.email)
  if row is None or not verify_password(payload.password,row["password_hash"]):raise HTTPException(status_code=401,detail="Invalid email or password")
- user=UserRecord(user_id=UUID(row["user_id"]),workspace_id=UUID(row["workspace_id"]),email=row["email"])
+ user=UserRecord(user_id=UUID(row["user_id"]),workspace_id=UUID(row["workspace_id"]),email=row["email"],token_version=row["token_version"])
  return {"access_token":issue_token(user),"token_type":"bearer","user":user.model_dump(mode="json")}
+@app.post("/auth/logout",status_code=204,tags=["auth"])
+async def logout(request:Request,user:UserRecord=Depends(require_user)):
+ store=get_store(request);verify_active_user(user,store)
+ if store.revoke_user_tokens(user.user_id,user.workspace_id) is None:raise HTTPException(status_code=401,detail="Account no longer exists")
+ return None
 @app.get("/auth/me",tags=["auth"])
 async def me(request:Request,user:UserRecord=Depends(require_user)):
  verify_active_user(user,get_store(request));return user.model_dump(mode="json")
