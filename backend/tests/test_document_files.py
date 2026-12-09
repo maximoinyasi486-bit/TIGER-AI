@@ -114,3 +114,18 @@ async def test_document_tool_is_read_only_typed_and_requires_trusted_context(tmp
 
 def test_document_output_limit_is_bounded():
     assert MAX_OUTPUT_CHARS == 40_000
+
+def test_office_parser_rejects_invalid_and_expansion_heavy_archives(tmp_path):
+    files = WorkspaceFileService(tmp_path)
+    context = owner()
+    root = files._root_for(files._workspace_id(context))
+    (root / "invalid.docx").write_bytes(b"not a zip archive")
+    with pytest.raises(ValueError, match="archive is invalid"):
+        WorkspaceDocumentService(files).read_document(context, "invalid.docx")
+
+    import zipfile
+
+    with zipfile.ZipFile(root / "expanded.xlsx", "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("xl/workbook.xml", "A" * (50 * 1024 * 1024 + 1))
+    with pytest.raises(ValueError, match="expands beyond"):
+        WorkspaceDocumentService(files).read_document(context, "expanded.xlsx")
