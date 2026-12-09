@@ -1,9 +1,12 @@
+import asyncio
 from datetime import datetime, timezone
 from uuid import UUID
 
 import pytest
+from fastapi.testclient import TestClient
 from pydantic import BaseModel, ConfigDict
 
+from backend.app.main import app
 from backend.app.planning import PlanStep, TaskPlan
 from backend.app.supervisor import create_plan_task_executor
 from backend.app.task_store import SQLiteTaskStore
@@ -133,3 +136,92 @@ async def test_approval_decision_cannot_be_replayed(tmp_path):
     store.resolve_approval(approval.approval_id, owner, workspace, True)
     with pytest.raises(ValueError, match="already been resolved"):
         store.resolve_approval(approval.approval_id, owner, workspace, True)
+
+
+
+def test_approval_http_api_is_authenticated_and_workspace_scoped(tmp_path, monkeypatch):
+    monkeypatch.setenv("TIGER_AI_AUTH_SECRET", "test-secret-value-with-at-least-32-bytes")
+    store = SQLiteTaskStore(tmp_path / "approval-api.sqlite3")
+    app.state.task_store = store
+    app.dependency_overrides.clear()
+    try:
+        with TestClient(app) as client:
+            owner_response = client.post("/auth/register", json={
+                "email": "approval-api-owner@example.com",
+                "password": "correct-horse-battery-staple",
+            })
+            other_response = client.post("/auth/register", json={
+                "email": "approval-api-other@example.com",
+                "password": "correct-horse-battery-staple",
+            })
+            assert owner_response.status_code == 201
+            assert other_response.status_code == 201
+            owner_headers = {"Authorization": "Bearer " + owner_response.json()["access_token"]}
+            other_headers = {"Authorization": "Bearer " + other_response.json()["access_token"]}
+
+            created = client.post("/tasks", headers=owner_headers, json={"goal": "Publish announcement"})
+            assert created.status_code == 201
+            record = created.json()
+            task_id = UUID(record["task_id"])
+            owner_id = UUID(record["owner_id"])
+            workspace_id = UUID(record["workspace_id"])
+            step_id = UUID("55555555-5555-4555-8555-555555555555")
+            plan = TaskPlan(
+                task_id=task_id,
+                summary="Publish",
+                steps=(PlanStep(
+                    step_id=step_id,
+                    title="Publish",
+                    objective="Publish announcement",
+                    tool_name="publish",
+                    requires_approval=True,
+                    tool_arguments={"content": "Approved announcement"},
+                ),),
+            )
+            store.save_plan(plan, owner_id, workspace_id, datetime.now(timezone.utc))
+
+            gateway = ToolGateway()
+            calls = []
+
+            async def publish(args):
+                calls.append(args["content"])
+                return {"published": True}
+
+            gateway.register(
+                ToolSpec(name="publish", description="Publish", risk=RiskLevel.REVERSIBLE),
+                PublishArguments,
+                publish,
+            )
+            worker = TaskWorker(store, create_plan_task_executor(store, gateway))
+            assert asyncio.run(worker.run_once()) is True
+            assert calls == []
+
+            owner_queue = client.get("/approvals", headers=owner_headers)
+            assert owner_queue.status_code == 200
+            assert len(owner_queue.json()) == 1
+            approval_id = owner_queue.json()[0]["approval_id"]
+            assert client.get("/approvals", headers=other_headers).json() == []
+
+            denied = client.post(
+                f"/approvals/{approval_id}/decision",
+                headers=other_headers,
+                json={"approved": True},
+            )
+            assert denied.status_code == 404
+
+            approved = client.post(
+                f"/approvals/{approval_id}/decision",
+                headers=owner_headers,
+                json={"approved": True},
+            )
+            assert approved.status_code == 200
+            assert approved.json()["status"] == "approved"
+            assert client.get("/approvals", headers=owner_headers).json() == []
+
+            history = client.get("/approvals?pending_only=false", headers=owner_headers)
+            assert history.status_code == 200
+            assert history.json()[0]["status"] == "approved"
+    finally:
+        app.dependency_overrides.clear()
+        if hasattr(app.state, "task_store"):
+            del app.state.task_store
