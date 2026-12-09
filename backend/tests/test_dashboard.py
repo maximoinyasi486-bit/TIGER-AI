@@ -37,3 +37,13 @@ def test_dashboard_exposes_workspace_artifact_upload_and_download_controls():
     assert 'api("/artifacts?limit=100")' in response.text
     assert 'method:"POST"' in response.text
     assert 'download_url' in response.text
+
+
+def test_dashboard_has_keyboard_focus_and_live_status_accessibility():
+    with TestClient(app) as client:
+        html = client.get("/").text
+    assert "button:focus-visible" in html
+    assert "prefers-reduced-motion: reduce" in html
+    assert 'id="artifact-count" aria-live="polite"' in html
+    assert 'id="detail-status" aria-live="polite"' in html
+    assert 'for="artifact-file"' in html
