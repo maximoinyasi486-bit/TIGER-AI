@@ -300,6 +300,12 @@
           "name": "Static Python class/function/method navigation",
           "status": "completed",
           "note": "Verified in Backend CI run 48390761469: 186 passed, 9 warnings, 7.69 seconds. AST-only symbol search locates Python classes, functions, async functions and class methods with source lines; bounded scanning and truncation reporting are covered. It does not import or execute project code."
+        },
+        {
+          "id": "draft_pull_request_creation",
+          "name": "Approval-gated task draft pull request creation",
+          "status": "in_progress",
+          "note": "Added github.repo.pull_request.create. It uses the trusted task-scoped branch as head, fixes base to repository default branch, creates draft PR only, and requires explicit high-impact approval. CI validation pending; live GitHub API creation remains disabled until server token configuration."
         }
       ],
       "exit_criteria": [
