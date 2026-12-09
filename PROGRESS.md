@@ -181,4 +181,16 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Model-declared approval requirements and approval-required tool registrations are refused before handler dispatch; no approval is inferred from model output.
 - [x] Added tests for dependency ordering, checkpoint resume, inconsistent checkpoint rejection, unknown tools, and approval refusal.
 - [ ] Production approval queue, real registered research/browser/file tools, executor factory and live provider verification remain outstanding.
-- [ ] Validation for this increment is pending; do not mark this feature verified until GitHub Actions passes.
+- [x] GitHub Actions run [48321996435](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48321996435) passed: **72 passed, 5 warnings, 3.46 seconds**.
+
+
+### Durable user approval workflow — 2026-12-09
+- [x] Added a SQLite-backed approval request queue scoped to each authenticated owner/workspace.
+- [x] Worker pauses a running task in `waiting_approval` and releases its lease when a plan step requires approval; the tool handler is not dispatched.
+- [x] Sensitive approval argument keys (password, secret, token, authorization, API key and private key) are redacted before the request is persisted or shown to the user.
+- [x] Authenticated APIs list pending approvals and accept an explicit approve/reject decision; decisions cannot be replayed.
+- [x] Approval is recorded in a durable checkpoint; approval re-queues the task from that checkpoint, while rejection cancels the task.
+- [x] End-to-end tests verify pause-before-dispatch, approved resume, rejection, secret redaction and replay protection.
+- [x] GitHub Actions run [48323377847](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48323377847) passed: **75 passed, 5 warnings, 3.95 seconds**.
+- [ ] Approval UI in the mobile dashboard, external side-effect idempotency, and an independent security review remain outstanding.
+- [ ] Live model inference and real browser/research/file tool registrations remain unverified; the queue is a backend capability, not a full Manus deployment.
