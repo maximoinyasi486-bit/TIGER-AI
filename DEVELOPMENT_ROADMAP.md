@@ -198,3 +198,10 @@ Deployment requirement: configure `TIGER_AI_AUTH_SECRET` with a random secret of
 - [x] Pending approvals can be explicitly approved or rejected from the dashboard.
 - [x] CI run [48325908493](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48325908493) passed: **80 tests, 5 warnings, 6.67 seconds**.
 - [ ] Live progress streaming, artifact workspace, accessibility/device testing and deployed worker integration remain.
+
+
+### Workspace file tools — 2026-12-09
+- [x] Added workspace-scoped text read/list/write tools with trusted server context.
+- [x] Path traversal, absolute paths, symlinks, credential files and oversized text are blocked; writes require explicit approval.
+- [x] CI run [48326652572](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48326652572) passed: **85 tests, 5 warnings, 3.49 seconds**.
+- [ ] Upload/download, document parsing, artifact storage, browser automation and research tools remain.
