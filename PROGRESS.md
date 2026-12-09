@@ -79,3 +79,12 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [ ] Production hardening remains: rate limiting, email verification/account recovery, token revocation/refresh, shared database for multi-worker deployment, and security review.
 - [ ] Existing pre-authentication task rows are retained but are unowned and therefore not visible through authenticated APIs; migrate or explicitly archive them before a production rollout.
 - [ ] Background execution, runtime budget enforcement, checkpoint/resume, real model inference, and mobile dashboard remain unimplemented.
+
+
+## Revocable authentication sessions — 2026-12-09
+- [x] Added a persistent per-account token version to the SQLite user record, including a migration-safe default for existing databases.
+- [x] Added `POST /auth/logout`; it increments the account token version and invalidates all previously issued bearer tokens for that account.
+- [x] Login issues a token carrying the current version; protected task and account routes reject revoked sessions.
+- [x] Added regression coverage proving logout invalidates the old token and a fresh login creates a valid session.
+- [ ] GitHub Actions validation for this change is pending; implementation is not marked CI-verified until the run completes.
+- [ ] Rate limiting, email verification/recovery, refresh-token rotation, shared multi-worker database, and independent security review remain outstanding.
