@@ -52,7 +52,7 @@ class TaskExecutionContext:
             raise ValueError("Checkpoint state exceeds 64 KiB")
         created = datetime.now(timezone.utc)
         checkpoint = self.store.create_checkpoint(
-            self.task.task_id, self.task.owner_id, self.task.workspace_id, merged, created
+            self.task.task_id, self.task.owner_id, self.task.workspace_id, merged, created, self.worker_id
         )
         return checkpoint.checkpoint_id
 
