@@ -1,11 +1,12 @@
 from __future__ import annotations
-"""SQLite persistence for accounts, workspaces, tasks and task events."""
-import sqlite3
+"""SQLite persistence for accounts, workspaces, tasks, events and checkpoints."""
+import json,sqlite3
 from pathlib import Path
 from uuid import UUID,uuid4
-from .tasking import TaskRecord
+from .tasking import TaskCheckpoint,TaskRecord
 class TaskNotFoundError(LookupError): pass
 class UserAlreadyExistsError(LookupError): pass
+class CheckpointNotFoundError(LookupError): pass
 class SQLiteTaskStore:
  def __init__(self,database_path):
   self.database_path=str(database_path);Path(self.database_path).parent.mkdir(parents=True,exist_ok=True)
@@ -21,6 +22,8 @@ class SQLiteTaskStore:
    c.execute("CREATE TABLE IF NOT EXISTS task_events(event_id INTEGER PRIMARY KEY AUTOINCREMENT,task_id TEXT NOT NULL,event_type TEXT NOT NULL,payload TEXT NOT NULL,created_at TEXT NOT NULL,FOREIGN KEY(task_id) REFERENCES tasks(task_id))")
    c.execute("CREATE INDEX IF NOT EXISTS idx_task_events_task ON task_events(task_id,event_id)")
    c.execute("CREATE INDEX IF NOT EXISTS idx_tasks_owner_workspace ON tasks(owner_user_id,workspace_id,created_at)")
+   c.execute("CREATE TABLE IF NOT EXISTS task_checkpoints(checkpoint_id TEXT PRIMARY KEY,task_id TEXT NOT NULL,sequence INTEGER NOT NULL,state_json TEXT NOT NULL,created_at TEXT NOT NULL,UNIQUE(task_id,sequence),FOREIGN KEY(task_id) REFERENCES tasks(task_id))")
+   c.execute("CREATE INDEX IF NOT EXISTS idx_checkpoints_task_sequence ON task_checkpoints(task_id,sequence)")
  def _connect(self):
   c=sqlite3.connect(self.database_path,timeout=10);c.row_factory=sqlite3.Row;c.execute("PRAGMA foreign_keys=ON");return c
  def create_user(self,email,password_hash,created_at):
@@ -61,11 +64,31 @@ class SQLiteTaskStore:
   with self._connect() as c:
    cur=c.execute("UPDATE tasks SET payload=? WHERE task_id=? AND owner_user_id=? AND workspace_id=?",(p,str(task.task_id),str(uid),str(wid)))
    if cur.rowcount==0:raise TaskNotFoundError(str(task.task_id))
-   c.execute("INSERT INTO task_events(task_id,event_type,payload,created_at) VALUES(?,?,?,?)",(str(task.task_id),event_type,p,task.created_at.isoformat()))
+   c.execute("INSERT INTO task_events(task_id,event_type,payload,created_at) VALUES(?,?,?,?)",(str(task.task_id),event_type,p,task.updated_at.isoformat()))
   return task
- def events(self,tid,uid,wid):
+ def events(self,tid,uid,wid,after_event_id=0,limit=50):
   with self._connect() as c:
    exists=c.execute("SELECT 1 FROM tasks WHERE task_id=? AND owner_user_id=? AND workspace_id=?",(str(tid),str(uid),str(wid))).fetchone()
    if exists is None:raise TaskNotFoundError(str(tid))
-   rows=c.execute("SELECT event_id,event_type,payload,created_at FROM task_events WHERE task_id=? ORDER BY event_id",(str(tid),)).fetchall()
-  return [dict(x) for x in rows]
+   rows=c.execute("SELECT event_id,event_type,payload,created_at FROM task_events WHERE task_id=? AND event_id>? ORDER BY event_id LIMIT ?",(str(tid),after_event_id,limit+1)).fetchall()
+  has_more=len(rows)>limit;rows=rows[:limit]
+  return {"events":[dict(x) for x in rows],"next_cursor":rows[-1]["event_id"] if rows else None,"has_more":has_more}
+ def create_checkpoint(self,tid,uid,wid,state,created_at):
+  with self._connect() as c:
+   row=c.execute("SELECT 1 FROM tasks WHERE task_id=? AND owner_user_id=? AND workspace_id=?",(str(tid),str(uid),str(wid))).fetchone()
+   if row is None:raise TaskNotFoundError(str(tid))
+   seq=int(c.execute("SELECT COALESCE(MAX(sequence),0)+1 AS n FROM task_checkpoints WHERE task_id=?",(str(tid),)).fetchone()["n"])
+   cp=TaskCheckpoint(task_id=tid,sequence=seq,state=state,created_at=created_at)
+   c.execute("INSERT INTO task_checkpoints VALUES(?,?,?,?,?)",(str(cp.checkpoint_id),str(tid),seq,json.dumps(state,separators=(",",":"),ensure_ascii=False),created_at.isoformat()))
+   c.execute("INSERT INTO task_events(task_id,event_type,payload,created_at) VALUES(?,?,?,?)",(str(tid),"task.checkpoint.created",cp.model_dump_json(),created_at.isoformat()))
+  return cp
+ def list_checkpoints(self,tid,uid,wid,limit=20):
+  with self._connect() as c:
+   row=c.execute("SELECT 1 FROM tasks WHERE task_id=? AND owner_user_id=? AND workspace_id=?",(str(tid),str(uid),str(wid))).fetchone()
+   if row is None:raise TaskNotFoundError(str(tid))
+   rows=c.execute("SELECT checkpoint_id,task_id,sequence,state_json,created_at FROM task_checkpoints WHERE task_id=? ORDER BY sequence DESC LIMIT ?",(str(tid),limit)).fetchall()
+  return [TaskCheckpoint(checkpoint_id=x["checkpoint_id"],task_id=x["task_id"],sequence=x["sequence"],state=json.loads(x["state_json"]),created_at=x["created_at"]) for x in rows]
+ def latest_checkpoint(self,tid,uid,wid):
+  checkpoints=self.list_checkpoints(tid,uid,wid,1)
+  if not checkpoints:raise CheckpointNotFoundError(str(tid))
+  return checkpoints[0]
