@@ -19,6 +19,8 @@ GITHUB_API = "https://api.github.com"
 MAX_REPOSITORY_FILES = 200
 MAX_SOURCE_BYTES = 48 * 1024
 MAX_WRITE_BYTES = 48 * 1024
+MAX_PATCH_FILES = 20
+MAX_PATCH_BYTES = 256 * 1024
 _REPOSITORY_PATTERN = re.compile(r"^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$")
 _SENSITIVE_NAMES = {
     ".env", ".git", ".ssh", ".aws", ".azure", ".kube", ".gnupg",
@@ -72,6 +74,17 @@ class WriteRepositoryFileArguments(RepositoryArguments):
 class CreateTaskPullRequestArguments(RepositoryArguments):
     title: str = Field(min_length=5, max_length=200)
     body: str = Field(default="", max_length=10_000)
+
+
+class RepositoryPatchFile(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    path: str = Field(min_length=1, max_length=512)
+    content: str = Field(max_length=MAX_PATCH_BYTES)
+
+
+class ApplyRepositoryPatchArguments(RepositoryArguments):
+    message: str = Field(min_length=5, max_length=200)
+    files: list[RepositoryPatchFile] = Field(min_length=1, max_length=MAX_PATCH_FILES)
 
 
 class GitHubRepositoryService:
@@ -304,6 +317,83 @@ class GitHubRepositoryService:
             "head": task_branch,
         }
 
+    async def apply_patch(
+        self, repository: str, files: list[dict[str, str]], message: str,
+        context: dict[str, Any],
+    ) -> dict[str, Any]:
+        repo = self._check_repository(repository)
+        task_branch = self._task_branch(context)
+        if not files or len(files) > MAX_PATCH_FILES:
+            raise ValueError(f"A patch must contain 1 to {MAX_PATCH_FILES} files")
+        tree_entries = []
+        seen_paths: set[str] = set()
+        total_bytes = 0
+        for item in files:
+            safe_path = _safe_repository_path(item["path"])
+            if safe_path in seen_paths:
+                raise ValueError("A patch cannot contain duplicate file paths")
+            seen_paths.add(safe_path)
+            encoded = item["content"].encode("utf-8")
+            total_bytes += len(encoded)
+            if total_bytes > MAX_PATCH_BYTES:
+                raise ValueError(f"Combined patch content is limited to {MAX_PATCH_BYTES} bytes")
+            tree_entries.append({
+                "path": safe_path,
+                "mode": "100644",
+                "type": "blob",
+                "content": item["content"],
+            })
+
+        reference = await self._request(
+            "GET",
+            f"/repos/{repo}/git/ref/heads/{quote(task_branch, safe='')}",
+        )
+        parent_sha = reference.get("object", {}).get("sha")
+        if not isinstance(parent_sha, str):
+            raise RuntimeError("Task branch does not have a valid commit")
+        parent = await self._request("GET", f"/repos/{repo}/git/commits/{quote(parent_sha, safe='')}")
+        base_tree_sha = parent.get("tree", {}).get("sha")
+        if not isinstance(base_tree_sha, str):
+            raise RuntimeError("Task branch commit does not have a valid tree")
+        tree = await self._request(
+            "POST",
+            f"/repos/{repo}/git/trees",
+            write=True,
+            json_body={"base_tree": base_tree_sha, "tree": tree_entries},
+        )
+        tree_sha = tree.get("sha")
+        if not isinstance(tree_sha, str):
+            raise RuntimeError("GitHub did not return a patch tree")
+        commit = await self._request(
+            "POST",
+            f"/repos/{repo}/git/commits",
+            write=True,
+            json_body={
+                "message": message,
+                "tree": tree_sha,
+                "parents": [parent_sha],
+            },
+        )
+        commit_sha = commit.get("sha")
+        if not isinstance(commit_sha, str):
+            raise RuntimeError("GitHub did not return a patch commit")
+        # force=false is essential: a concurrent branch update must fail, not overwrite.
+        await self._request(
+            "PATCH",
+            f"/repos/{repo}/git/refs/heads/{quote(task_branch, safe='')}",
+            write=True,
+            json_body={"sha": commit_sha, "force": False},
+        )
+        return {
+            "repository": repo,
+            "branch": task_branch,
+            "commit_sha": commit_sha,
+            "files_changed": len(tree_entries),
+            "paths": [entry["path"] for entry in tree_entries],
+            "bytes_written": total_bytes,
+            "atomic_commit": True,
+        }
+
     async def write_file(self, repository: str, path: str, branch: str,
                          content: str, message: str, context: dict[str, Any]) -> dict[str, Any]:
         repo = self._check_repository(repository)
@@ -389,6 +479,14 @@ def register_github_repository_tools(
                 arguments["repository"], arguments["title"], arguments["body"], context,
             )
 
+        async def apply_repository_patch(arguments, context):
+            return await service.apply_patch(
+                arguments["repository"],
+                [item.model_dump() for item in arguments["files"]],
+                arguments["message"],
+                context,
+            )
+
         gateway.register(
             ToolSpec(
                 name="github.repo.branch.create",
@@ -399,6 +497,18 @@ def register_github_repository_tools(
             ),
             CreateTaskBranchArguments,
             create_branch,
+            contextual=True,
+        )
+        gateway.register(
+            ToolSpec(
+                name="github.repo.patch.apply",
+                description="Apply up to 20 UTF-8 text-file changes as one atomic commit on this task's tiger-ai branch; requires user approval.",
+                risk=RiskLevel.REVERSIBLE,
+                requires_approval=True,
+                max_result_bytes=8192,
+            ),
+            ApplyRepositoryPatchArguments,
+            apply_repository_patch,
             contextual=True,
         )
         gateway.register(
