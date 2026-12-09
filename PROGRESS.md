@@ -310,3 +310,13 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Owner cancellation propagates to the in-flight tool coroutine via asyncio task cancellation; registered adapters must cooperate and must not suppress `CancelledError`.
 - [x] Added a regression test that blocks inside a tool, cancels the owner task, and verifies the tool's cancellation cleanup runs.
 - [x] GitHub Actions run [48335487720](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48335487720) passed: **110 passed, 9 warnings, 7.87 seconds**. The cancellation contract is cooperative; isolated process supervision is still required to terminate non-cooperative external processes.
+
+
+### Research evidence dataflow and checkpoint-safe dossier — verified 2026-12-09
+- [x] Supervisor now passes completed step results and the current step's declared dependency IDs only to contextual tools.
+- [x] Added read-only `research.build_evidence_dossier`; it accepts only completed declared dependencies that returned `research.collect_sources` records, deduplicates citations and returns a structured evidence pack.
+- [x] Dossier output explicitly states that it is not independent verification or natural-language model synthesis; page content remains untrusted evidence.
+- [x] Bounded tool output to keep durable task checkpoints under the existing 64 KiB limit: `fetch_page` returns up to 3,500 text characters, `collect_sources` up to 1,400 per source, and dossier up to 1,200 per source. SHA-256 hashes remain tied to the full extracted source text.
+- [x] Added regression tests for contextual step-result flow, dependency-only access, Unicode payload bounds and source truncation metadata.
+- [x] GitHub Actions run [48336928730](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48336928730) passed: **116 passed, 9 warnings, 5.48 seconds**. An earlier run [48336843154](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48336843154) exposed a stale assertion after the dependency error message was tightened; the assertion was corrected and the full suite passed.
+- [ ] Search-engine discovery, model-based synthesis, independent fact verification, live proxy security/connectivity validation and final artifact packaging remain outstanding.
