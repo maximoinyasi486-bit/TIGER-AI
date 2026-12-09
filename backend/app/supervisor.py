@@ -113,6 +113,7 @@ class PlanTaskExecutor:
             context.checkpoint({
                 "completed_steps": sorted(completed),
                 "step_results": results_raw,
+                "approved_steps": sorted(approved_steps),
             })
 
         return {"summary": plan.summary, "completed_steps": sorted(completed), "step_results": results_raw}
