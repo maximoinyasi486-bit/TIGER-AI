@@ -125,7 +125,7 @@
           "id": "budgets_and_cancel",
           "name": "Cancellation, retries and bounded execution budgets",
           "status": "in_progress",
-          "note": "SQLite persistence, task cancellation, event history and hard budget contracts exist; runtime execution-budget enforcement, retry worker and resume remain."
+          "note": "Cancellation and bounded budget contracts exist; runtime enforcement, worker retries and background execution remain."
         },
         {
           "id": "mobile_dashboard",
@@ -136,6 +136,12 @@
           "id": "identity",
           "name": "Authentication and user/workspace isolation",
           "status": "completed"
+        },
+        {
+          "id": "checkpoint_resume",
+          "name": "Durable checkpoints, paginated events and safe resume contract",
+          "status": "in_progress",
+          "note": "SQLite checkpoint persistence, bounded checkpoint payloads, cursor-paginated event history, updated_at and failed-task requeue contract implemented; CI validation pending and no background worker yet consumes checkpoints."
         }
       ],
       "exit_criteria": [
@@ -364,11 +370,11 @@
     }
   ],
   "next_required_work": [
-    "Complete production authentication hardening: rate limiting, email verification/recovery, token revocation/refresh, and security review",
-    "Add task updated_at, paginated event history, and durable checkpoint/resume contracts",
+    "Complete production authentication hardening: rate limiting, email verification/recovery, refresh-token rotation, and security review",
     "Implement runtime enforcement for step, tool-call, retry and wall-clock budgets",
     "Build dependency-aware supervisor driven by the canonical project blueprint",
-    "Build mobile-first dashboard on top of authenticated task APIs"
+    "Build mobile-first dashboard on top of authenticated task APIs",
+    "Implement background worker that consumes resume_checkpoint_id and safely continues execution"
   ],
   "feature_coverage": {
     "policy": "This is a capability-completeness target, not a claim of feature parity with proprietary implementations. Every item is tracked as planned/in_progress/verified and must pass its own acceptance tests.",
