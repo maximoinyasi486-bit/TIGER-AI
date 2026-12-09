@@ -352,3 +352,13 @@ The feature matrix is a target inventory, not a claim that these features alread
 
 
 - [x] GitHub Actions run [48342031613](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48342031613) passed: **127 passed, 9 warnings, 6.30 seconds**. The provider-status endpoint and its four security/configuration tests are included in this full backend suite.
+
+
+### Isolated read-only browser foundation — verified 2026-12-09
+- [x] Added typed `browser.open_page` tool, registered only when the strict HTTPS research egress proxy and hostname allowlist are configured.
+- [x] Browser navigation uses the same exact-host allowlist, redirect rejection, HTTPS-only proxy path, response-size/time limits and no-direct-network policy as research fetching.
+- [x] Each task receives a distinct in-memory session identifier and bounded navigation history; page content is not retained in session state and no cookies, local storage, scripts, downloads or authenticated browser state are supported.
+- [x] Page text is marked untrusted and includes source citation, retrieval timestamp and content hash.
+- [x] Tests cover task-to-task session isolation, history bounds, trusted task identity and rejection of unknown arguments.
+- [x] GitHub Actions run [48343720356](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48343720356) passed: **131 passed, 9 warnings, 6.32 seconds**.
+- [ ] This is a read-only, non-JavaScript browser foundation, not full interactive browser automation. Login, clicking/forms, downloads, persistent profiles, live proxy validation and independent security review remain pending.
