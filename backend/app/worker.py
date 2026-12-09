@@ -13,6 +13,7 @@ from uuid import UUID, uuid4
 from .execution import BudgetExceededError, ExecutionBudgetTracker
 from .task_store import CheckpointNotFoundError, SQLiteTaskStore, TaskNotFoundError
 from .tasking import TaskRecord, TaskStatus, transition_task
+from .tool_gateway import ApprovalRequired
 
 
 class TaskCancelled(RuntimeError):
@@ -103,6 +104,17 @@ class TaskWorker:
             completed = transition_task(latest, TaskStatus.SUCCEEDED)
             completed = completed.model_copy(update={"resume_checkpoint_id": None})
             self.store.update_leased(completed, "task.succeeded", owner_id, workspace_id, self.worker_id)
+            return True
+        except ApprovalRequired as approval:
+            try:
+                latest = self.store.get(task.task_id, owner_id, workspace_id)
+                if latest.status == TaskStatus.RUNNING:
+                    waiting = transition_task(latest, TaskStatus.WAITING_APPROVAL)
+                    self.store.create_approval_request(
+                        waiting, approval, self.worker_id, datetime.now(timezone.utc)
+                    )
+            except (TaskNotFoundError, ValueError):
+                pass
             return True
         except TaskCancelled:
             return True
