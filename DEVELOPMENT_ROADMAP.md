@@ -176,3 +176,10 @@ Deployment requirement: configure `TIGER_AI_AUTH_SECRET` with a random secret of
 - [x] Supervisor CI run [48321996435](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48321996435) passed: 72 tests.
 - [x] Approval workflow CI run [48323377847](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48323377847) passed: 75 tests.
 - [ ] Production tool registrations, approval UI, live provider verification, process supervision, shared database, automatic classified retries, and deployment remain open.
+
+
+### One-time approval and executor wiring — 2026-12-09
+- [x] Added a canonical executor factory that binds workspace-scoped plan retrieval to exact, one-time approval consumption.
+- [x] Approval payload matching uses canonical JSON arguments; successful use transitions the request to `consumed`, preventing replay.
+- [x] CI run [48324415368](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48324415368) passed: **75 passed, 5 warnings, 3.94 seconds**.
+- [ ] A supervised process entrypoint, live model endpoint, real tool registrations and production dashboard remain open.
