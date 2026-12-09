@@ -82,6 +82,19 @@ class ModelBackedPlanner:
             raise InvalidPlanError("Model returned a plan that is not valid TIGER AI plan JSON") from error
 
 
+def _contains_secret_argument(value: Any) -> bool:
+    sensitive = ("password", "secret", "token", "authorization", "api_key", "private_key")
+    if isinstance(value, dict):
+        return any(
+            any(part in str(key).lower() for part in sensitive)
+            or _contains_secret_argument(item)
+            for key, item in value.items()
+        )
+    if isinstance(value, list):
+        return any(_contains_secret_argument(item) for item in value)
+    return False
+
+
 class PlanningEngine:
     def __init__(self, planner: Planner) -> None:
         self._planner = planner
@@ -97,6 +110,8 @@ class PlanningEngine:
         if len(step_ids) != len(set(step_ids)):
             raise InvalidPlanError("Plan contains duplicate step IDs")
         known = set(step_ids)
+        if any(_contains_secret_argument(step.tool_arguments) for step in plan.steps):
+            raise InvalidPlanError("Plan tool arguments must not contain secrets; use server-side secret configuration")
         dependencies = {step.step_id: set(step.depends_on) for step in plan.steps}
         for step_id, required in dependencies.items():
             if step_id in required or not required.issubset(known):
