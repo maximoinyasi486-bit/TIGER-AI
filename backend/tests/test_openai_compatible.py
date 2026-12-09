@@ -214,3 +214,41 @@ async def test_connectivity_probe_reports_http_errors_as_unreachable():
         assert await provider.check_connectivity() == "unreachable"
     finally:
         await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_list_available_models_returns_only_advertised_ids():
+    def handler(request):
+        return httpx.Response(200, json={"data": [
+            {"id": "provider/model-a", "owned_by": "provider"},
+            {"id": "provider/model-b", "metadata": {"secret": "never-return"}},
+            {"owned_by": "provider"},
+            "invalid",
+        ]})
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    provider = OpenAICompatibleProvider(
+        "https://router.example/v1", "configured/model", api_key="secret", client=client,
+    )
+    try:
+        assert await provider.list_available_models() == [
+            "provider/model-a", "provider/model-b",
+        ]
+    finally:
+        await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_list_available_models_fails_closed_on_http_error_or_bad_json():
+    async def run(response):
+        client = httpx.AsyncClient(transport=httpx.MockTransport(lambda request: response))
+        provider = OpenAICompatibleProvider(
+            "https://router.example/v1", "configured/model", client=client,
+        )
+        try:
+            return await provider.list_available_models()
+        finally:
+            await client.aclose()
+
+    assert await run(httpx.Response(403, json={"error": "forbidden"})) == []
+    assert await run(httpx.Response(200, text="not-json")) == []
