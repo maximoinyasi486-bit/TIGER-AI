@@ -47,8 +47,11 @@ class PlanTaskExecutor:
 
         known = {str(step.step_id) for step in plan.steps}
         completed = set(completed_raw)
-        if not completed.issubset(known) or not set(results_raw).issubset(known):
-            raise InvalidPlanError("Checkpoint references steps outside the persisted plan")
+        if not completed.issubset(known) or set(results_raw) != completed:
+            raise InvalidPlanError("Checkpoint step results do not match completed plan steps")
+        dependencies = {str(step.step_id): {str(dep) for dep in step.depends_on} for step in plan.steps}
+        if any(not required.issubset(completed) for step_id, required in dependencies.items() if step_id in completed):
+            raise InvalidPlanError("Checkpoint marks a step complete before its dependencies")
 
         specs = {spec.name: spec for spec in self._gateway.describe()}
         pending = {step.step_id: step for step in plan.steps if str(step.step_id) not in completed}
