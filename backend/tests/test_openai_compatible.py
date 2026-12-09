@@ -51,6 +51,15 @@ def test_adapter_rejects_unsafe_or_invalid_configuration():
         OpenAICompatibleProvider("https://user:pass@example.com", "model")
     with pytest.raises(ValueError, match="model"):
         OpenAICompatibleProvider("http://localhost:11434/v1", " ")
+    with pytest.raises(ValueError, match="HTTPS"):
+        OpenAICompatibleProvider("http://model.example/v1", "model", api_key="secret")
+    with pytest.raises(ValueError, match="port"):
+        OpenAICompatibleProvider("http://localhost:not-a-port/v1", "model")
+
+
+def test_remote_http_without_credentials_and_local_http_are_supported():
+    assert OpenAICompatibleProvider("http://localhost:11434/v1", "model").is_available
+    assert OpenAICompatibleProvider("http://model.example/v1", "model").is_available
 
 
 @pytest.mark.asyncio
