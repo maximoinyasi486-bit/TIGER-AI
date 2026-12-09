@@ -107,6 +107,12 @@
           </section>
 
           <section class="panel">
+            <div class="section-title"><h2>AI provider diagnostics</h2><span class="muted">Live provider status</span></div>
+            <p class="muted">Check whether the configured model is advertised by the inference provider. This does not send a prompt or expose credentials.</p>
+            <div class="actions"><button type="button" id="provider-check-btn">Check AI provider</button></div>
+            <div id="provider-status" class="empty" aria-live="polite">Not checked yet.</div>
+          </section>
+          <section class="panel">
             <div class="section-title"><h2>Your tasks</h2><span class="muted" id="task-count" aria-live="polite">0 tasks</span></div>
             <div class="task-list" id="task-list"><div class="empty">Sign in to load tasks.</div></div>
           </section>
@@ -575,6 +581,30 @@
         }
       }
     }
+
+    $("provider-check-btn").addEventListener("click", async () => {
+      const button = $("provider-check-btn");
+      const output = $("provider-status");
+      button.disabled = true;
+      output.textContent = "Checking provider…";
+      try {
+        const result = await api("/system/providers/status");
+        const model = result.model_provider || {};
+        const lines = [
+          "Provider: " + (model.provider_id || "not configured"),
+          "Configured model: " + (model.model_id || "none"),
+          "Connectivity: " + (model.connectivity || "not checked"),
+          "Configured model listed: " + String(Boolean(model.configured_model_listed)),
+          "Available model IDs: " + ((model.available_models || []).join(", ") || "none returned"),
+          "Worker enabled: " + String(Boolean(result.worker && result.worker.enabled)),
+          "Secrets exposed: " + String(Boolean(result.secrets_exposed))
+        ];
+        output.textContent = lines.join("\n");
+        output.style.whiteSpace = "pre-wrap";
+      } catch (error) {
+        output.textContent = "Provider check failed: " + error.message;
+      } finally { button.disabled = false; }
+    });
 
     $("refresh-btn").addEventListener("click",loadDashboard);
     $("logout-btn").addEventListener("click",async () => {
