@@ -91,8 +91,13 @@ class OpenAICompatibleProvider:
 
         async def send(client: httpx.AsyncClient) -> httpx.Response:
             try:
+                endpoint = (
+                    f"{self.base_url}/chat/completions"
+                    if urlsplit(self.base_url).path.rstrip("/").endswith("/v1")
+                    else f"{self.base_url}/v1/chat/completions"
+                )
                 response = await client.post(
-                    f"{self.base_url}/v1/chat/completions",
+                    endpoint,
                     headers=headers,
                     json=payload,
                 )
