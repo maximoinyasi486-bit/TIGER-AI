@@ -72,3 +72,9 @@ At the start of each work session, the agent must read `backend/app/project_blue
 - Regression tests cover insecure schemes, embedded credentials, non-standard ports, query/fragment values and hostname normalization.
 - Verified by Backend CI run [48355536771](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48355536771): **159 passed, 9 warnings**.
 - Live egress proxy DNS/IP enforcement and network connectivity are still unverified; this is not a security certification.
+
+
+### Model provider credential transport — verified 2026-12-09
+- The OpenAI-compatible adapter rejects invalid URL ports and requires HTTPS when an API key is configured for a non-loopback endpoint; keyless local Ollama HTTP remains supported.
+- Regression coverage and Backend CI run [48356115495](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48356115495) passed **160 tests, 9 warnings**.
+- Live model endpoint connectivity, quota behavior and output quality remain unverified.
