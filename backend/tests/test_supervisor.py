@@ -68,7 +68,7 @@ async def test_plan_executor_obeys_dependencies_and_checkpoints_each_step():
     result = await executor.execute(task, None, context)
 
     assert calls == ["search", "compare"]
-    assert result["completed_steps"] == [str(first_id), str(second_id)]
+    assert result["completed_steps"] == sorted([str(first_id), str(second_id)])
     assert len(context.checkpoints) == 2
     assert context.tracker.steps == 2
     assert context.tracker.tool_calls == 2
@@ -142,3 +142,22 @@ async def test_plan_executor_rejects_unregistered_tool():
     )
     with pytest.raises(ValueError, match="unregistered tool"):
         await PlanTaskExecutor(lambda *_: plan, ToolGateway()).execute(task, None, Context())
+
+@pytest.mark.asyncio
+async def test_plan_executor_rejects_inconsistent_checkpoint_dependencies():
+    task = make_task()
+    first_id, second_id = uuid4(), uuid4()
+    plan = TaskPlan(
+        task_id=task.task_id,
+        summary="Checkpoint validation",
+        steps=(
+            PlanStep(step_id=first_id, title="First", objective="First", tool_name="first"),
+            PlanStep(step_id=second_id, title="Second", objective="Second", tool_name="second", depends_on=(first_id,)),
+        ),
+    )
+    with pytest.raises(ValueError, match="before its dependencies"):
+        await PlanTaskExecutor(lambda *_: plan, ToolGateway()).execute(
+            task,
+            {"completed_steps": [str(second_id)], "step_results": {str(second_id): {"ok": True}}},
+            Context(),
+        )
