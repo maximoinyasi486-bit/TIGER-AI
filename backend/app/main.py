@@ -16,6 +16,7 @@ from .tool_gateway import ToolGateway
 from .workspace_files import register_workspace_file_tools
 from .worker import TaskWorker
 from .supervisor import create_plan_task_executor
+from .memory import MemoryCreate,ProjectMemory
 app=FastAPI(title="TIGER AI API",description="Manus + Codex autonomous agent platform",version="0.5.0")
 @app.on_event("startup")
 async def initialize_task_store():
@@ -110,6 +111,26 @@ async def get_task_plan(task_id:UUID,request:Request,user:UserRecord=Depends(req
  try:return store.get_plan(task_id,user.user_id,user.workspace_id)
  except TaskNotFoundError as e:raise HTTPException(status_code=404,detail="Task not found") from e
  except PlanNotFoundError as e:raise HTTPException(status_code=404,detail="Task plan not found") from e
+@app.post("/memory",response_model=ProjectMemory,status_code=201,tags=["memory"])
+async def save_project_memory(payload:MemoryCreate,request:Request,user:UserRecord=Depends(require_user)):
+ store=get_store(request);verify_active_user(user,store)
+ now=datetime.now(timezone.utc)
+ memory=ProjectMemory(key=payload.key,value=payload.value,category=payload.category,created_at=now,updated_at=now,expires_at=now+__import__("datetime").timedelta(days=payload.retention_days))
+ return store.save_memory(memory,user.user_id,user.workspace_id)
+@app.get("/memory",response_model=list[ProjectMemory],tags=["memory"])
+async def list_project_memory(request:Request,limit:int=Query(default=100,ge=1,le=200),user:UserRecord=Depends(require_user)):
+ store=get_store(request);verify_active_user(user,store)
+ return store.list_memory(user.user_id,user.workspace_id,limit)
+@app.delete("/memory/{memory_id}",status_code=204,tags=["memory"])
+async def delete_project_memory(memory_id:UUID,request:Request,user:UserRecord=Depends(require_user)):
+ store=get_store(request);verify_active_user(user,store)
+ if not store.delete_memory(memory_id,user.user_id,user.workspace_id):raise HTTPException(status_code=404,detail="Memory item not found")
+ return None
+@app.delete("/memory",tags=["memory"])
+async def clear_project_memory(request:Request,user:UserRecord=Depends(require_user)):
+ store=get_store(request);verify_active_user(user,store)
+ return {"deleted":store.clear_memory(user.user_id,user.workspace_id)}
+
 @app.get("/approvals",response_model=list[ApprovalRequest],tags=["approvals"])
 async def list_approvals(request:Request,limit:int=Query(default=50,ge=1,le=200),pending_only:bool=True,user:UserRecord=Depends(require_user)):
  store=get_store(request);verify_active_user(user,store)
