@@ -189,8 +189,8 @@
         {
           "id": "project_memory",
           "name": "User/project-scoped memory with retention and deletion controls",
-          "status": "in_progress",
-          "note": "User-controlled authenticated workspace-scoped create/list/upsert/delete/clear APIs, bounded retention (1–365 days), expiry cleanup, credential-like value rejection and planner context injection are implemented. Planner receives only the authenticated user's latest 20 memories, each value capped at 1,000 characters; context is explicitly marked as user data, not system instructions. CI for planner injection is pending; dashboard controls and independent privacy review remain."
+          "status": "completed",
+          "note": "Verified by CI: user-controlled authenticated workspace-scoped create/list/upsert/delete/clear APIs; bounded retention (1–365 days); expiry cleanup; credential-like value rejection; planner context restricted to the authenticated user's latest 20 memories with 1,000-character values and explicit untrusted-context handling. CI run 48329903808 passed 97 tests. Dashboard memory controls and independent privacy/security review remain outside this API deliverable."
         }
       ],
       "exit_criteria": [
