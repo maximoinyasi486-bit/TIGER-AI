@@ -34,7 +34,7 @@ async def test_docker_test_runner_uses_fixed_hardened_container_and_cleans_up(tm
         if request.method == "POST" and request.url.path == "/v1.45/containers/create":
             body = json.loads(request.content)
             assert body["Cmd"] == [
-                "python", "-m", "pytest", "-q", "-p", "no:cacheprovider",
+                "python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "pytest_asyncio.plugin",
                 f"/workspace/tests/test_demo.py",
             ]
             host = body["HostConfig"]
