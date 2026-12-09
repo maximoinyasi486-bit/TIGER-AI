@@ -95,4 +95,4 @@ At the start of each work session, the agent must read `backend/app/project_blue
 | C11 | Safe static syntax/config validation | 4 | Verified in CI (182 tests passed; Python, JSON, TOML and XML parsing; does not execute code) |
 | C12 | Isolated test/command execution sandbox | 4 | Planned (requires process, filesystem, credential and network isolation) |
 
-| C13 | Python symbol navigation (classes/functions/methods) | 4 | In progress (AST-based, non-executing; CI pending) |
+| C13 | Python symbol navigation (classes/functions/methods) | 4 | Verified in CI (186 tests passed; AST-only, non-executing Python symbol navigation) |
