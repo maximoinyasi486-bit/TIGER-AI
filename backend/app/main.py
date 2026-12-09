@@ -1,13 +1,13 @@
-"""Authenticated TIGER AI API with workspace-scoped task access."""
+"""Authenticated TIGER AI API with workspace-scoped tasks and checkpoints."""
 import json,os
 from datetime import datetime,timezone
 from pathlib import Path
 from uuid import UUID
 from fastapi import Depends,FastAPI,HTTPException,Query,Request
 from .auth import LoginRequest,RegisterRequest,UserRecord,hash_password,issue_token,require_user,verify_password
-from .tasking import TaskCreate,TaskRecord,TaskStatus,transition_task
-from .task_store import SQLiteTaskStore,TaskNotFoundError,UserAlreadyExistsError
-app=FastAPI(title="TIGER AI API",description="Manus + Codex autonomous agent platform",version="0.4.0")
+from .tasking import CheckpointCreate,TaskCheckpoint,TaskCreate,TaskRecord,TaskStatus,transition_task
+from .task_store import CheckpointNotFoundError,SQLiteTaskStore,TaskNotFoundError,UserAlreadyExistsError
+app=FastAPI(title="TIGER AI API",description="Manus + Codex autonomous agent platform",version="0.5.0")
 @app.on_event("startup")
 async def initialize_task_store():
  if getattr(app.state,"task_store",None) is None:app.state.task_store=SQLiteTaskStore(os.getenv("TIGER_AI_DATABASE_PATH","data/tiger_ai.sqlite3"))
@@ -21,7 +21,7 @@ def verify_active_user(user,store):
  if version is None:raise HTTPException(status_code=401,detail="Account no longer exists")
  if version!=user.token_version:raise HTTPException(status_code=401,detail="Session has been revoked")
 @app.get("/health")
-async def health():return {"status":"ok","service":"tiger-ai-api","version":"0.4.0"}
+async def health():return {"status":"ok","service":"tiger-ai-api","version":"0.5.0"}
 @app.get("/project/blueprint")
 async def project_blueprint():
  with Path(__file__).with_name("project_blueprint.json").open(encoding="utf-8") as f:return json.load(f)
@@ -58,10 +58,36 @@ async def get_task(task_id:UUID,request:Request,user:UserRecord=Depends(require_
  try:return store.get(task_id,user.user_id,user.workspace_id)
  except TaskNotFoundError as e:raise HTTPException(status_code=404,detail="Task not found") from e
 @app.get("/tasks/{task_id}/events",tags=["tasks"])
-async def get_task_events(task_id:UUID,request:Request,user:UserRecord=Depends(require_user)):
+async def get_task_events(task_id:UUID,request:Request,after_event_id:int=Query(default=0,ge=0),limit:int=Query(default=50,ge=1,le=200),user:UserRecord=Depends(require_user)):
  store=get_store(request);verify_active_user(user,store)
- try:return store.events(task_id,user.user_id,user.workspace_id)
+ try:return store.events(task_id,user.user_id,user.workspace_id,after_event_id,limit)
  except TaskNotFoundError as e:raise HTTPException(status_code=404,detail="Task not found") from e
+@app.post("/tasks/{task_id}/checkpoints",response_model=TaskCheckpoint,status_code=201,tags=["tasks"])
+async def create_checkpoint(task_id:UUID,payload:CheckpointCreate,request:Request,user:UserRecord=Depends(require_user)):
+ store=get_store(request);verify_active_user(user,store)
+ if len(json.dumps(payload.state,ensure_ascii=False).encode("utf-8"))>65536:raise HTTPException(status_code=413,detail="Checkpoint state exceeds 64 KiB")
+ try:
+  task=store.get(task_id,user.user_id,user.workspace_id)
+  if task.status in {TaskStatus.SUCCEEDED,TaskStatus.FAILED,TaskStatus.CANCELLED}:raise HTTPException(status_code=409,detail="Cannot checkpoint a terminal task")
+  return store.create_checkpoint(task_id,user.user_id,user.workspace_id,payload.state,datetime.now(timezone.utc))
+ except TaskNotFoundError as e:raise HTTPException(status_code=404,detail="Task not found") from e
+@app.get("/tasks/{task_id}/checkpoints",response_model=list[TaskCheckpoint],tags=["tasks"])
+async def list_checkpoints(task_id:UUID,request:Request,limit:int=Query(default=20,ge=1,le=100),user:UserRecord=Depends(require_user)):
+ store=get_store(request);verify_active_user(user,store)
+ try:return store.list_checkpoints(task_id,user.user_id,user.workspace_id,limit)
+ except TaskNotFoundError as e:raise HTTPException(status_code=404,detail="Task not found") from e
+@app.post("/tasks/{task_id}/resume",response_model=TaskRecord,tags=["tasks"])
+async def resume_task(task_id:UUID,request:Request,user:UserRecord=Depends(require_user)):
+ store=get_store(request);verify_active_user(user,store)
+ try:
+  task=store.get(task_id,user.user_id,user.workspace_id)
+  if task.status!=TaskStatus.FAILED:raise HTTPException(status_code=409,detail="Only failed tasks can be resumed from a checkpoint")
+  checkpoint=store.latest_checkpoint(task_id,user.user_id,user.workspace_id)
+  resumed=transition_task(task,TaskStatus.QUEUED).model_copy(update={"resume_checkpoint_id":checkpoint.checkpoint_id})
+  return store.update(resumed,"task.resumed",user.user_id,user.workspace_id)
+ except TaskNotFoundError as e:raise HTTPException(status_code=404,detail="Task not found") from e
+ except CheckpointNotFoundError as e:raise HTTPException(status_code=409,detail="No checkpoint is available to resume") from e
+ except ValueError as e:raise HTTPException(status_code=409,detail=str(e)) from e
 @app.post("/tasks/{task_id}/cancel",response_model=TaskRecord,tags=["tasks"])
 async def cancel_task(task_id:UUID,request:Request,user:UserRecord=Depends(require_user)):
  store=get_store(request);verify_active_user(user,store)
