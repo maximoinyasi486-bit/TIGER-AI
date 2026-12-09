@@ -214,3 +214,9 @@ Deployment requirement: configure `TIGER_AI_AUTH_SECRET` with a random secret of
 - [x] Model-backed planner receives the registered tool catalog and rejects unregistered tool names.
 - [x] CI run [48327821817](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48327821817) passed: **90 tests, 9 warnings, 4.18 seconds**.
 - [ ] Separate process supervision and shared-database multi-worker deployment remain future gates.
+
+
+### End-to-end approved workspace file task — 2026-12-09
+- [x] Verified task creation → persisted plan → worker pause → explicit approval → one-time approval consumption → workspace file write → task success.
+- [x] CI run [48328361786](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48328361786) passed: **91 tests, 9 warnings, 4.43 seconds**.
+- [ ] Web research/browser, uploads/downloads, artifacts and live model inference remain separate milestones.
