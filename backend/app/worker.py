@@ -11,6 +11,7 @@ from typing import Any, Protocol
 from uuid import UUID, uuid4
 
 from .execution import BudgetExceededError, ExecutionBudgetTracker
+from .tool_gateway import ApprovalRequired
 from .task_store import CheckpointNotFoundError, SQLiteTaskStore, TaskNotFoundError
 from .tasking import TaskRecord, TaskStatus, transition_task
 from .tool_gateway import ApprovalRequired
@@ -117,6 +118,24 @@ class TaskWorker:
                 pass
             return True
         except TaskCancelled:
+            return True
+        except ApprovalRequired as error:
+            try:
+                if not error.tool_name or not error.step_id or not error.title:
+                    raise ValueError("Approval request is missing required action context")
+                self.store.request_approval(
+                    task.task_id, owner_id, workspace_id, self.worker_id,
+                    error.tool_name, error.step_id, error.title, error.arguments,
+                )
+            except (TaskNotFoundError, ValueError):
+                # A lost lease or incomplete approval context must never authorize dispatch.
+                try:
+                    latest = self.store.get(task.task_id, owner_id, workspace_id)
+                    if latest.status in {TaskStatus.PLANNING, TaskStatus.RUNNING}:
+                        failed = transition_task(latest, TaskStatus.FAILED)
+                        self.store.update_leased(failed, "task.failed_approval_request", owner_id, workspace_id, self.worker_id)
+                except (TaskNotFoundError, ValueError):
+                    pass
             return True
         except (BudgetExceededError, CheckpointNotFoundError, TaskNotFoundError, Exception) as error:
             try:
