@@ -149,3 +149,8 @@ To enable remote branch writes, set `TIGER_AI_GITHUB_TOKEN` as a server-side sec
 ## Static code validation
 
 The coding agent exposes `coding.code.validate` for non-executing syntax/config checks of bounded Python, JSON, TOML and XML files in the authenticated workspace. It skips credential paths, symlinks, generated directories and files above 64 KiB. It does not import modules, execute user code, install packages or run arbitrary shell commands. A process/network-isolated test runner is a separate security milestone and is not yet enabled.
+
+
+## Python symbol navigation
+
+The coding agent exposes `coding.symbols.search` to locate Python classes, functions, async functions and class methods with source line ranges. It uses AST parsing only and does not import or execute project modules. The scan is bounded and excludes sensitive paths, symlinks and generated directories.
