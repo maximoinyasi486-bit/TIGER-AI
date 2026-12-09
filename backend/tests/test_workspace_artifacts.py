@@ -97,3 +97,13 @@ def test_artifact_upload_enforces_streamed_size_limit(tmp_path, monkeypatch):
             content=b"x",
         )
         assert response.status_code == 413
+
+
+def test_artifact_download_rejects_modified_blob(tmp_path):
+    artifacts = WorkspaceArtifactStore(WorkspaceFileService(tmp_path))
+    owner = context()
+    saved = artifacts.save(owner, "report.txt", b"original content")
+    blob, _ = artifacts.get_download(owner, uuid.UUID(saved["artifact_id"]))
+    blob.write_bytes(b"tampered content")
+    with pytest.raises(PermissionError, match="integrity"):
+        artifacts.get_download(owner, uuid.UUID(saved["artifact_id"]))
