@@ -399,3 +399,11 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Tests verify unapproved requests pause, approved requests save the artifact, and the saved artifact can be read/downloaded with SHA-256 verification.
 - [x] CI run `48350600954` passed **156 tests, 9 warnings, 5.53 seconds**.
 - [ ] PDF/report rendering, generated spreadsheets from datasets, citation-rich report packaging and broader artifact formats remain open.
+
+
+### Research report artifact pipeline — verified implementation 2026-12-09
+- [x] Registered `research.publish_report` when both a model synthesis provider and workspace artifact store are configured.
+- [x] The publisher accepts only completed declared dossier/synthesis dependencies and checks every report citation against the dossier before producing a Markdown file.
+- [x] Saving is approval-gated; the generated file uses existing workspace isolation, 48 KiB bound, SHA-256 metadata and authenticated artifact download.
+- [ ] CI run `48353765603` exposed two test setup errors (missing test import and approval flag in a negative-path test); both test fixes are committed. The replacement CI result is pending.
+- [ ] No claim of independent fact verification or live model/provider connectivity is made.
