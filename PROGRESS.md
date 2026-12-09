@@ -234,3 +234,10 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Added tests for plan-aware claiming, registered-tool-only planning and worker startup/shutdown.
 - [x] GitHub Actions run [48327821817](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48327821817) passed: **90 passed, 9 warnings, 4.18 seconds**.
 - [ ] This is an opt-in in-process worker for a single-process SQLite deployment, not a separately supervised or horizontally scalable worker service.
+
+
+### End-to-end approved file task — 2026-12-09
+- [x] Added an end-to-end API + in-process worker test: create task, persist a plan, worker pauses before a workspace file write, user approves, worker resumes and writes the file.
+- [x] Verified the approval becomes `consumed` after the file write and the task reaches `succeeded`.
+- [x] GitHub Actions run [48328361786](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48328361786) passed: **91 passed, 9 warnings, 4.43 seconds**.
+- [ ] This verifies the workspace file workflow only; browser/research, uploads, artifact handling and live model connectivity remain outstanding.
