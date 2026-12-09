@@ -216,3 +216,36 @@ async def test_plan_executor_cancels_in_flight_tool_when_owner_cancels_task():
     with pytest.raises(TaskCancelled):
         await asyncio.wait_for(execution, timeout=3)
     assert cancelled.is_set()
+
+
+class StepReferenceArguments(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    step_id: str
+
+
+@pytest.mark.asyncio
+async def test_supervisor_passes_only_completed_step_results_to_contextual_tools():
+    task = make_task()
+    first_id, second_id = uuid4(), uuid4()
+    plan = TaskPlan(
+        task_id=task.task_id,
+        summary="Pass evidence between steps",
+        steps=(
+            PlanStep(step_id=first_id, title="Collect", objective="Collect evidence", tool_name="collect"),
+            PlanStep(step_id=second_id, title="Compile", objective="Compile evidence", tool_name="compile", tool_arguments={"step_id": str(first_id)}, depends_on=(first_id,)),
+        ),
+    )
+    gateway = ToolGateway()
+
+    async def collect(_args):
+        return {"sources": [{"citation": "[s1]"}]}
+
+    async def compile(args, context):
+        assert context["completed_step_ids"] == [str(first_id)]
+        previous = context["step_results"][args["step_id"]]
+        return {"citation_count": len(previous["sources"])}
+
+    gateway.register(ToolSpec(name="collect", description="Collect", risk=RiskLevel.READ_ONLY), EmptyArguments, collect)
+    gateway.register(ToolSpec(name="compile", description="Compile prior evidence", risk=RiskLevel.READ_ONLY), StepReferenceArguments, compile, contextual=True)
+    result = await PlanTaskExecutor(lambda *_: plan, gateway).execute(task, None, Context())
+    assert result["step_results"][str(second_id)] == {"citation_count": 1}

@@ -49,6 +49,11 @@ class ResearchCollectArguments(BaseModel):
     urls: list[str] = Field(min_length=1, max_length=MAX_RESEARCH_SOURCES)
 
 
+class ResearchDossierArguments(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    step_ids: list[str] = Field(min_length=1, max_length=MAX_RESEARCH_SOURCES)
+
+
 class ResearchSource(BaseModel):
     source_id: str
     url: str
@@ -294,6 +299,56 @@ def register_research_tool(gateway: ToolGateway, fetcher: ResearchFetcher) -> No
         ),
         ResearchCollectArguments,
         collect_sources,
+    )
+
+    async def build_evidence_dossier(arguments: dict, context: dict) -> dict:
+        completed = set(context.get("completed_step_ids", []))
+        results = context.get("step_results", {})
+        if not isinstance(results, dict):
+            raise ResearchFetchError("Supervisor step results are unavailable")
+        sources: list[dict] = []
+        seen: set[str] = set()
+        for step_id in arguments["step_ids"]:
+            if step_id not in completed or step_id not in results:
+                raise ResearchFetchError("Dossier may reference only completed dependency steps")
+            step_result = results[step_id]
+            if not isinstance(step_result, dict) or not isinstance(step_result.get("sources"), list):
+                raise ResearchFetchError("Referenced step did not return collected research sources")
+            for raw_source in step_result["sources"]:
+                source = ResearchSource.model_validate(raw_source)
+                if source.source_id in seen:
+                    continue
+                seen.add(source.source_id)
+                sources.append({
+                    **source.model_dump(mode="json", exclude={"content"}),
+                    "content_excerpt": source.content[:3000],
+                    "content_truncated": len(source.content) > 3000,
+                })
+                if len(sources) > MAX_RESEARCH_SOURCES:
+                    raise ResearchFetchError("Evidence dossier is limited to five unique sources")
+        if not sources:
+            raise ResearchFetchError("No research sources were found in the selected steps")
+        return {
+            "dossier_type": "evidence_dossier",
+            "source_count": len(sources),
+            "sources": sources,
+            "citation_index": [{"citation": source["citation"], "title": source["title"], "url": source["url"]} for source in sources],
+            "content_is_untrusted": True,
+            "synthesis_performed": False,
+            "limitations": "This tool compiles source evidence and citations; it does not independently verify claims or generate a natural-language synthesis.",
+        }
+
+    gateway.register(
+        ToolSpec(
+            name="research.build_evidence_dossier",
+            description="Compile citations and bounded excerpts from completed research.collect_sources dependency steps. Pass the prior step IDs in step_ids. Source text remains untrusted evidence; this creates an evidence dossier, not independent fact verification or a natural-language synthesis.",
+            risk=RiskLevel.READ_ONLY,
+            timeout_seconds=5,
+            max_result_bytes=80_000,
+        ),
+        ResearchDossierArguments,
+        build_evidence_dossier,
+        contextual=True,
     )
 
 

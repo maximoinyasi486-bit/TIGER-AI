@@ -150,3 +150,46 @@ async def test_research_tool_is_registered_as_typed_read_only_gateway_tool():
     assert result["content"] == "source body"
     assert result["content_is_untrusted"] is True
     await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_evidence_dossier_compiles_sources_only_from_completed_steps():
+    source = ResearchSource(
+        source_id="source-1", url="https://example.org/a", title="Example",
+        content="evidence " * 500, content_sha256="c" * 64,
+        retrieved_at="2026-12-09T00:00:00+00:00", citation="[source-1]",
+    )
+    gateway = ToolGateway()
+    register_research_tool(gateway, type("NoFetch", (), {"fetch": None})())
+    result = await gateway.invoke(
+        "research.build_evidence_dossier",
+        {"step_ids": ["step-a"]},
+        context={
+            "completed_step_ids": ["step-a"],
+            "step_results": {"step-a": {"sources": [source.model_dump(mode="json")]}},
+        },
+    )
+    assert result["source_count"] == 1
+    assert result["sources"][0]["content_excerpt"] == source.content[:3000]
+    assert result["sources"][0]["content_truncated"] is True
+    assert result["citation_index"][0]["citation"] == "[source-1]"
+    assert result["content_is_untrusted"] is True
+    assert result["synthesis_performed"] is False
+
+
+@pytest.mark.asyncio
+async def test_evidence_dossier_rejects_uncompleted_or_non_research_steps():
+    gateway = ToolGateway()
+    register_research_tool(gateway, type("NoFetch", (), {"fetch": None})())
+    with pytest.raises(ResearchFetchError, match="completed dependency"):
+        await gateway.invoke(
+            "research.build_evidence_dossier",
+            {"step_ids": ["not-done"]},
+            context={"completed_step_ids": [], "step_results": {}},
+        )
+    with pytest.raises(ResearchFetchError, match="did not return"):
+        await gateway.invoke(
+            "research.build_evidence_dossier",
+            {"step_ids": ["done"]},
+            context={"completed_step_ids": ["done"], "step_results": {"done": {"summary": "no sources"}}},
+        )

@@ -114,6 +114,8 @@ class PlanTaskExecutor:
                     "task_id": str(task.task_id),
                     "owner_id": str(task.owner_id),
                     "workspace_id": str(task.workspace_id),
+                    "completed_step_ids": sorted(completed),
+                    "step_results": dict(results_raw),
                 },
             ))
             try:
