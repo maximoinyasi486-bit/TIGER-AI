@@ -17,7 +17,7 @@ The target is Manus + Codex capability, delivered in verifiable stages. A roadma
 - [x] Task create/list/detail APIs.
 - [x] Persistent task state and event history (SQLite single-process foundation).
 - [ ] Cancellation endpoint and bounded lifecycle contracts (implemented); runtime retries, enforcement, and resumability remain.
-- [ ] Authentication and user/workspace isolation.
+- [x] Authentication and user/workspace isolation (development foundation; production hardening remains).
 
 **Exit criteria:** a user can create, monitor, cancel, and retrieve a task safely.
 
@@ -91,3 +91,9 @@ The persistent task workspace API and SQLite event history passed GitHub Actions
 - [ ] Resume/checkpoint support, background workers, runtime budget enforcement, and dashboard remain open.
 
 Deployment requirement: configure `TIGER_AI_AUTH_SECRET` with a random secret of at least 32 bytes. SQLite remains single-process only; do not enable multi-worker production deployment until moved to a shared database.
+
+
+## Session revocation checkpoint — 2026-12-09
+- [x] Added logout with persistent account-wide bearer-token revocation and regression tests.
+- [ ] Rate limiting, email verification/recovery, refresh-token rotation, and security review remain open.
+- [ ] Event pagination, task lifecycle timestamps, durable checkpoints, and runtime budget enforcement remain open.
