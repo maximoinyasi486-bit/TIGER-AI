@@ -21,6 +21,8 @@ ApprovalConsumer = Callable[[TaskRecord, PlanStep], bool]
 class PlanTaskExecutor:
     """Execute a persisted plan as a bounded TaskExecutor implementation."""
 
+    requires_persisted_plan = True
+
     def __init__(self, load_plan: PlanLoader, gateway: ToolGateway, consume_approval: ApprovalConsumer | None = None) -> None:
         self._load_plan = load_plan
         self._gateway = gateway
