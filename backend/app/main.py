@@ -18,8 +18,9 @@ app = FastAPI(
 
 @app.on_event("startup")
 async def initialize_task_store() -> None:
-    database_path = os.getenv("TIGER_AI_DATABASE_PATH", "data/tiger_ai.sqlite3")
-    app.state.task_store = SQLiteTaskStore(database_path)
+    if getattr(app.state, "task_store", None) is None:
+        database_path = os.getenv("TIGER_AI_DATABASE_PATH", "data/tiger_ai.sqlite3")
+        app.state.task_store = SQLiteTaskStore(database_path)
 
 
 def get_store(request: Request) -> SQLiteTaskStore:
