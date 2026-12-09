@@ -14,6 +14,7 @@ from .tasking import TaskRecord
 from .tool_gateway import ApprovalRequired, RiskLevel, ToolGateway
 from .workspace_files import WorkspaceFileService, register_workspace_file_tools
 from .coding_tools import register_workspace_code_search_tool
+from .validation_tools import register_workspace_code_validation_tool
 from .github_repository import register_github_repository_tools
 from .document_files import register_workspace_document_tool
 from .workspace_artifacts import WorkspaceArtifactStore, register_workspace_artifact_tools
@@ -197,6 +198,8 @@ def create_plan_task_executor(
     if "coding.code.search" not in {spec.name for spec in gateway.describe()}:
         register_workspace_code_search_tool(gateway, files)
     registered_names = {spec.name for spec in gateway.describe()}
+    if "coding.code.validate" not in registered_names:
+        register_workspace_code_validation_tool(gateway, files)
     if "github.repo.inspect" not in registered_names:
         register_github_repository_tools(gateway)
     artifacts = WorkspaceArtifactStore(files)
