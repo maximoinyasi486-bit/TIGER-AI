@@ -25,3 +25,15 @@ def test_dashboard_exposes_project_memory_controls():
     assert 'id="clear-memory-btn"' in response.text
     assert 'api("/memory?limit=100")' in response.text
     assert "Do not store passwords, API keys or secrets." in response.text
+
+
+def test_dashboard_exposes_workspace_artifact_upload_and_download_controls():
+    with TestClient(app) as client:
+        response = client.get("/")
+    assert response.status_code == 200
+    assert 'id="artifact-form"' in response.text
+    assert 'id="artifact-file"' in response.text
+    assert 'id="artifact-list"' in response.text
+    assert 'api("/artifacts?limit=100")' in response.text
+    assert 'method:"POST"' in response.text
+    assert 'download_url' in response.text
