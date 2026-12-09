@@ -1,11 +1,21 @@
 from uuid import uuid4
 
 import pytest
+from pydantic import BaseModel, ConfigDict
 
 from backend.app.planning import PlanStep, TaskPlan
 from backend.app.supervisor import PlanTaskExecutor
 from backend.app.tasking import TaskRecord
 from backend.app.tool_gateway import ApprovalRequired, RiskLevel, ToolGateway, ToolSpec
+
+
+class SearchArguments(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    objective: str
+
+
+class EmptyArguments(BaseModel):
+    model_config = ConfigDict(extra="forbid")
 
 
 class Tracker:
@@ -45,8 +55,8 @@ async def test_plan_executor_obeys_dependencies_and_checkpoints_each_step():
         task_id=task.task_id,
         summary="Two-step research",
         steps=(
-            PlanStep(step_id=first_id, title="Collect", objective="Collect evidence", tool_name="search"),
-            PlanStep(step_id=second_id, title="Compare", objective="Compare evidence", tool_name="compare", depends_on=(first_id,)),
+            PlanStep(step_id=first_id, title="Collect", objective="Collect evidence", tool_name="search", tool_arguments={"objective": "Collect evidence"}),
+            PlanStep(step_id=second_id, title="Compare", objective="Compare evidence", tool_name="compare", tool_arguments={"objective": "Compare evidence"}, depends_on=(first_id,)),
         ),
     )
     calls = []
@@ -60,8 +70,8 @@ async def test_plan_executor_obeys_dependencies_and_checkpoints_each_step():
         calls.append("compare")
         return {"verified": True}
 
-    gateway.register(ToolSpec(name="search", description="Search", risk=RiskLevel.READ_ONLY), search)
-    gateway.register(ToolSpec(name="compare", description="Compare", risk=RiskLevel.REVERSIBLE), compare)
+    gateway.register(ToolSpec(name="search", description="Search", risk=RiskLevel.READ_ONLY), SearchArguments, search)
+    gateway.register(ToolSpec(name="compare", description="Compare", risk=RiskLevel.REVERSIBLE), SearchArguments, compare)
     context = Context()
     executor = PlanTaskExecutor(lambda *_: plan, gateway)
 
@@ -95,8 +105,8 @@ async def test_plan_executor_resumes_from_completed_checkpoint_steps():
             return {"tool": name}
         return invoke
 
-    gateway.register(ToolSpec(name="first", description="First", risk=RiskLevel.READ_ONLY), await handler("first"))
-    gateway.register(ToolSpec(name="second", description="Second", risk=RiskLevel.READ_ONLY), await handler("second"))
+    gateway.register(ToolSpec(name="first", description="First", risk=RiskLevel.READ_ONLY), EmptyArguments, await handler("first"))
+    gateway.register(ToolSpec(name="second", description="Second", risk=RiskLevel.READ_ONLY), EmptyArguments, await handler("second"))
     context = Context()
     executor = PlanTaskExecutor(lambda *_: plan, gateway)
 
@@ -107,7 +117,7 @@ async def test_plan_executor_resumes_from_completed_checkpoint_steps():
     )
 
     assert calls == ["second"]
-    assert result["completed_steps"] == [str(first_id), str(second_id)]
+    assert result["completed_steps"] == sorted([str(first_id), str(second_id)])
     assert context.tracker.steps == 1
 
 
@@ -126,7 +136,7 @@ async def test_plan_executor_never_executes_approval_required_step():
         calls.append("deployed")
         return {"ok": True}
 
-    gateway.register(ToolSpec(name="deploy", description="Deploy", risk=RiskLevel.HIGH_IMPACT), deploy)
+    gateway.register(ToolSpec(name="deploy", description="Deploy", risk=RiskLevel.HIGH_IMPACT), EmptyArguments, deploy)
     with pytest.raises(ApprovalRequired):
         await PlanTaskExecutor(lambda *_: plan, gateway).execute(task, None, Context())
     assert calls == []
