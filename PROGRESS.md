@@ -452,3 +452,11 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Corrected the canonical project blueprint to match the implemented authenticated live model-list reachability probe (five-second cap, no redirects, secret-safe `reachable`/`unreachable` result).
 - [x] Re-ran Backend CI for the blueprint change: [48359069394](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48359069394) passed **164 tests, 9 warnings, 6.84 seconds**.
 - [ ] This is still endpoint-reachability validation only. A real successful chat-completions inference smoke test, model quality/quota checks and live research-proxy DNS/IP enforcement remain blocked on an actual configured provider/proxy environment.
+
+
+## Codex workspace-search increment — 2026-12-09
+- [x] Created isolated branch `feature/codex-read-write-agent` from the verified backend deployment branch; `main` was not changed.
+- [x] Added typed, read-only `coding.code.search` for bounded source-code search inside the authenticated workspace. Search excludes credential paths, symlinks, generated directories and files larger than 48 KiB; results include relative paths and line numbers.
+- [x] Registered the search tool in API startup and the supervised task executor. Existing `workspace.file.read/list` plus approval-gated `workspace.file.write` are available as read/write primitives.
+- [ ] New automated tests and GitHub Actions validation are pending; do not mark this increment verified until CI completes.
+- [ ] This is not yet a full Codex agent: GitHub OAuth/repository checkout, remote branch-scoped edits, isolated command/test sandbox, diff review and PR creation remain outstanding. The current workspace SQLite path is also ephemeral on Render Free.
