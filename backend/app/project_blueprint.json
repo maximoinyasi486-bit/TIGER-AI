@@ -214,7 +214,8 @@
         {
           "id": "browser_agent",
           "name": "Isolated browser agent with domain allowlists",
-          "status": "not_started"
+          "status": "in_progress",
+          "note": "Read-only browser.open_page is registered when strict research egress is configured; it uses the mandatory HTTPS proxy and exact-host allowlist, per-task bounded in-memory session history, and returns page text as untrusted data. It does not support JavaScript, cookies, downloads or persistent profiles. CI run 48343720356 passed 131 tests and document extraction CI run 48346227985 passed 138 tests. Full interactive browser and live proxy validation remain outstanding."
         },
         {
           "id": "file_tools",
