@@ -163,3 +163,12 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Added tests for valid JSON planning, malformed model output, unknown dependencies and cyclic dependencies.
 - [x] GitHub Actions run [48319996956](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48319996956) passed: **59 passed, 5 warnings, 1.75 seconds**.
 - [ ] This is not yet an end-to-end agent: live inference is not configured/verified, plans are not persisted or executed, and supervisor/tool-gateway/approval integration remains.
+
+
+### Persisted planning API — 2026-12-09
+- [x] Added SQLite task-plan storage scoped by owner/workspace and transactional save only while task status is queued.
+- [x] Added authenticated POST /tasks/{id}/plan and GET /tasks/{id}/plan endpoints.
+- [x] Plan creation emits task.plan.created; plans remain separate from execution state, so planning does not falsely complete a task.
+- [x] No configured model returns 503; invalid model output returns 422; provider request errors return 502.
+- [x] GitHub Actions run [48320551212](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48320551212) passed: **62 passed, 5 warnings, 2.73 seconds**.
+- [ ] Real live inference and output evaluation, persisted supervisor execution, tool authorization/approval and execution resume remain open.
