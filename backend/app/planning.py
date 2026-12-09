@@ -1,6 +1,6 @@
 """Validated task plans and a model-backed planning boundary."""
 import json
-from typing import Protocol
+from typing import Any, Protocol
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -18,6 +18,7 @@ class PlanStep(BaseModel):
     tool_name: str | None = Field(default=None, min_length=1, max_length=100)
     requires_approval: bool = False
     depends_on: tuple[UUID, ...] = ()
+    tool_arguments: dict[str, Any] = Field(default_factory=dict)
 
 
 class TaskPlan(BaseModel):
@@ -59,6 +60,7 @@ class ModelBackedPlanner:
                 "title": "short title",
                 "objective": "specific measurable objective",
                 "tool_name": None,
+                "tool_arguments": {},
                 "requires_approval": False,
                 "depends_on": [],
             }],
