@@ -10,10 +10,14 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
+from pydantic import BaseModel, ConfigDict, Field
+
+from .tool_gateway import RiskLevel, ToolGateway, ToolSpec
 from .workspace_files import WorkspaceFileService
 
 MAX_ARTIFACT_BYTES = 10 * 1024 * 1024
 MAX_ARTIFACTS_PER_WORKSPACE = 100
+MAX_TEXT_ARTIFACT_BYTES = 48 * 1024
 _ALLOWED_TYPES = {
     ".pdf": ("application/pdf",),
     ".docx": ("application/vnd.openxmlformats-officedocument.wordprocessingml.document",),
@@ -26,6 +30,12 @@ _ALLOWED_TYPES = {
     ".jpeg": ("image/jpeg",),
     ".webp": ("image/webp",),
 }
+
+
+class CreateTextArtifactArguments(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    filename: str = Field(min_length=1, max_length=180)
+    content: str = Field(min_length=1, max_length=MAX_TEXT_ARTIFACT_BYTES)
 
 
 class WorkspaceArtifactStore:
@@ -124,6 +134,15 @@ class WorkspaceArtifactStore:
                 if temporary is not None:
                     temporary.unlink(missing_ok=True)
 
+    def create_text(self, context: dict[str, Any], filename: str, content: str) -> dict[str, Any]:
+        extension = Path(self._filename(filename)).suffix.lower()
+        if extension not in {".txt", ".md", ".csv"}:
+            raise ValueError("Generated text artifacts must use .txt, .md or .csv")
+        encoded = content.encode("utf-8")
+        if len(encoded) > MAX_TEXT_ARTIFACT_BYTES:
+            raise ValueError("Generated text artifacts are limited to 48 KiB")
+        return self.save(context, filename, encoded)
+
     def get_download(self, context: dict[str, Any], artifact_id: UUID) -> tuple[Path, dict[str, Any]]:
         directory = self._directory(context)
         metadata_path = directory / f"{artifact_id}.json"
@@ -145,3 +164,29 @@ class WorkspaceArtifactStore:
         if size != metadata.get("bytes") or digest.hexdigest() != metadata.get("sha256"):
             raise PermissionError("Artifact integrity verification failed")
         return blob_path, metadata
+
+
+def register_workspace_artifact_tools(gateway: ToolGateway, artifacts: WorkspaceArtifactStore) -> None:
+    """Register approval-gated text artifact creation for final task deliverables."""
+    if "workspace.artifact.create_text" in {spec.name for spec in gateway.describe()}:
+        return
+
+    async def create_text(arguments, context):
+        return artifacts.create_text(context, arguments["filename"], arguments["content"])
+
+    gateway.register(
+        ToolSpec(
+            name="workspace.artifact.create_text",
+            description=(
+                "Save a new Markdown, CSV or plain-text deliverable in the current workspace artifact library. "
+                "Creates a downloadable artifact and requires explicit user approval."
+            ),
+            risk=RiskLevel.REVERSIBLE,
+            requires_approval=True,
+            timeout_seconds=10,
+            max_result_bytes=4096,
+        ),
+        CreateTextArtifactArguments,
+        create_text,
+        contextual=True,
+    )
