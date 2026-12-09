@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 from uuid import uuid4
 
 import httpx
@@ -43,6 +44,10 @@ async def test_docker_test_runner_uses_fixed_hardened_container_and_cleans_up(tm
             assert host["NanoCpus"] == 500000000
             assert host["PidsLimit"] == 128
             assert host["Mounts"][0]["ReadOnly"] is True
+            snapshot = Path(host["Mounts"][0]["Source"])
+            assert snapshot != workspace_root
+            assert (snapshot / "tests/test_demo.py").is_file()
+            assert not (snapshot / ".env").exists()
             assert body["User"] == "65534:65534"
             assert "PYTEST_DISABLE_PLUGIN_AUTOLOAD=1" in body["Env"]
             return docker_response(request, status=201, payload={"Id": "container-123"})
