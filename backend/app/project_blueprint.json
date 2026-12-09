@@ -218,13 +218,13 @@
           "id": "file_tools",
           "name": "Document and file processing tools",
           "status": "in_progress",
-          "note": "Added workspace-scoped UTF-8 text read/list/write tools. Trusted workspace identity is injected by the supervisor, not model-controlled; traversal, absolute paths, symlinks, credential files and oversized content are blocked. Writes require the durable approval workflow. Upload/download, parsing, artifact storage and broader document formats remain outstanding."
+          "note": "Workspace-scoped UTF-8 text read/list/write tools are registered in the canonical executor factory. Trusted workspace identity is injected server-side; traversal, absolute paths, symlinks, credential files and oversized content are blocked. Writes require durable approval. End-to-end API + in-process worker test proves approved write resumes and reaches succeeded. Upload/download, parsing, artifact storage and browser/research remain outstanding."
         },
         {
           "id": "tool_gateway",
           "name": "Typed tool gateway, policy checks and approval queue",
           "status": "in_progress",
-          "note": "Typed allowlisted gateway validates Pydantic arguments, bounds time/results and passes trusted context only to explicitly contextual tools. SQLite approval queue, redaction, exact-argument one-time decisions and approve/reject APIs are tested. Workspace file tools are registered by the canonical executor factory; browser/research adapters and dashboard streaming remain outstanding."
+          "note": "Typed allowlisted gateway validates Pydantic arguments, bounds time/results and passes trusted context only to contextual tools. Durable workspace-scoped approval queue, redaction, exact-argument one-time decisions and approve/reject APIs are tested. Workspace file tools run end-to-end through opt-in worker; browser/research adapters and dashboard streaming remain outstanding."
         },
         {
           "id": "progress_evidence",
