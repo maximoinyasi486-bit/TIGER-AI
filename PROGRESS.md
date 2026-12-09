@@ -155,3 +155,11 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] GitHub Actions run [48319350638](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48319350638) passed: **55 passed, 5 warnings, 2.59 seconds**.
 - [ ] Live inference endpoint/model connectivity, free-tier quota behavior and actual integration into a planner/supervisor remain unverified. No live model call is claimed.
 - [ ] Backend README now documents remote Ollama configuration; the 4GB Android phone remains a client, not the inference host.
+
+
+### Model-backed planning foundation — 2026-12-09
+- [x] Added ModelBackedPlanner using ModelRouter and the new OpenAI-compatible adapter boundary; prompts require strict JSON and explicitly prohibit claiming tool execution.
+- [x] PlanningEngine validates task identity, max steps, unique step IDs, dependency references, self-dependencies and DAG acyclicity.
+- [x] Added tests for valid JSON planning, malformed model output, unknown dependencies and cyclic dependencies.
+- [x] GitHub Actions run [48319996956](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48319996956) passed: **59 passed, 5 warnings, 1.75 seconds**.
+- [ ] This is not yet an end-to-end agent: live inference is not configured/verified, plans are not persisted or executed, and supervisor/tool-gateway/approval integration remains.
