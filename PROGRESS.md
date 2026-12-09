@@ -88,3 +88,13 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Added regression coverage proving logout invalidates the old token and a fresh login creates a valid session.
 - [x] GitHub Actions backend suite passed on run `48313988621` for commit `7598075af546dff30f7e3cf840573731869facac` (27 tests passed).
 - [ ] Rate limiting, email verification/recovery, refresh-token rotation, shared multi-worker database, and independent security review remain outstanding.
+
+
+## Task timestamps, event pagination and checkpoint/resume contract — 2026-12-09
+- [x] Added `updated_at` to task records and update transitions; persisted task updates use the modification timestamp for audit events.
+- [x] Added stable event-history cursor pagination (`after_event_id`, bounded `limit`, `next_cursor`, `has_more`).
+- [x] Added SQLite-backed, monotonically sequenced task checkpoints with workspace-scoped create/list APIs and a 64 KiB state limit.
+- [x] Added a safe resume contract: only failed tasks with a stored checkpoint can be re-queued, and the task records `resume_checkpoint_id` for a future worker to consume.
+- [x] Added regression tests for pagination, timestamp ordering, checkpoint persistence, resume eligibility and checkpoint size limits.
+- [ ] GitHub Actions validation for this increment is pending. No background worker consumes the checkpoint yet; this is a persistence/API contract, not end-to-end execution resume.
+- [ ] Runtime budget enforcement, retry worker, provider inference, and dashboard remain outstanding.
