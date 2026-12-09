@@ -1,6 +1,7 @@
 from fastapi.testclient import TestClient
 
 from backend.app.main import app
+from backend.app.openai_compatible import OpenAICompatibleProvider
 from backend.app.task_store import SQLiteTaskStore
 
 
@@ -50,13 +51,17 @@ def test_provider_status_reports_missing_provider_without_faking_connectivity(
     assert body["secrets_exposed"] is False
 
 
-def test_provider_status_reports_configured_model_without_exposing_secret(
+def test_provider_status_probes_configured_model_without_exposing_secret(
     tmp_path, monkeypatch
 ):
+    async def reachable(self):
+        return "reachable"
+
     monkeypatch.setenv("TIGER_AI_MODEL_BASE_URL", "http://localhost:11434/v1")
     monkeypatch.setenv("TIGER_AI_MODEL_NAME", "local-small-model")
     monkeypatch.setenv("TIGER_AI_MODEL_PROVIDER_ID", "ollama-local")
     monkeypatch.setenv("TIGER_AI_MODEL_API_KEY", "must-never-be-returned")
+    monkeypatch.setattr(OpenAICompatibleProvider, "check_connectivity", reachable)
     client = setup_client(tmp_path, monkeypatch)
     with client:
         headers = register(client)
@@ -67,10 +72,29 @@ def test_provider_status_reports_configured_model_without_exposing_secret(
     assert body["model_provider"]["configured"] is True
     assert body["model_provider"]["provider_id"] == "ollama-local"
     assert body["model_provider"]["model_id"] == "local-small-model"
-    assert body["model_provider"]["connectivity"] == "not_checked"
+    assert body["model_provider"]["connectivity"] == "reachable"
     assert "must-never-be-returned" not in response.text
     assert "localhost" not in response.text
     assert body["secrets_exposed"] is False
+
+
+def test_provider_status_reports_unreachable_endpoint_without_leaking_configuration(
+    tmp_path, monkeypatch
+):
+    async def unreachable(self):
+        return "unreachable"
+
+    monkeypatch.setenv("TIGER_AI_MODEL_BASE_URL", "http://127.0.0.1:1/v1")
+    monkeypatch.setenv("TIGER_AI_MODEL_NAME", "local-small-model")
+    monkeypatch.setattr(OpenAICompatibleProvider, "check_connectivity", unreachable)
+    client = setup_client(tmp_path, monkeypatch)
+    with client:
+        headers = register(client)
+        response = client.get("/system/providers/status", headers=headers)
+
+    assert response.status_code == 200
+    assert response.json()["model_provider"]["connectivity"] == "unreachable"
+    assert "127.0.0.1" not in response.text
 
 
 def test_provider_status_marks_invalid_configuration_without_leaking_details(
