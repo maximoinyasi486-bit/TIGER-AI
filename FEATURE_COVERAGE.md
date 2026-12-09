@@ -20,7 +20,7 @@ This matrix makes the product target explicit so the project can track what exis
 | M09 | Long-running workflows, schedules and notifications | 7 | Planned |
 | M10 | Workspaces, collaboration and task handoff | 6 | Planned |
 | M11 | Human approval queue for sensitive actions | 3 | In progress (authenticated approval queue and decision API, argument redaction, checkpointed resume/reject, exact-argument one-time consumption and replay protection tested; mobile approval UI pending) |
-| M12 | User/project memory, retention and deletion controls | 2 | In progress (authenticated user/workspace-scoped CRUD, bounded retention, expiry cleanup, credential-like value rejection and bounded planner-context injection implemented; planner integration CI, dashboard controls and privacy review pending) |
+| M12 | User/project memory, retention and deletion controls | 2 | Verified (authenticated user/workspace-scoped CRUD, tenant isolation, bounded retention, expiry cleanup, credential-like value rejection and bounded planner-context injection; CI run 48329903808: 97 passed; dashboard controls and independent privacy review remain) |
 | M13 | Evidence-backed deliverables, citations, logs and limitations | 3 | Planned |
 
 ## Codex-style software engineering
