@@ -44,8 +44,12 @@ class WorkspaceFileService:
 
     def __init__(self, root: str | Path | None = None) -> None:
         configured = root or os.getenv("TIGER_AI_WORKSPACE_ROOT", "data/tiger_ai_workspaces")
-        self.root = Path(configured).expanduser().resolve()
-        self.root.mkdir(parents=True, exist_ok=True)
+        configured_root = Path(configured).expanduser()
+        configured_root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if configured_root.is_symlink():
+            raise PermissionError("Workspace storage root must not be a symbolic link")
+        self.root = configured_root.resolve()
+        os.chmod(self.root, 0o700)
 
     @staticmethod
     def _workspace_id(context: dict[str, Any]) -> UUID:
@@ -56,7 +60,10 @@ class WorkspaceFileService:
 
     def _root_for(self, workspace_id: UUID) -> Path:
         root = self.root / str(workspace_id)
-        root.mkdir(parents=True, exist_ok=True)
+        if root.is_symlink():
+            raise PermissionError("Workspace directory must not be a symbolic link")
+        root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        os.chmod(root, 0o700)
         return root.resolve()
 
     @staticmethod
