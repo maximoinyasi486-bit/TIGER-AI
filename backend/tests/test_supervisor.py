@@ -1,0 +1,144 @@
+from uuid import uuid4
+
+import pytest
+
+from backend.app.planning import PlanStep, TaskPlan
+from backend.app.supervisor import PlanTaskExecutor
+from backend.app.tasking import TaskRecord
+from backend.app.tool_gateway import ApprovalRequired, RiskLevel, ToolGateway, ToolSpec
+
+
+class Tracker:
+    def __init__(self):
+        self.steps = 0
+        self.tool_calls = 0
+
+    def consume_step(self):
+        self.steps += 1
+
+    def consume_tool_call(self):
+        self.tool_calls += 1
+
+
+class Context:
+    def __init__(self):
+        self.tracker = Tracker()
+        self.checkpoints = []
+        self.cancelled_checks = 0
+
+    def check_cancelled(self):
+        self.cancelled_checks += 1
+
+    def checkpoint(self, state):
+        self.checkpoints.append(state)
+
+
+def make_task():
+    return TaskRecord(goal="Research and compare", owner_id=uuid4(), workspace_id=uuid4())
+
+
+@pytest.mark.asyncio
+async def test_plan_executor_obeys_dependencies_and_checkpoints_each_step():
+    task = make_task()
+    first_id, second_id = uuid4(), uuid4()
+    plan = TaskPlan(
+        task_id=task.task_id,
+        summary="Two-step research",
+        steps=(
+            PlanStep(step_id=first_id, title="Collect", objective="Collect evidence", tool_name="search"),
+            PlanStep(step_id=second_id, title="Compare", objective="Compare evidence", tool_name="compare", depends_on=(first_id,)),
+        ),
+    )
+    calls = []
+    gateway = ToolGateway()
+
+    async def search(args):
+        calls.append("search")
+        return {"sources": 2}
+
+    async def compare(args):
+        calls.append("compare")
+        return {"verified": True}
+
+    gateway.register(ToolSpec(name="search", description="Search", risk=RiskLevel.READ_ONLY), search)
+    gateway.register(ToolSpec(name="compare", description="Compare", risk=RiskLevel.REVERSIBLE), compare)
+    context = Context()
+    executor = PlanTaskExecutor(lambda *_: plan, gateway)
+
+    result = await executor.execute(task, None, context)
+
+    assert calls == ["search", "compare"]
+    assert result["completed_steps"] == [str(first_id), str(second_id)]
+    assert len(context.checkpoints) == 2
+    assert context.tracker.steps == 2
+    assert context.tracker.tool_calls == 2
+
+
+@pytest.mark.asyncio
+async def test_plan_executor_resumes_from_completed_checkpoint_steps():
+    task = make_task()
+    first_id, second_id = uuid4(), uuid4()
+    plan = TaskPlan(
+        task_id=task.task_id,
+        summary="Resume plan",
+        steps=(
+            PlanStep(step_id=first_id, title="First", objective="First", tool_name="first"),
+            PlanStep(step_id=second_id, title="Second", objective="Second", tool_name="second", depends_on=(first_id,)),
+        ),
+    )
+    calls = []
+    gateway = ToolGateway()
+
+    async def handler(name):
+        async def invoke(_args):
+            calls.append(name)
+            return {"tool": name}
+        return invoke
+
+    gateway.register(ToolSpec(name="first", description="First", risk=RiskLevel.READ_ONLY), await handler("first"))
+    gateway.register(ToolSpec(name="second", description="Second", risk=RiskLevel.READ_ONLY), await handler("second"))
+    context = Context()
+    executor = PlanTaskExecutor(lambda *_: plan, gateway)
+
+    result = await executor.execute(
+        task,
+        {"completed_steps": [str(first_id)], "step_results": {str(first_id): {"tool": "first"}}},
+        context,
+    )
+
+    assert calls == ["second"]
+    assert result["completed_steps"] == [str(first_id), str(second_id)]
+    assert context.tracker.steps == 1
+
+
+@pytest.mark.asyncio
+async def test_plan_executor_never_executes_approval_required_step():
+    task = make_task()
+    plan = TaskPlan(
+        task_id=task.task_id,
+        summary="Sensitive plan",
+        steps=(PlanStep(title="Deploy", objective="Deploy app", tool_name="deploy", requires_approval=True),),
+    )
+    calls = []
+    gateway = ToolGateway()
+
+    async def deploy(_args):
+        calls.append("deployed")
+        return {"ok": True}
+
+    gateway.register(ToolSpec(name="deploy", description="Deploy", risk=RiskLevel.HIGH_IMPACT), deploy)
+    with pytest.raises(ApprovalRequired):
+        await PlanTaskExecutor(lambda *_: plan, gateway).execute(task, None, Context())
+    assert calls == []
+
+
+@pytest.mark.asyncio
+async def test_plan_executor_rejects_unregistered_tool():
+    task = make_task()
+    plan = TaskPlan(
+        task_id=task.task_id,
+        summary="Unknown tool",
+        steps=(PlanStep(title="Unknown", objective="Do work", tool_name="shell"),),
+    )
+    with pytest.raises(ValueError, match="unregistered tool"):
+        await PlanTaskExecutor(lambda *_: plan, ToolGateway()).execute(task, None, Context())
