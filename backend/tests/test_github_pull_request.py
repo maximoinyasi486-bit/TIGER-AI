@@ -57,6 +57,9 @@ async def test_task_pull_request_is_draft_scoped_to_task_branch_and_default_base
     assert all(request.headers["Authorization"] == "Bearer server-token" for request in calls)
 
 
+import pytest
+
+
 @pytest.mark.asyncio
 async def test_task_pull_request_rejects_unallowlisted_repository():
     service = GitHubRepositoryService({REPO}, token="server-token")
