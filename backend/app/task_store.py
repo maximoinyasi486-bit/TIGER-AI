@@ -4,7 +4,7 @@ import json,sqlite3
 from datetime import datetime,timezone
 from pathlib import Path
 from uuid import UUID,uuid4
-from .tasking import ApprovalRequest,ApprovalStatus,TaskCheckpoint,TaskRecord,TaskStatus,transition_task
+from .tasking import TaskCheckpoint,TaskRecord,TaskStatus,transition_task
 from .planning import TaskPlan
 from .approvals import ApprovalRequest,ApprovalStatus
 class TaskNotFoundError(LookupError): pass
@@ -34,8 +34,6 @@ class SQLiteTaskStore:
    c.execute("CREATE TABLE IF NOT EXISTS task_checkpoints(checkpoint_id TEXT PRIMARY KEY,task_id TEXT NOT NULL,sequence INTEGER NOT NULL,state_json TEXT NOT NULL,created_at TEXT NOT NULL,UNIQUE(task_id,sequence),FOREIGN KEY(task_id) REFERENCES tasks(task_id))")
    c.execute("CREATE INDEX IF NOT EXISTS idx_checkpoints_task_sequence ON task_checkpoints(task_id,sequence)")
    c.execute("CREATE TABLE IF NOT EXISTS task_plans(task_id TEXT PRIMARY KEY,owner_user_id TEXT NOT NULL,workspace_id TEXT NOT NULL,plan_json TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,FOREIGN KEY(task_id) REFERENCES tasks(task_id))")
-   c.execute("CREATE TABLE IF NOT EXISTS task_approvals(approval_id TEXT PRIMARY KEY,task_id TEXT NOT NULL,owner_user_id TEXT NOT NULL,workspace_id TEXT NOT NULL,step_id TEXT NOT NULL,tool_name TEXT NOT NULL,title TEXT NOT NULL,arguments_json TEXT NOT NULL,status TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,decided_by TEXT,FOREIGN KEY(task_id) REFERENCES tasks(task_id))")
-   c.execute("CREATE INDEX IF NOT EXISTS idx_task_approvals_scope ON task_approvals(task_id,owner_user_id,workspace_id,status)")
    c.execute("CREATE TABLE IF NOT EXISTS task_approvals(approval_id TEXT PRIMARY KEY,task_id TEXT NOT NULL,owner_user_id TEXT NOT NULL,workspace_id TEXT NOT NULL,step_id TEXT NOT NULL,tool_name TEXT NOT NULL,title TEXT NOT NULL,arguments_json TEXT NOT NULL,status TEXT NOT NULL,created_at TEXT NOT NULL,resolved_at TEXT,FOREIGN KEY(task_id) REFERENCES tasks(task_id))")
    c.execute("CREATE INDEX IF NOT EXISTS idx_approvals_owner_status ON task_approvals(owner_user_id,workspace_id,status,created_at)")
    c.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_approvals_one_pending_per_task ON task_approvals(task_id) WHERE status='pending'")
@@ -176,79 +174,6 @@ class SQLiteTaskStore:
   if row is None:raise CheckpointNotFoundError(str(checkpoint_id))
   return TaskCheckpoint(checkpoint_id=row["checkpoint_id"],task_id=row["task_id"],sequence=row["sequence"],state=json.loads(row["state_json"]),created_at=row["created_at"])
 
- def request_approval(self,tid,uid,wid,worker_id,tool_name,step_id,title,arguments):
-  """Atomically pause a live task and persist a scoped approval request."""
-  from datetime import datetime,timezone
-  now=datetime.now(timezone.utc)
-  with self._connect() as c:
-   c.execute("BEGIN IMMEDIATE")
-   row=c.execute("SELECT payload,lease_owner,lease_expires_at FROM tasks WHERE task_id=? AND owner_user_id=? AND workspace_id=?",(str(tid),str(uid),str(wid))).fetchone()
-   if row is None:raise TaskNotFoundError(str(tid))
-   if row["lease_owner"]!=str(worker_id) or not row["lease_expires_at"] or row["lease_expires_at"]<=now.isoformat():
-    raise TaskNotFoundError("Worker lease lost before approval request")
-   task=TaskRecord.model_validate_json(row["payload"])
-   if task.status!=TaskStatus.RUNNING:raise ValueError("Only a running task can request approval")
-   pending=c.execute("SELECT approval_id FROM task_approvals WHERE task_id=? AND status=?",(str(tid),ApprovalStatus.PENDING.value)).fetchone()
-   if pending:raise ValueError("Task already has a pending approval request")
-   checkpoint=c.execute("SELECT checkpoint_id FROM task_checkpoints WHERE task_id=? ORDER BY sequence DESC LIMIT 1",(str(tid),)).fetchone()
-   checkpoint_id=UUID(checkpoint["checkpoint_id"]) if checkpoint else task.resume_checkpoint_id
-   waiting=transition_task(task,TaskStatus.WAITING_APPROVAL).model_copy(update={"resume_checkpoint_id":checkpoint_id})
-   approval=ApprovalRequest(task_id=tid,step_id=str(step_id),tool_name=tool_name,title=title,arguments=arguments,created_at=now,updated_at=now)
-   c.execute("INSERT INTO task_approvals VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",(str(approval.approval_id),str(tid),str(uid),str(wid),approval.step_id,approval.tool_name,approval.title,json.dumps(approval.arguments,separators=(",",":"),sort_keys=True,ensure_ascii=False),approval.status.value,now.isoformat(),now.isoformat(),None))
-   payload=waiting.model_dump_json()
-   cur=c.execute("UPDATE tasks SET payload=?,lease_owner=NULL,lease_expires_at=NULL WHERE task_id=? AND owner_user_id=? AND workspace_id=? AND lease_owner=? AND lease_expires_at>?",(payload,str(tid),str(uid),str(wid),str(worker_id),now.isoformat()))
-   if cur.rowcount!=1:raise TaskNotFoundError("Worker lease lost while creating approval")
-   c.execute("INSERT INTO task_events(task_id,event_type,payload,created_at) VALUES(?,?,?,?)",(str(tid),"task.approval.requested",approval.model_dump_json(),now.isoformat()))
-   c.execute("INSERT INTO task_events(task_id,event_type,payload,created_at) VALUES(?,?,?,?)",(str(tid),"task.waiting_approval",payload,now.isoformat()))
-  return approval,waiting
- def list_approvals(self,tid,uid,wid):
-  with self._connect() as c:
-   exists=c.execute("SELECT 1 FROM tasks WHERE task_id=? AND owner_user_id=? AND workspace_id=?",(str(tid),str(uid),str(wid))).fetchone()
-   if exists is None:raise TaskNotFoundError(str(tid))
-   rows=c.execute("SELECT * FROM task_approvals WHERE task_id=? AND owner_user_id=? AND workspace_id=? ORDER BY created_at,approval_id",(str(tid),str(uid),str(wid))).fetchall()
-  return [ApprovalRequest(approval_id=x["approval_id"],task_id=x["task_id"],step_id=x["step_id"],tool_name=x["tool_name"],title=x["title"],arguments=json.loads(x["arguments_json"]),status=x["status"],created_at=x["created_at"],updated_at=x["updated_at"],decided_by=x["decided_by"]) for x in rows]
- def decide_approval(self,tid,approval_id,uid,wid,approved):
-  """Apply one owner decision and atomically queue or cancel the waiting task."""
-  from datetime import datetime,timezone
-  now=datetime.now(timezone.utc)
-  with self._connect() as c:
-   c.execute("BEGIN IMMEDIATE")
-   row=c.execute("SELECT * FROM task_approvals WHERE approval_id=? AND task_id=? AND owner_user_id=? AND workspace_id=?",(str(approval_id),str(tid),str(uid),str(wid))).fetchone()
-   if row is None:raise TaskNotFoundError(str(approval_id))
-   if row["status"]!=ApprovalStatus.PENDING.value:raise ValueError("Approval request has already been decided")
-   task_row=c.execute("SELECT payload FROM tasks WHERE task_id=? AND owner_user_id=? AND workspace_id=?",(str(tid),str(uid),str(wid))).fetchone()
-   if task_row is None:raise TaskNotFoundError(str(tid))
-   task=TaskRecord.model_validate_json(task_row["payload"])
-   if task.status!=TaskStatus.WAITING_APPROVAL:raise ValueError("Task is not waiting for approval")
-   status=ApprovalStatus.APPROVED if approved else ApprovalStatus.REJECTED
-   if approved:
-    cp=c.execute("SELECT checkpoint_id FROM task_checkpoints WHERE task_id=? ORDER BY sequence DESC LIMIT 1",(str(tid),)).fetchone()
-    checkpoint_id=UUID(cp["checkpoint_id"]) if cp else task.resume_checkpoint_id
-    updated_task=transition_task(task,TaskStatus.QUEUED).model_copy(update={"resume_checkpoint_id":checkpoint_id})
-    task_event="task.approval.granted"
-   else:
-    updated_task=transition_task(task,TaskStatus.CANCELLED)
-    task_event="task.approval.rejected"
-   c.execute("UPDATE task_approvals SET status=?,updated_at=?,decided_by=? WHERE approval_id=? AND status=?",(status.value,now.isoformat(),str(uid),str(approval_id),ApprovalStatus.PENDING.value))
-   payload=updated_task.model_dump_json()
-   c.execute("UPDATE tasks SET payload=?,lease_owner=NULL,lease_expires_at=NULL WHERE task_id=? AND owner_user_id=? AND workspace_id=?",(payload,str(tid),str(uid),str(wid)))
-   c.execute("INSERT INTO task_events(task_id,event_type,payload,created_at) VALUES(?,?,?,?)",(str(tid),task_event,row["approval_id"],now.isoformat()))
-   c.execute("INSERT INTO task_events(task_id,event_type,payload,created_at) VALUES(?,?,?,?)",(str(tid),"task.queued_after_approval" if approved else "task.cancelled",payload,now.isoformat()))
-   updated_approval=ApprovalRequest(approval_id=row["approval_id"],task_id=row["task_id"],step_id=row["step_id"],tool_name=row["tool_name"],title=row["title"],arguments=json.loads(row["arguments_json"]),status=status,created_at=row["created_at"],updated_at=now,decided_by=uid)
-  return updated_approval,updated_task
- def consume_approval(self,tid,uid,wid,step_id,tool_name,arguments):
-  """Consume a matching one-time approval before dispatching its tool."""
-  from datetime import datetime,timezone
-  now=datetime.now(timezone.utc)
-  encoded=json.dumps(arguments,separators=(",",":"),sort_keys=True,ensure_ascii=False)
-  with self._connect() as c:
-   c.execute("BEGIN IMMEDIATE")
-   row=c.execute("SELECT approval_id FROM task_approvals WHERE task_id=? AND owner_user_id=? AND workspace_id=? AND step_id=? AND tool_name=? AND arguments_json=? AND status=? ORDER BY created_at DESC LIMIT 1",(str(tid),str(uid),str(wid),str(step_id),tool_name,encoded,ApprovalStatus.APPROVED.value)).fetchone()
-   if row is None:return False
-   cur=c.execute("UPDATE task_approvals SET status=?,updated_at=? WHERE approval_id=? AND status=?",(ApprovalStatus.CONSUMED.value,now.isoformat(),row["approval_id"],ApprovalStatus.APPROVED.value))
-   if cur.rowcount!=1:return False
-   c.execute("INSERT INTO task_events(task_id,event_type,payload,created_at) VALUES(?,?,?,?)",(str(tid),"task.approval.consumed",json.dumps({"approval_id":row["approval_id"],"step_id":str(step_id),"tool_name":tool_name}),now.isoformat()))
-   return True
  def save_plan(self,plan,uid,wid,created_at):
   """Persist a validated plan only while its task remains queued."""
   payload=plan.model_dump_json()
