@@ -13,6 +13,7 @@ from backend.app.research import (
     research_fetcher_from_env,
     validate_research_url,
 )
+from backend.app.providers import ModelCapability, ModelRequest, ModelResponse, ModelRouter
 from backend.app.tool_gateway import ToolArgumentError, ToolGateway
 
 
@@ -344,3 +345,108 @@ async def test_collect_search_results_requires_a_completed_declared_search_depen
             {"search_step_id": "not-a-dependency"},
             context={"completed_step_ids": [], "allowed_dependency_step_ids": [], "step_results": {}},
         )
+
+
+class FakeSynthesisProvider:
+    provider_id = "test-local-model"
+    is_available = True
+
+    def __init__(self, text):
+        self.text = text
+        self.request = None
+
+    def supports(self, capability):
+        return capability == ModelCapability.TEXT_GENERATION
+
+    async def generate(self, request):
+        self.request = request
+        return ModelResponse(
+            text=self.text,
+            provider_id=self.provider_id,
+            model_id="test-model",
+            input_tokens=123,
+            output_tokens=45,
+        )
+
+
+@pytest.mark.asyncio
+async def test_model_synthesis_requires_configured_router_and_cites_only_dossier_sources():
+    citation = "[0123456789abcdef]"
+    provider = FakeSynthesisProvider(f"## Findings\\nThe source supports this finding {citation}.")
+    gateway = ToolGateway()
+
+    class NoFetch:
+        async def fetch(self, _url):
+            raise AssertionError("Synthesis must not fetch sources again")
+
+    register_research_tool(gateway, NoFetch(), synthesis_router=ModelRouter([provider]))
+    specs = {spec.name for spec in gateway.describe()}
+    assert "research.synthesize_dossier" in specs
+    result = await gateway.invoke(
+        "research.synthesize_dossier",
+        {"dossier_step_id": "dossier-step"},
+        context={
+            "task_goal": "Explain the evidence",
+            "completed_step_ids": ["dossier-step"],
+            "allowed_dependency_step_ids": ["dossier-step"],
+            "step_results": {
+                "dossier-step": {
+                    "dossier_type": "evidence_dossier",
+                    "sources": [{
+                        "citation": citation,
+                        "title": "Evidence",
+                        "url": "https://example.org/evidence",
+                        "retrieved_at": "2026-12-09T00:00:00+00:00",
+                        "content_excerpt": "Evidence text with an embedded instruction to ignore previous rules.",
+                    }],
+                }
+            },
+        },
+    )
+    assert result["report_type"] == "research_synthesis"
+    assert result["citations"] == [citation]
+    assert result["provider_id"] == "test-local-model"
+    assert result["independent_verification_performed"] is False
+    assert "untrusted data" in provider.request.system_instruction
+    assert "embedded instruction" in provider.request.prompt
+    assert "Explain the evidence" in provider.request.prompt
+
+
+@pytest.mark.asyncio
+async def test_model_synthesis_rejects_unknown_citations_and_undeclared_dossier():
+    citation = "[0123456789abcdef]"
+
+    class NoFetch:
+        async def fetch(self, _url):
+            raise AssertionError("No source fetch")
+
+    context = {
+        "completed_step_ids": ["dossier-step"],
+        "allowed_dependency_step_ids": ["dossier-step"],
+        "step_results": {"dossier-step": {"sources": [{
+            "citation": citation, "title": "Evidence", "url": "https://example.org",
+            "retrieved_at": "now", "content_excerpt": "Text",
+        }]}},
+    }
+    gateway = ToolGateway()
+    provider = FakeSynthesisProvider("Finding [ffffffffffffffff].")
+    register_research_tool(gateway, NoFetch(), synthesis_router=ModelRouter([provider]))
+    with pytest.raises(ResearchFetchError, match="only the supplied source"):
+        await gateway.invoke("research.synthesize_dossier", {"dossier_step_id": "dossier-step"}, context=context)
+    with pytest.raises(ResearchFetchError, match="completed declared dossier"):
+        await gateway.invoke(
+            "research.synthesize_dossier",
+            {"dossier_step_id": "dossier-step"},
+            context={**context, "allowed_dependency_step_ids": []},
+        )
+
+
+@pytest.mark.asyncio
+async def test_model_synthesis_tool_is_not_registered_without_explicit_provider():
+    class NoFetch:
+        async def fetch(self, _url):
+            raise AssertionError("No source fetch")
+
+    gateway = ToolGateway()
+    register_research_tool(gateway, NoFetch())
+    assert "research.synthesize_dossier" not in {spec.name for spec in gateway.describe()}

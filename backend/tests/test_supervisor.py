@@ -244,6 +244,7 @@ async def test_supervisor_passes_only_completed_step_results_to_contextual_tools
     async def compile(args, context):
         assert context["completed_step_ids"] == [str(first_id)]
         assert context["allowed_dependency_step_ids"] == [str(first_id)]
+        assert context["task_goal"] == task.goal
         previous = context["step_results"][args["step_id"]]
         return {"citation_count": len(previous["sources"])}
 

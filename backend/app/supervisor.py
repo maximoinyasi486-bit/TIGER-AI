@@ -121,6 +121,7 @@ class PlanTaskExecutor:
                 step_requires_approval=step.requires_approval,
                 context={
                     "task_id": str(task.task_id),
+                    "task_goal": task.goal,
                     "owner_id": str(task.owner_id),
                     "workspace_id": str(task.workspace_id),
                     "completed_step_ids": sorted(completed),
