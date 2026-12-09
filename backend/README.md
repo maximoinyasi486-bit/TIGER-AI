@@ -113,3 +113,8 @@ pytest backend/tests -q
 ```
 
 GitHub Actions is the authoritative hosted validation record. Do not treat a locally inferred result or a mocked provider test as proof of live connectivity.
+
+
+## Cited research report artifacts
+
+When a real model provider and the research egress proxy are configured, the gateway also registers `research.publish_report`. A plan can pass the completed evidence dossier and model synthesis step IDs to this tool. It verifies that both are completed declared dependencies and that report citations resolve to the dossier's source IDs, then packages the report with source titles, HTTPS URLs, retrieval timestamps, model identity and explicit verification limits. The tool requires explicit user approval before it writes a Markdown artifact. The artifact is stored in the authenticated workspace library and downloaded through `GET /artifacts/{artifact_id}/download`. This feature does not independently fact-check source claims and is unavailable when no real model provider is configured.
