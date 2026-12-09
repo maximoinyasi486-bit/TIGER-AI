@@ -303,3 +303,10 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Tests cover unauthenticated access, terminal event replay, proper SSE framing and cross-workspace isolation.
 - [x] GitHub Actions run [48334926876](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48334926876) passed: **109 passed, 9 warnings, 6.95 seconds**.
 - [ ] Live device/network testing, external process supervision, artifact delivery and in-flight tool interruption remain outstanding.
+
+
+### Cooperative in-flight tool cancellation — validation pending
+- [x] PlanTaskExecutor now checks persisted task cancellation while each registered tool coroutine is running.
+- [x] Owner cancellation propagates to the in-flight tool coroutine via asyncio task cancellation; registered adapters must cooperate and must not suppress `CancelledError`.
+- [x] Added a regression test that blocks inside a tool, cancels the owner task, and verifies the tool's cancellation cleanup runs.
+- [ ] CI validation pending. This cooperative mechanism does not forcibly terminate a non-cooperative native thread or external process; isolated process supervision remains a later safety gate.

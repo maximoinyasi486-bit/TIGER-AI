@@ -125,7 +125,7 @@
           "id": "budgets_and_cancel",
           "name": "Cancellation, retries and bounded execution budgets",
           "status": "in_progress",
-          "note": "The cooperative worker enforces step/runtime/tool budgets, cancellation, lease heartbeats and stale-worker fencing. A bounded retry path now consumes persisted retry counters and checkpoints/requeues only when an adapter raises RetryableExecutionError under a strict no-side-effect guarantee; exhausted budgets fail closed. Generic failures and ambiguous timeouts are not retried. In-flight tool interruption and production adapters remain outstanding."
+          "note": "The cooperative worker enforces step/runtime/tool budgets, cancellation, lease heartbeats and stale-worker fencing. The supervisor now polls task cancellation while each tool coroutine is active and propagates cancellation into the registered tool; adapters must cooperate with asyncio cancellation. Safe retries remain restricted to explicitly classified pre-side-effect failures. Process-level termination of non-cooperative tools and production adapters remain outstanding."
         },
         {
           "id": "mobile_dashboard",

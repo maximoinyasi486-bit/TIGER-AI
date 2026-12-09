@@ -1,3 +1,4 @@
+import asyncio
 from uuid import uuid4
 
 import pytest
@@ -6,6 +7,7 @@ from pydantic import BaseModel, ConfigDict
 from backend.app.planning import PlanStep, TaskPlan
 from backend.app.supervisor import PlanTaskExecutor
 from backend.app.tasking import TaskRecord
+from backend.app.worker import TaskCancelled
 from backend.app.tool_gateway import ApprovalRequired, RiskLevel, ToolGateway, ToolSpec
 
 
@@ -170,3 +172,47 @@ async def test_plan_executor_rejects_inconsistent_checkpoint_dependencies():
             {"completed_steps": [str(second_id)], "step_results": {str(second_id): {"ok": True}}},
             Context(),
         )
+
+
+@pytest.mark.asyncio
+async def test_plan_executor_cancels_in_flight_tool_when_owner_cancels_task():
+    task = make_task()
+    plan = TaskPlan(
+        task_id=task.task_id,
+        summary="Cancelable tool",
+        steps=(PlanStep(title="Wait", objective="Wait for an external tool", tool_name="wait"),),
+    )
+    started = asyncio.Event()
+    cancelled = asyncio.Event()
+    gateway = ToolGateway()
+
+    async def wait_for_release(_args):
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            cancelled.set()
+
+    gateway.register(
+        ToolSpec(name="wait", description="Wait until cancelled", risk=RiskLevel.READ_ONLY, timeout_seconds=30),
+        EmptyArguments,
+        wait_for_release,
+    )
+
+    class OwnerCancellationContext(Context):
+        def __init__(self):
+            super().__init__()
+            self.owner_cancelled = False
+
+        def check_cancelled(self):
+            super().check_cancelled()
+            if self.owner_cancelled:
+                raise TaskCancelled("Task was cancelled by its owner")
+
+    context = OwnerCancellationContext()
+    execution = asyncio.create_task(PlanTaskExecutor(lambda *_: plan, gateway).execute(task, None, context))
+    await asyncio.wait_for(started.wait(), timeout=2)
+    context.owner_cancelled = True
+    with pytest.raises(TaskCancelled):
+        await asyncio.wait_for(execution, timeout=3)
+    assert cancelled.is_set()

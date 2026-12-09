@@ -5,6 +5,7 @@ approval based on model output; approval-required steps stop before dispatch.
 """
 from __future__ import annotations
 
+import asyncio
 from typing import Any, Callable
 from uuid import UUID
 
@@ -104,7 +105,7 @@ class PlanTaskExecutor:
 
             context.tracker.consume_step()
             context.tracker.consume_tool_call()
-            result = await self._gateway.invoke(
+            tool_task = asyncio.create_task(self._gateway.invoke(
                 step.tool_name,
                 step.tool_arguments,
                 approved=is_approved,
@@ -114,7 +115,25 @@ class PlanTaskExecutor:
                     "owner_id": str(task.owner_id),
                     "workspace_id": str(task.workspace_id),
                 },
-            )
+            ))
+            try:
+                # Poll persisted task state while a tool is running. Cancellation
+                # propagates into the tool coroutine; adapters must cooperate with
+                # asyncio cancellation and must not suppress CancelledError.
+                while not tool_task.done():
+                    await asyncio.wait({tool_task}, timeout=0.5)
+                    if not tool_task.done():
+                        context.check_cancelled()
+                context.check_cancelled()
+                result = await tool_task
+            except BaseException:
+                if not tool_task.done():
+                    tool_task.cancel()
+                    try:
+                        await tool_task
+                    except BaseException:
+                        pass
+                raise
             if not isinstance(result, dict):
                 raise InvalidPlanError(f"Tool '{step.tool_name}' returned a non-object result")
             completed.add(str(step.step_id))
