@@ -1,5 +1,5 @@
 """Authenticated TIGER AI API with workspace-scoped tasks and checkpoints."""
-import json,os
+import asyncio,json,os
 from datetime import datetime,timezone
 from pathlib import Path
 from uuid import UUID
@@ -12,10 +12,38 @@ from .task_store import ApprovalNotFoundError,CheckpointNotFoundError,PlanNotFou
 from .planning import InvalidPlanError,ModelBackedPlanner,PlanningEngine,TaskPlan
 from .providers import ModelRouter,NoModelProviderError
 from .openai_compatible import OpenAICompatibleProvider,ProviderRequestError
+from .tool_gateway import ToolGateway
+from .workspace_files import register_workspace_file_tools
+from .worker import TaskWorker
+from .supervisor import create_plan_task_executor
 app=FastAPI(title="TIGER AI API",description="Manus + Codex autonomous agent platform",version="0.5.0")
 @app.on_event("startup")
 async def initialize_task_store():
- if getattr(app.state,"task_store",None) is None:app.state.task_store=SQLiteTaskStore(os.getenv("TIGER_AI_DATABASE_PATH","data/tiger_ai.sqlite3"))
+ if getattr(app.state,"task_store",None) is None:
+  app.state.task_store=SQLiteTaskStore(os.getenv("TIGER_AI_DATABASE_PATH","data/tiger_ai.sqlite3"))
+ if getattr(app.state,"tool_gateway",None) is None:
+  gateway=ToolGateway()
+  register_workspace_file_tools(gateway,os.getenv("TIGER_AI_WORKSPACE_ROOT"))
+  app.state.tool_gateway=gateway
+ if os.getenv("TIGER_AI_ENABLE_WORKER","").strip().lower()=="true" and getattr(app.state,"worker_task",None) is None:
+  poll_seconds=float(os.getenv("TIGER_AI_WORKER_POLL_SECONDS","0.5"))
+  if not 0.05<=poll_seconds<=30:
+   raise RuntimeError("TIGER_AI_WORKER_POLL_SECONDS must be between 0.05 and 30")
+  stop_event=asyncio.Event()
+  executor=create_plan_task_executor(app.state.task_store,app.state.tool_gateway,os.getenv("TIGER_AI_WORKSPACE_ROOT"))
+  worker=TaskWorker(app.state.task_store,executor)
+  app.state.worker=worker
+  app.state.worker_stop=stop_event
+  app.state.worker_task=asyncio.create_task(worker.serve(stop_event,idle_sleep_seconds=poll_seconds))
+
+@app.on_event("shutdown")
+async def stop_background_worker():
+ stop_event=getattr(app.state,"worker_stop",None)
+ worker_task=getattr(app.state,"worker_task",None)
+ if stop_event is not None:
+  stop_event.set()
+ if worker_task is not None:
+  await worker_task
 def get_store(request):
  store=getattr(request.app.state,"task_store",None)
  if store is None:
@@ -24,7 +52,12 @@ def get_store(request):
 def get_planning_engine():
  try:provider=OpenAICompatibleProvider.from_env()
  except ValueError as e:raise HTTPException(status_code=503,detail="Model provider configuration is invalid") from e
- return PlanningEngine(ModelBackedPlanner(ModelRouter([provider] if provider else [])))
+ gateway=getattr(app.state,"tool_gateway",None)
+ available_tools=tuple(
+  {"name":spec.name,"description":spec.description,"risk":spec.risk.value,"requires_approval":spec.requires_approval}
+  for spec in gateway.describe()
+ ) if gateway is not None else ()
+ return PlanningEngine(ModelBackedPlanner(ModelRouter([provider] if provider else []),available_tools=available_tools))
 def verify_active_user(user,store):
  version=store.get_token_version(user.user_id,user.workspace_id)
  if version is None:raise HTTPException(status_code=401,detail="Account no longer exists")
