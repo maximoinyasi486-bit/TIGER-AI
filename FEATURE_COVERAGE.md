@@ -19,7 +19,7 @@ This matrix makes the product target explicit so the project can track what exis
 | M08 | Live progress, task events, checkpoints, cancellation and resume | 1 | In progress (atomic queue claim, supervised polling, graceful stop, leases/heartbeats, stale-worker fencing and checkpoint-based crash recovery tested; process supervision, live streaming and production deployment pending) |
 | M09 | Long-running workflows, schedules and notifications | 7 | Planned |
 | M10 | Workspaces, collaboration and task handoff | 6 | Planned |
-| M11 | Human approval queue for sensitive actions | 3 | In progress (authenticated approval queue and decision API, argument redaction, checkpointed resume/reject and replay protection tested; mobile approval UI pending) |
+| M11 | Human approval queue for sensitive actions | 3 | In progress (authenticated approval queue and decision API, argument redaction, checkpointed resume/reject, exact-argument one-time consumption and replay protection tested; mobile approval UI pending) |
 | M12 | User/project memory, retention and deletion controls | 2 | Planned |
 | M13 | Evidence-backed deliverables, citations, logs and limitations | 3 | Planned |
 
