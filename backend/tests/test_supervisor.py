@@ -94,7 +94,7 @@ async def test_plan_executor_resumes_from_completed_checkpoint_steps():
         summary="Resume plan",
         steps=(
             PlanStep(step_id=first_id, title="First", objective="First", tool_name="first"),
-            PlanStep(step_id=second_id, title="Second", objective="Second", tool_name="second", tool_arguments={"step_id": str(first_id)}, depends_on=(first_id,)),
+            PlanStep(step_id=second_id, title="Second", objective="Second", tool_name="second", depends_on=(first_id,)),
         ),
     )
     calls = []
@@ -261,7 +261,7 @@ async def test_supervisor_prunes_results_after_the_last_declared_consumer():
         summary="Bound dependency data",
         steps=(
             PlanStep(step_id=first_id, title="First", objective="First", tool_name="first"),
-            PlanStep(step_id=second_id, title="Second", objective="Second", tool_name="second", depends_on=(first_id,)),
+            PlanStep(step_id=second_id, title="Second", objective="Second", tool_name="second", tool_arguments={"step_id": str(first_id)}, depends_on=(first_id,)),
             PlanStep(step_id=third_id, title="Third", objective="Third", tool_name="third", tool_arguments={"step_id": str(second_id)}, depends_on=(second_id,)),
         ),
     )
