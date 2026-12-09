@@ -70,7 +70,10 @@ class SQLiteTaskStore:
  def update(self,task,event_type,uid,wid):
   p=task.model_dump_json()
   with self._connect() as c:
-   cur=c.execute("UPDATE tasks SET payload=? WHERE task_id=? AND owner_user_id=? AND workspace_id=?",(p,str(task.task_id),str(uid),str(wid)))
+   if task.status in {TaskStatus.QUEUED,TaskStatus.SUCCEEDED,TaskStatus.FAILED,TaskStatus.CANCELLED}:
+    cur=c.execute("UPDATE tasks SET payload=?,lease_owner=NULL,lease_expires_at=NULL WHERE task_id=? AND owner_user_id=? AND workspace_id=?",(p,str(task.task_id),str(uid),str(wid)))
+   else:
+    cur=c.execute("UPDATE tasks SET payload=? WHERE task_id=? AND owner_user_id=? AND workspace_id=?",(p,str(task.task_id),str(uid),str(wid)))
    if cur.rowcount==0:raise TaskNotFoundError(str(task.task_id))
    c.execute("INSERT INTO task_events(task_id,event_type,payload,created_at) VALUES(?,?,?,?)",(str(task.task_id),event_type,p,task.updated_at.isoformat()))
   return task
