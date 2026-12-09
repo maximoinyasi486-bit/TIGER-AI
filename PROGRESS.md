@@ -487,4 +487,5 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Added approval-gated `github.repo.pull_request.create` for a task's `tiger-ai/<task UUID>` branch.
 - [x] Target base is fixed to the repository default branch; PR is draft-only and no merge operation exists in this tool.
 - [x] Added capability reporting for draft PR support.
-- [ ] CI and live GitHub validation pending. Remote creation remains unavailable until a least-privilege server token is configured.
+- [x] Backend CI run [48391685039](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48391685039) passed **189 tests, 9 warnings, 6.34 seconds**; tests verify approval is required before any GitHub API request.
+- [ ] Live remote creation remains unavailable until a least-privilege server token is configured.
