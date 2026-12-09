@@ -126,6 +126,7 @@ async def provider_status(request:Request,user:UserRecord=Depends(require_user))
    "coding_static_validation":"coding.code.validate" in tool_names,
    "coding_symbol_navigation":"coding.symbols.search" in tool_names,
    "github_repository_write":"github.repo.file.write" in tool_names,
+   "github_draft_pull_request":"github.repo.pull_request.create" in tool_names,
   },
   "worker":{
    "enabled":os.getenv("TIGER_AI_ENABLE_WORKER","").strip().lower()=="true",
