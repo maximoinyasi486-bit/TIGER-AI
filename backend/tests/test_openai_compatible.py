@@ -35,7 +35,7 @@ async def test_openai_compatible_adapter_sends_chat_request_and_parses_usage():
     assert result.model_id == "qwen2.5:3b"
     assert result.input_tokens == 12
     assert result.output_tokens == 7
-    assert seen["url"] == "http://127.0.0.1:11434/v1/v1/chat/completions"
+    assert seen["url"] == "http://127.0.0.1:11434/v1/chat/completions"
     assert seen["authorization"] == "Bearer local-secret"
     assert seen["payload"]["messages"] == [
         {"role": "system", "content": "Be precise"},
