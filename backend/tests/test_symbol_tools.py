@@ -36,12 +36,12 @@ async def fetch_data():
 def test_symbol_search_filters_names_and_bounds_results(tmp_path):
     files = WorkspaceFileService(tmp_path)
     context = owner()
-    files.write_text(context, "one.py", "class Router:\n    def route(self): pass\n\ndef other(): pass\n")
+    files.write_text(context, "one.py", "class Router:\n    def dispatch(self): pass\n\ndef other(): pass\n")
 
-    result = WorkspacePythonSymbols(files).search(context, query="route", max_symbols=1)
+    result = WorkspacePythonSymbols(files).search(context, query="dispatch", max_symbols=1)
 
     assert result["symbol_count"] == 1
-    assert result["symbols"][0]["qualified_name"] == "Router.route"
+    assert result["symbols"][0]["qualified_name"] == "Router.dispatch"
 
 
 def test_symbol_search_skips_secrets_generated_dirs_and_symlinks(tmp_path):
