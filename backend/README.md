@@ -5,6 +5,8 @@
 - pip
 
 ## Install
+From the repository root:
+
 ```bash
 python -m venv .venv
 . .venv/bin/activate
@@ -13,32 +15,33 @@ pip install -r backend/requirements-dev.txt
 
 On Windows, activate with `.venv\\Scripts\\activate`.
 
-## Run API
+## Run the API and dashboard
 From the repository root:
 
 ```bash
-uvicorn app.main:app --app-dir backend --reload
+export TIGER_AI_AUTH_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 ```
 
-Health check: `http://127.0.0.1:8000/health`
+- Mobile-first workspace dashboard: `http://127.0.0.1:8000/`
+- Health check: `http://127.0.0.1:8000/health`
+- Interactive API docs: `http://127.0.0.1:8000/docs`
 
-Interactive API docs: `http://127.0.0.1:8000/docs`
+Set `TIGER_AI_AUTH_SECRET` to a random value of at least 32 bytes. Do not commit it or expose it in logs. The dashboard keeps the short-lived bearer token in browser session storage and supports sign-in, account creation, task creation/listing, task details/events, plan generation, cancellation, checkpoint resume, and approval decisions.
 
-## Run tests
-From the repository root:
+Optional database location:
 
 ```bash
-pytest backend/tests
+export TIGER_AI_DATABASE_PATH="data/tiger_ai.sqlite3"
 ```
 
-The health endpoint is the only implemented API at this checkpoint. No agent execution or model integration is claimed yet.
+SQLite is a single-process development store. Do not run multiple production API/worker processes against this database; move to a shared transactional database first.
 
+## Model provider configuration
 
-## Model provider configuration (optional)
+TIGER AI includes an OpenAI-compatible chat-completions adapter. Configure a real model endpoint explicitly to enable model-backed task planning.
 
-TIGER AI includes an OpenAI-compatible chat-completions adapter. It can connect to a self-hosted Ollama server or another compatible endpoint. The adapter is not enabled merely by installing TIGER AI; configure an endpoint and model explicitly.
-
-Example for an Ollama server on the same machine as the backend:
+Example for an Ollama server reachable from the backend:
 
 ```bash
 export TIGER_AI_MODEL_BASE_URL="http://127.0.0.1:11434/v1"
@@ -47,6 +50,37 @@ export TIGER_AI_MODEL_NAME="qwen2.5:3b"
 # export TIGER_AI_MODEL_API_KEY="..."
 ```
 
-For a remote Ollama host, use its reachable private address and protect the connection with a firewall or private network tunnel. Do not expose an unauthenticated model server directly to the public internet. The Android device with 4GB RAM should remain a dashboard client; run inference on a suitable remote/self-hosted machine. Ollama and other free options still require compute, storage and electricity, and free hosted quotas are not guaranteed.
+For remote Ollama, use a reachable private address protected by a firewall or private network tunnel. Do not expose an unauthenticated model server to the public internet. An Android phone with 4GB RAM should remain a dashboard client; run inference on suitable remote/self-hosted compute. Ollama and other free options still require compute, storage and electricity; hosted free quotas are not guaranteed.
 
-The adapter's CI tests use a mocked HTTP transport. They verify request formatting and failure handling, not live provider connectivity. Set a real endpoint/model and perform a live inference smoke test before marking the provider integration complete.
+The adapter's CI tests use mocked HTTP transport. They verify request formatting and failure handling, not live provider connectivity. Configure a real endpoint/model and perform a live inference smoke test before claiming live model execution works.
+
+## Implemented backend capabilities
+
+- Registration, login, logout and account-wide bearer-token revocation.
+- Authenticated task create/list/detail, cancellation, paginated event history, checkpoint creation/listing and failed-task resume.
+- Workspace-scoped plan persistence and model-backed planning endpoint.
+- Dependency-aware `PlanTaskExecutor` with typed allowlisted tools, step/tool budgets and per-step checkpoints.
+- Durable approval queue: tasks pause before approval-required tool dispatch; approval resumes from a checkpoint, rejection cancels, and approvals are consumed once against the exact action arguments.
+- Sensitive argument names are rejected from model-generated plans and redacted in approval views.
+- Cooperative SQLite worker with atomic claims, leases, heartbeats, stale-worker fencing and checkpoint recovery.
+- Bounded retries only for `RetryableExecutionError`, which tool adapters may raise only when failure is guaranteed to precede external side effects. Ambiguous timeouts and unclassified exceptions are not retried.
+- Mobile-first dashboard for tasks, plans, events and approvals.
+
+## Important limitations
+
+- No production worker process supervisor or always-on deployment is included. `TaskWorker.serve()` is a cooperative in-process polling loop.
+- A canonical executor factory is available, but production research/browser/file tools are not yet registered.
+- No live inference endpoint is configured or verified in the repository.
+- The approval UI is basic; external side-effect idempotency and independent security review remain outstanding.
+- SQLite is not suitable for multi-process production operation.
+- Authentication still needs rate limiting, email verification/recovery, stronger token lifecycle controls and security review.
+- These components are a working foundation, not full Manus/Codex feature parity or a production SaaS release.
+
+## Run tests
+From the repository root:
+
+```bash
+pytest backend/tests -q
+```
+
+GitHub Actions is the authoritative hosted validation record. Do not treat a locally inferred result or a mocked provider test as proof of live connectivity.
