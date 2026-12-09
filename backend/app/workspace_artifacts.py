@@ -84,7 +84,7 @@ class WorkspaceArtifactStore:
         if not isinstance(content, bytes) or not content:
             raise ValueError("Artifact content must not be empty")
         if len(content) > MAX_ARTIFACT_BYTES:
-            raise ValueError(f"Artifacts are limited to {MAX_ARTIFACT_BYTES} bytes")
+            raise ValueError("Artifacts are limited to 10 MiB")
         directory = self._directory(context)
         if len(self.list_artifacts(context)) >= MAX_ARTIFACTS_PER_WORKSPACE:
             raise ValueError("Workspace artifact limit reached")
