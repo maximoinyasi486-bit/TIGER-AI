@@ -27,7 +27,7 @@ The target is Manus + Codex capability, delivered in verifiable stages. A roadma
 - [x] Provider interface and capability registry.
 - [x] Capability-aware model router and configurable OpenAI-compatible local/self-hosted endpoint adapter (live connectivity and hosted quota verification remain).
 - [x] Model-backed structured planner with dependency validation and workspace-scoped plan persistence (live model output evaluation remains).
-- [x] Memory scoped by user/project with deletion and retention controls (authenticated CRUD, tenant isolation, 1–365 day retention, expiry cleanup, credential-like value rejection and bounded authenticated planner context; dashboard controls and independent privacy review remain).
+- [x] Memory scoped by user/project with deletion and retention controls (authenticated CRUD, tenant isolation, 1–365 day retention, expiry cleanup, credential-like value rejection, bounded authenticated planner context and mobile dashboard controls; independent privacy review and export remain).
 - [x] Graceful no-provider behavior returns an explicit unavailable response; no fake plan is generated.
 
 **Exit criteria:** a task can be planned through a configured model adapter, with provider failures handled honestly.
