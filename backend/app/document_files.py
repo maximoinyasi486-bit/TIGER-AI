@@ -15,6 +15,7 @@ MAX_PDF_PAGES = 20
 MAX_DOCX_PARAGRAPHS = 2_000
 MAX_SHEETS = 10
 MAX_SHEET_ROWS = 2_000
+MAX_SHEET_COLUMNS = 50
 MAX_SHEET_CELLS = 10_000
 SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".xlsx"}
 
@@ -114,7 +115,7 @@ class WorkspaceDocumentService:
                 sheets_read += 1
                 chunks.append(f"[Sheet: {worksheet.title}]")
                 for row_index, row in enumerate(
-                    worksheet.iter_rows(max_row=MAX_SHEET_ROWS, values_only=True), start=1
+                    worksheet.iter_rows(max_row=MAX_SHEET_ROWS, max_col=MAX_SHEET_COLUMNS, values_only=True), start=1
                 ):
                     values = []
                     for value in row:
