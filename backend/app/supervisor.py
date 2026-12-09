@@ -84,7 +84,7 @@ class PlanTaskExecutor:
                 or spec.requires_approval
                 or spec.risk is RiskLevel.HIGH_IMPACT
             )
-            is_approved = str(step.step_id) in approved_steps
+            is_approved = self._consume_approval(task, step) if needs_approval else False
             if needs_approval and not is_approved:
                 context.checkpoint({
                     "completed_steps": sorted(completed),
