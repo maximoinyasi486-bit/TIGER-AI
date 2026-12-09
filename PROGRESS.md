@@ -86,5 +86,5 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Added `POST /auth/logout`; it increments the account token version and invalidates all previously issued bearer tokens for that account.
 - [x] Login issues a token carrying the current version; protected task and account routes reject revoked sessions.
 - [x] Added regression coverage proving logout invalidates the old token and a fresh login creates a valid session.
-- [ ] GitHub Actions validation for this change is pending; implementation is not marked CI-verified until the run completes.
+- [x] GitHub Actions backend suite passed on run `48313988621` for commit `7598075af546dff30f7e3cf840573731869facac` (27 tests passed).
 - [ ] Rate limiting, email verification/recovery, refresh-token rotation, shared multi-worker database, and independent security review remain outstanding.
