@@ -298,3 +298,10 @@ Deployment requirement: configure `TIGER_AI_AUTH_SECRET` with a random secret of
 - [x] Added allowlist-scoped `github.repo.inspect` and `github.repo.read_file` tools for repository tree/instruction discovery and bounded UTF-8 file reads.
 - [x] Added optional token-backed, approval-gated `github.repo.branch.create` and `github.repo.file.write`; writes are restricted to `tiger-ai/<task UUID>` branches and reject main/arbitrary refs and sensitive paths.
 - [x] GitHub Actions Backend CI run [48388890093](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48388890093) passed **178 tests, 9 warnings, 7.21 seconds** for these GitHub tools and the full backend suite. These are preliminary repository operations, not complete GitHub OAuth/App integration. Token configuration, live write validation, multi-file patch review, PR workflow and isolated command/test sandbox remain outstanding.
+
+
+### Static code validation — 2026-12-09
+- [x] Added read-only `coding.code.validate` for bounded Python, JSON, TOML and XML syntax/config validation.
+- [x] Validator excludes secrets, symlinks and generated directories; it does not import, execute, install packages or run arbitrary commands.
+- [ ] Backend CI and live API capability check pending.
+- [ ] Isolated command/test sandbox remains unimplemented. Do not expose arbitrary shell execution until process, filesystem, credential and network isolation are verified.
