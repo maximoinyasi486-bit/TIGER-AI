@@ -38,3 +38,13 @@ No paid API key or always-on free compute is assumed. Provider interfaces do not
 
 ## Evidence policy
 Only mark a check complete after the corresponding GitHub operation or test output confirms it. Keep blockers and failed checks visible; do not convert planned work into completed work.
+
+## Product scope and phase-control update — 2026-12-09
+- [x] Added `backend/app/project_blueprint.json` as the machine-readable source of truth for mission, constraints, phase gates, feature inventories, and next required work.
+- [x] Added `FEATURE_COVERAGE.md` with 13 Manus-style and 13 Codex-style functional capability groups plus shared platform foundations.
+- [x] Exposed the canonical blueprint at `GET /project/blueprint`.
+- [x] Added a test that verifies all eight phases and the Manus/Codex feature inventories are present.
+- [x] Updated `AGENTS.md` to require reading the blueprint, roadmap, feature matrix, and progress checkpoint before selecting work.
+- [ ] Latest CI for the phase-control update is still running; do not mark the newest commit green until run `48310708487` completes.
+
+The feature matrix is a target inventory, not a claim that these features already exist. Each feature remains planned until its implementation and acceptance tests are verified.
