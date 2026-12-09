@@ -19,6 +19,7 @@ The target is Manus + Codex capability, delivered in verifiable stages. A roadma
 - [x] Task lifecycle updated_at, cursor-paginated event history, durable checkpoint storage, and failed-task resume contract (worker consumption pending).
 - [x] Cancellation endpoint, bounded runtime budgets, cooperative worker execution, lease recovery and checkpoint resume foundation (automatic classified retries and blocked-tool interruption remain).
 - [x] Authentication and user/workspace isolation (development foundation; production hardening remains).
+- [x] Opt-in same-process background worker for tasks with persisted plans (SQLite single-process only; external process supervision/shared DB pending).
 
 **Exit criteria:** a user can create, monitor, cancel, and retrieve a task safely.
 
@@ -205,3 +206,11 @@ Deployment requirement: configure `TIGER_AI_AUTH_SECRET` with a random secret of
 - [x] Path traversal, absolute paths, symlinks, credential files and oversized text are blocked; writes require explicit approval.
 - [x] CI run [48326652572](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48326652572) passed: **85 tests, 5 warnings, 3.49 seconds**.
 - [ ] Upload/download, document parsing, artifact storage, browser automation and research tools remain.
+
+
+### Opt-in worker and tool-catalog-aware planning — 2026-12-09
+- [x] FastAPI can start/stop a cooperative worker in the same process with `TIGER_AI_ENABLE_WORKER=true`.
+- [x] Plan workers claim only tasks whose plans have been persisted; tasks without plans remain queued.
+- [x] Model-backed planner receives the registered tool catalog and rejects unregistered tool names.
+- [x] CI run [48327821817](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48327821817) passed: **90 tests, 9 warnings, 4.18 seconds**.
+- [ ] Separate process supervision and shared-database multi-worker deployment remain future gates.
