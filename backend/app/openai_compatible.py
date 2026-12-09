@@ -5,6 +5,7 @@ It does not assume a provider, API key, endpoint, or free quota is available.
 """
 from __future__ import annotations
 
+import ipaddress
 import os
 from urllib.parse import urlsplit
 
@@ -28,18 +29,31 @@ class OpenAICompatibleProvider:
         timeout_seconds: float = 60.0,
         client: httpx.AsyncClient | None = None,
     ) -> None:
-        parsed = urlsplit(base_url.strip())
-        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        try:
+            parsed = urlsplit(base_url.strip())
+            port = parsed.port
+        except ValueError as error:
+            raise ValueError("Provider base_url contains an invalid port or hostname") from error
+        if parsed.scheme not in {"http", "https"} or not parsed.hostname:
             raise ValueError("Provider base_url must be an absolute HTTP(S) URL")
         if parsed.username or parsed.password or parsed.query or parsed.fragment:
             raise ValueError("Provider base_url cannot contain credentials, query or fragment")
+        normalized_api_key = api_key.strip() if api_key and api_key.strip() else None
+        if normalized_api_key and parsed.scheme != "https":
+            hostname = parsed.hostname.rstrip(".").lower()
+            try:
+                is_loopback = ipaddress.ip_address(hostname).is_loopback
+            except ValueError:
+                is_loopback = hostname == "localhost"
+            if not is_loopback:
+                raise ValueError("API keys require HTTPS unless the provider is on loopback")
         if not model.strip():
             raise ValueError("Provider model must not be empty")
         if not 1 <= timeout_seconds <= 300:
             raise ValueError("timeout_seconds must be between 1 and 300")
         self.base_url = base_url.rstrip("/")
         self.model_id = model.strip()
-        self.api_key = api_key.strip() if api_key else None
+        self.api_key = normalized_api_key
         self._provider_id = provider_id
         self.timeout_seconds = timeout_seconds
         self._client = client
