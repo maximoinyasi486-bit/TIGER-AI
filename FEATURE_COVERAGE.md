@@ -65,3 +65,10 @@ This matrix makes the product target explicit so the project can track what exis
 
 ## Operating rule
 At the start of each work session, the agent must read `backend/app/project_blueprint.json`, `DEVELOPMENT_ROADMAP.md`, and `PROGRESS.md`; compare actual code/tests/CI to the checklist; select the earliest incomplete prerequisite; implement one bounded increment; run checks; then update statuses only from evidence. If blocked, record the blocker and stop that dependency chain rather than marking it complete.
+
+
+### Research proxy hardening — 2026-12-09
+- Both page-fetch and search clients now share the same strict HTTPS proxy URL validation and canonical hostname/allowlist normalization.
+- Regression tests cover insecure schemes, embedded credentials, non-standard ports, query/fragment values and hostname normalization.
+- Verified by Backend CI run [48355536771](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48355536771): **159 passed, 9 warnings**.
+- Live egress proxy DNS/IP enforcement and network connectivity are still unverified; this is not a security certification.
