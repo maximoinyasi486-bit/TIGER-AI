@@ -29,9 +29,10 @@ async def initialize_task_store():
  if getattr(app.state,"tool_gateway",None) is None:
   gateway=ToolGateway()
   workspace_files=register_workspace_file_tools(gateway,os.getenv("TIGER_AI_WORKSPACE_ROOT"))
-  register_workspace_document_tool(gateway,workspace_files)
+  artifact_store=WorkspaceArtifactStore(workspace_files)
+  register_workspace_document_tool(gateway,workspace_files,artifact_store)
   app.state.workspace_files=workspace_files
-  app.state.artifact_store=WorkspaceArtifactStore(workspace_files)
+  app.state.artifact_store=artifact_store
   research_fetcher=research_fetcher_from_env()
   if research_fetcher is not None:
    try:model_provider=OpenAICompatibleProvider.from_env()
