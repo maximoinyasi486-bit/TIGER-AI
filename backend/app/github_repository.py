@@ -31,7 +31,7 @@ _SENSITIVE_SUFFIXES = {".pem", ".key", ".p12", ".pfx", ".p7b", ".p7c", ".crt", "
 def _safe_repository(value: str) -> str:
     if not isinstance(value, str) or not _REPOSITORY_PATTERN.fullmatch(value):
         raise ValueError("Repository must use owner/name format")
-    return value.lower()
+    return value
 
 
 def _safe_repository_path(value: str) -> str:
@@ -79,7 +79,7 @@ class GitHubRepositoryService:
         token: str | None = None,
         client: httpx.AsyncClient | None = None,
     ) -> None:
-        self.allowed_repositories = {_safe_repository(item) for item in allowed_repositories}
+        self.allowed_repositories = {_safe_repository(item).lower() for item in allowed_repositories}
         self.token = token.strip() if token and token.strip() else None
         self._client = client
 
@@ -96,7 +96,7 @@ class GitHubRepositoryService:
 
     def _check_repository(self, repository: str) -> str:
         normalized = _safe_repository(repository)
-        if normalized not in self.allowed_repositories:
+        if normalized.lower() not in self.allowed_repositories:
             raise PermissionError("Repository is not in the TIGER AI allowlist")
         return normalized
 
