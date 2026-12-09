@@ -1,0 +1,118 @@
+from datetime import datetime, timezone
+from uuid import UUID
+
+import pytest
+
+from backend.app.task_store import SQLiteTaskStore
+from backend.app.tasking import TaskRecord, TaskStatus, transition_task
+from backend.app.worker import TaskCancelled, TaskWorker
+
+
+def make_task(store, goal="Run worker", budget=None):
+    now = datetime.now(timezone.utc).isoformat()
+    user_id, workspace_id = store.create_user(
+        f"{UUID(int=1)}@example.com", "not-a-real-password-hash", now
+    )
+    task = TaskRecord(goal=goal, **({"budget": budget} if budget else {}))
+    return store.create(task, user_id, workspace_id)
+
+
+class CheckpointingExecutor:
+    async def execute(self, task, checkpoint_state, context):
+        context.tracker.consume_step()
+        context.checkpoint({"progress": "first-step"})
+        return {"ok": True}
+
+
+class FailingExecutor:
+    async def execute(self, task, checkpoint_state, context):
+        context.tracker.consume_step()
+        context.checkpoint({"progress": "saved-before-failure"})
+        raise RuntimeError("simulated worker failure")
+
+
+class ResumeExecutor:
+    async def execute(self, task, checkpoint_state, context):
+        assert checkpoint_state["progress"] == "saved-before-failure"
+        assert checkpoint_state["_tiger_ai_budget"]["steps"] == 1
+        context.tracker.consume_step()
+        return {"resumed": True}
+
+
+class CancellingExecutor:
+    def __init__(self, store):
+        self.store = store
+
+    async def execute(self, task, checkpoint_state, context):
+        cancelled = transition_task(task, TaskStatus.CANCELLED)
+        self.store.update(cancelled, "task.cancelled", task.owner_id, task.workspace_id)
+        context.check_cancelled()
+
+
+@pytest.mark.asyncio
+async def test_worker_claims_and_completes_one_durable_task(tmp_path):
+    store = SQLiteTaskStore(tmp_path / "worker.sqlite3")
+    task = make_task(store)
+    worker = TaskWorker(store, CheckpointingExecutor())
+
+    assert await worker.run_once() is True
+    completed = store.get(task.task_id, task.owner_id, task.workspace_id)
+    assert completed.status == TaskStatus.SUCCEEDED
+    events = store.events(task.task_id, task.owner_id, task.workspace_id)["events"]
+    assert [event["event_type"] for event in events] == [
+        "task.created", "task.claimed", "task.started",
+        "task.checkpoint.created", "task.succeeded",
+    ]
+    assert await worker.run_once() is False
+
+
+@pytest.mark.asyncio
+async def test_worker_failure_can_resume_from_exact_saved_checkpoint(tmp_path):
+    store = SQLiteTaskStore(tmp_path / "resume.sqlite3")
+    task = make_task(store)
+    assert await TaskWorker(store, FailingExecutor()).run_once() is True
+    failed = store.get(task.task_id, task.owner_id, task.workspace_id)
+    assert failed.status == TaskStatus.FAILED
+    checkpoint = store.latest_checkpoint(task.task_id, task.owner_id, task.workspace_id)
+
+    resumed = transition_task(failed, TaskStatus.QUEUED).model_copy(
+        update={"resume_checkpoint_id": checkpoint.checkpoint_id}
+    )
+    store.update(resumed, "task.resumed", task.owner_id, task.workspace_id)
+    assert await TaskWorker(store, ResumeExecutor()).run_once() is True
+    completed = store.get(task.task_id, task.owner_id, task.workspace_id)
+    assert completed.status == TaskStatus.SUCCEEDED
+    assert completed.resume_checkpoint_id is None
+
+
+@pytest.mark.asyncio
+async def test_worker_observes_owner_cancellation_without_overwriting_it(tmp_path):
+    store = SQLiteTaskStore(tmp_path / "cancel.sqlite3")
+    task = make_task(store)
+    assert await TaskWorker(store, CancellingExecutor(store)).run_once() is True
+    current = store.get(task.task_id, task.owner_id, task.workspace_id)
+    assert current.status == TaskStatus.CANCELLED
+
+
+@pytest.mark.asyncio
+async def test_worker_marks_budget_exhaustion_failed(tmp_path):
+    store = SQLiteTaskStore(tmp_path / "budget.sqlite3")
+    from backend.app.tasking import ExecutionBudget
+    task = make_task(store, budget=ExecutionBudget(max_steps=1))
+    
+    class OverBudgetExecutor:
+        async def execute(self, task, checkpoint_state, context):
+            context.tracker.consume_step()
+            context.tracker.consume_step()
+
+    assert await TaskWorker(store, OverBudgetExecutor()).run_once() is True
+    assert store.get(task.task_id, task.owner_id, task.workspace_id).status == TaskStatus.FAILED
+
+
+def test_atomic_claim_does_not_claim_same_task_twice(tmp_path):
+    store = SQLiteTaskStore(tmp_path / "claim.sqlite3")
+    task = make_task(store)
+    first = store.claim_next_task()
+    second = store.claim_next_task()
+    assert first.task_id == task.task_id
+    assert second is None
