@@ -5,6 +5,7 @@ from datetime import datetime,timezone
 from pathlib import Path
 from uuid import UUID,uuid4
 from .tasking import TaskCheckpoint,TaskRecord,TaskStatus,transition_task
+from .planning import TaskPlan
 class TaskNotFoundError(LookupError): pass
 class UserAlreadyExistsError(LookupError): pass
 class CheckpointNotFoundError(LookupError): pass
@@ -29,6 +30,7 @@ class SQLiteTaskStore:
    c.execute("CREATE INDEX IF NOT EXISTS idx_tasks_owner_workspace ON tasks(owner_user_id,workspace_id,created_at)")
    c.execute("CREATE TABLE IF NOT EXISTS task_checkpoints(checkpoint_id TEXT PRIMARY KEY,task_id TEXT NOT NULL,sequence INTEGER NOT NULL,state_json TEXT NOT NULL,created_at TEXT NOT NULL,UNIQUE(task_id,sequence),FOREIGN KEY(task_id) REFERENCES tasks(task_id))")
    c.execute("CREATE INDEX IF NOT EXISTS idx_checkpoints_task_sequence ON task_checkpoints(task_id,sequence)")
+   c.execute("CREATE TABLE IF NOT EXISTS task_plans(task_id TEXT PRIMARY KEY,owner_user_id TEXT NOT NULL,workspace_id TEXT NOT NULL,plan_json TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,FOREIGN KEY(task_id) REFERENCES tasks(task_id))")
  def _connect(self):
   c=sqlite3.connect(self.database_path,timeout=10);c.row_factory=sqlite3.Row;c.execute("PRAGMA foreign_keys=ON");return c
  def create_user(self,email,password_hash,created_at):
@@ -162,3 +164,23 @@ class SQLiteTaskStore:
    row=c.execute("SELECT cp.checkpoint_id,cp.task_id,cp.sequence,cp.state_json,cp.created_at FROM task_checkpoints cp JOIN tasks t ON t.task_id=cp.task_id WHERE cp.checkpoint_id=? AND cp.task_id=? AND t.owner_user_id=? AND t.workspace_id=?",(str(checkpoint_id),str(tid),str(uid),str(wid))).fetchone()
   if row is None:raise CheckpointNotFoundError(str(checkpoint_id))
   return TaskCheckpoint(checkpoint_id=row["checkpoint_id"],task_id=row["task_id"],sequence=row["sequence"],state=json.loads(row["state_json"]),created_at=row["created_at"])
+
+ def save_plan(self,plan,uid,wid,created_at):
+  """Persist a validated plan only while its task remains queued."""
+  payload=plan.model_dump_json()
+  with self._connect() as c:
+   c.execute("BEGIN IMMEDIATE")
+   task=c.execute("SELECT payload FROM tasks WHERE task_id=? AND owner_user_id=? AND workspace_id=?",(str(plan.task_id),str(uid),str(wid))).fetchone()
+   if task is None:raise TaskNotFoundError(str(plan.task_id))
+   record=TaskRecord.model_validate_json(task["payload"])
+   if record.status!=TaskStatus.QUEUED:raise ValueError("A plan can only be saved while the task is queued")
+   existing=c.execute("SELECT created_at FROM task_plans WHERE task_id=?",(str(plan.task_id),)).fetchone()
+   first_created=existing["created_at"] if existing else created_at.isoformat()
+   c.execute("INSERT INTO task_plans(task_id,owner_user_id,workspace_id,plan_json,created_at,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(task_id) DO UPDATE SET plan_json=excluded.plan_json,updated_at=excluded.updated_at",(str(plan.task_id),str(uid),str(wid),payload,first_created,created_at.isoformat()))
+   c.execute("INSERT INTO task_events(task_id,event_type,payload,created_at) VALUES(?,?,?,?)",(str(plan.task_id),"task.plan.created",payload,created_at.isoformat()))
+  return plan
+ def get_plan(self,tid,uid,wid):
+  with self._connect() as c:
+   row=c.execute("SELECT plan_json FROM task_plans WHERE task_id=? AND owner_user_id=? AND workspace_id=?",(str(tid),str(uid),str(wid))).fetchone()
+  if row is None:raise CheckpointNotFoundError("Task plan not found")
+  return TaskPlan.model_validate_json(row["plan_json"])
