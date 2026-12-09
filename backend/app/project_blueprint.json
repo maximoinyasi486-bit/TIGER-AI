@@ -278,8 +278,8 @@
         {
           "id": "workspace_code_search",
           "name": "Bounded source-code search in authenticated workspaces",
-          "status": "in_progress",
-          "note": "Added coding.code.search with typed arguments, trusted workspace context, bounded source-file scanning, line-numbered matches, and exclusions for credentials, symlinks, generated folders and oversized files. This is workspace-local groundwork only; GitHub repository connection, repository checkout/import and remote branch editing remain unimplemented."
+          "status": "completed",
+          "note": "Verified bounded coding.code.search in authenticated workspaces. CI run 48387805299 passed 171 tests, including workspace isolation, case matching, match bounds and exclusion of credentials/generated directories/symlinks. This completes workspace-local search only; GitHub repository indexing and symbol navigation remain pending."
         }
       ],
       "exit_criteria": [
