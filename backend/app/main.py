@@ -1,6 +1,6 @@
 """Authenticated TIGER AI API with workspace-scoped tasks and checkpoints."""
 import asyncio,json,os
-from datetime import datetime,timezone
+from datetime import datetime,timedelta,timezone
 from pathlib import Path
 from uuid import UUID
 from fastapi import Depends,FastAPI,HTTPException,Query,Request
@@ -115,7 +115,7 @@ async def get_task_plan(task_id:UUID,request:Request,user:UserRecord=Depends(req
 async def save_project_memory(payload:MemoryCreate,request:Request,user:UserRecord=Depends(require_user)):
  store=get_store(request);verify_active_user(user,store)
  now=datetime.now(timezone.utc)
- memory=ProjectMemory(key=payload.key,value=payload.value,category=payload.category,created_at=now,updated_at=now,expires_at=now+__import__("datetime").timedelta(days=payload.retention_days))
+ memory=ProjectMemory(key=payload.key,value=payload.value,category=payload.category,created_at=now,updated_at=now,expires_at=now+timedelta(days=payload.retention_days))
  return store.save_memory(memory,user.user_id,user.workspace_id)
 @app.get("/memory",response_model=list[ProjectMemory],tags=["memory"])
 async def list_project_memory(request:Request,limit:int=Query(default=100,ge=1,le=200),user:UserRecord=Depends(require_user)):
