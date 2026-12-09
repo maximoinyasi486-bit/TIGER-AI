@@ -39,7 +39,7 @@ The target is Manus + Codex capability, delivered in verifiable stages. A roadma
 - [ ] Full interactive browser agent (JavaScript, click/form interaction, downloads, durable profile isolation, and live proxy validation) remains pending.
 - [x] Bounded read-only PDF/DOCX/XLSX extraction plus authenticated workspace artifact upload/list/download; GitHub Actions run `48348463964` passed 151 tests. Generated report packaging, conversion/export and OCR remain pending.
 - [x] Typed allowlisted tool gateway with Pydantic argument validation, bounded time/results, approval queue, redaction and authenticated decision API.
-- [ ] Progress streaming, checkpoints, and evidence report.
+- [x] Progress streaming, durable checkpoints and approval-gated cited research-report publishing implemented; end-to-end live proxy/model task evidence remains pending.
 
 **Exit criteria:** complete a bounded research/browser task and provide verifiable artifacts and citations.
 
@@ -272,3 +272,11 @@ Deployment requirement: configure `TIGER_AI_AUTH_SECRET` with a random secret of
 - [x] Includes source titles, URLs, retrieval timestamps, model identity and explicit verification limitations; artifact creation requires the normal user approval workflow.
 - [x] Added regression coverage for successful packaging, approval enforcement, dependency scoping and citation validation.
 - [ ] Live provider quality, independent fact-checking, real proxy egress validation and end-user Android accessibility testing remain outstanding.
+
+
+### Research report publishing and phase-gate reconciliation — 2026-12-09
+- [x] Added approval-gated `research.publish_report` to package a completed model synthesis and evidence dossier into a downloadable Markdown artifact; citations are checked against the dossier and source metadata/verification limits are included.
+- [x] Backend CI run [48354174045](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48354174045) passed: **158 tests, 9 warnings, 7.74 seconds**.
+- [x] Reconciled the canonical project blueprint and Manus capability coverage with the implemented artifact/report pipeline; current active delivery gate is Phase 3 Manus execution.
+- [ ] Live egress-proxy DNS/IP policy and connectivity, live model inference/quota behavior, independent fact verification, and a complete real-world research-to-artifact run remain unverified.
+- [ ] Codex Phase 4 must wait until the Phase 3 end-to-end exit criteria have verifiable evidence.
