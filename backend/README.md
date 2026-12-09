@@ -159,3 +159,8 @@ The coding agent exposes `coding.symbols.search` to locate Python classes, funct
 ### Draft pull requests
 
 When a server-side GitHub token is configured, `github.repo.pull_request.create` is registered as a high-impact tool requiring explicit approval. It can create a **draft** PR only, from the trusted task branch `tiger-ai/<task UUID>` to the repository's default branch. The caller cannot choose another head or base branch, and this tool cannot merge PRs. No live PR creation is enabled until the server token and repository permissions are configured.
+
+
+### Atomic multi-file patches
+
+When a server-side GitHub token is configured, `github.repo.patch.apply` can apply up to 20 UTF-8 text-file changes (256 KiB combined) as one commit on the current task's `tiger-ai/<task UUID>` branch. It uses the Git Trees/Commits API and updates the branch ref with `force=false`, so a concurrent update is rejected rather than overwritten. Duplicate paths, path traversal, credential files and oversized patches are rejected. This is an approval-gated write tool; no live remote write is enabled without server-side token configuration.
