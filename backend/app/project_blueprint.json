@@ -271,7 +271,7 @@
           "id": "sandbox_tests",
           "name": "Sandboxed tests, linting and static analysis",
           "status": "in_progress",
-          "note": "Added opt-in coding.tests.run backed by Docker Engine API. It executes only fixed pytest commands in a non-root container with network disabled, read-only root filesystem/workspace snapshot, dropped Linux capabilities, no-new-privileges and CPU/memory/PID/time limits. Snapshot excludes credentials, symlinks and generated folders. CI tests and an isolated-host integration test remain pending; no Docker socket/image is configured on Render, so the capability is not active there."
+          "note": "CI-verified by run 48394448158: 197 passed, 9 warnings, 8.19 seconds. The opt-in coding.tests.run tool uses fixed pytest invocation in Docker with network disabled, non-root UID, read-only snapshot, no Linux capabilities, no-new-privileges and CPU/memory/PID/time bounds. Snapshot filters secrets, symlinks and generated folders. Real Docker Engine integration and deployment configuration remain pending; no Docker socket/image is configured on Render."
         },
         {
           "id": "pr_review",
@@ -610,22 +610,24 @@
   },
   "last_verified_milestone": {
     "date": "2026-12-09",
-    "area": "provider_connectivity_probe_regression_coverage",
-    "commit": "1e02510154d1f27d6508890bcd850fb2a0380e83",
-    "ci_run": 48358307515,
-    "ci_result": "164 passed, 9 warnings, 6.83 seconds",
+    "area": "approval_gated_docker_isolated_python_test_runner",
+    "commit": "3b9fc975c96e57f7ff3b321f1f671540bdbdabb2",
+    "ci_run": 48394448158,
+    "ci_result": "197 passed, 9 warnings, 8.19 seconds",
     "completed": [
-      "probe configured OpenAI-compatible model-list endpoint with a five-second maximum timeout and redirects disabled",
-      "report only reachable or unreachable without exposing endpoint URLs, response bodies or API keys",
-      "test model-list URL and bearer header using a deterministic injected HTTP transport",
-      "verify redirects are not followed and transport errors map to unreachable",
-      "verify complete backend CI suite"
+      "register optional coding.tests.run only when Docker Unix socket and sandbox image are configured",
+      "accept only fixed pytest invocation and test paths under workspace tests/",
+      "require explicit approval before Docker Engine access",
+      "create disposable workspace snapshot excluding credential paths, symlinks and generated folders",
+      "enforce network-disabled, non-root, read-only, capability-dropped, no-new-privileges and resource-limited container settings",
+      "bound test timeout, snapshot size, file count and returned logs; force-remove containers after execution",
+      "verify fixed command, container restrictions, secret exclusion, approval gating, invalid path rejection and timeout cleanup in CI"
     ],
     "remaining": [
-      "live chat-completions inference smoke test against a real configured provider",
-      "verify model quality, quotas and operational behavior with a real endpoint",
-      "independently verify deployed research proxy DNS/IP destination restrictions and DNS-rebinding resistance",
-      "perform live allowlisted HTTPS research and end-to-end task"
+      "run integration tests against a real isolated Docker Engine and inspect container security settings",
+      "configure a trusted private Docker runner endpoint/socket without exposing the Docker socket publicly",
+      "verify the live Render service reports the test runner disabled until its isolated runner is connected",
+      "add safe lint/type-check/build command profiles after separate sandbox validation"
     ]
   }
 }
