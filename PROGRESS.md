@@ -224,3 +224,13 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Added tests for workspace isolation, traversal, symlink rejection, sensitive-file blocking, size limits, contextual tool access and approval gating.
 - [x] GitHub Actions run [48326652572](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48326652572) passed: **85 passed, 5 warnings, 3.49 seconds**.
 - [ ] Upload/download, document parsing, artifact management, browser automation and web research remain outstanding.
+
+
+### Opt-in same-process background worker — 2026-12-09
+- [x] Added `TIGER_AI_ENABLE_WORKER=true` to start the cooperative worker inside the FastAPI process and stop it with the application lifespan.
+- [x] Worker claims only tasks with a persisted plan; unplanned queued tasks remain queued instead of being incorrectly failed.
+- [x] Planner receives the actual registered tool catalog and rejects model-generated tool names that are not registered.
+- [x] Canonical executor factory registers workspace file tools and wires one-time approval consumption.
+- [x] Added tests for plan-aware claiming, registered-tool-only planning and worker startup/shutdown.
+- [x] GitHub Actions run [48327821817](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48327821817) passed: **90 passed, 9 warnings, 4.18 seconds**.
+- [ ] This is an opt-in in-process worker for a single-process SQLite deployment, not a separately supervised or horizontally scalable worker service.
