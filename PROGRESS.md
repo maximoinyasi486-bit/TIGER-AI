@@ -362,3 +362,12 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Tests cover task-to-task session isolation, history bounds, trusted task identity and rejection of unknown arguments.
 - [x] GitHub Actions run [48343720356](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48343720356) passed: **131 passed, 9 warnings, 6.32 seconds**.
 - [ ] This is a read-only, non-JavaScript browser foundation, not full interactive browser automation. Login, clicking/forms, downloads, persistent profiles, live proxy validation and independent security review remain pending.
+
+
+### Bounded document extraction foundation — 2026-12-09
+- [x] Added typed read-only `workspace.document.read` for PDF, DOCX and XLSX files in the authenticated workspace; it reuses workspace path, symlink and credential-file protections.
+- [x] Added limits for input size, extracted output, PDF pages, DOCX paragraphs/tables and spreadsheet sheets/rows/columns/cells. Spreadsheet values are read with `data_only`; no macros, scripts or embedded code are executed.
+- [x] Extracted content is explicitly marked untrusted; unsupported formats, encrypted PDFs, missing files, traversal and oversized inputs fail closed.
+- [x] Added focused tests for PDF/DOCX/XLSX extraction, workspace isolation boundaries, typed tool arguments and read-only risk classification.
+- [ ] GitHub Actions validation for this increment is pending; do not treat the document tool as verified until the new backend suite passes.
+- [ ] Upload/download, persistent artifact storage, conversion/export, OCR for scanned PDFs and artifact delivery remain open.
