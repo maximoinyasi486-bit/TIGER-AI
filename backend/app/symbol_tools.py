@@ -70,6 +70,7 @@ class WorkspacePythonSymbols:
         root = self._files._resolve(workspace_id, path, allow_root=True)
         if not root.exists():
             raise FileNotFoundError("Workspace symbol path was not found")
+        candidate_truncated = False
         if root.is_file():
             candidates = [root] if root.suffix.lower() in {".py", ".pyi"} else []
             base = root.parent
@@ -115,7 +116,7 @@ class WorkspacePythonSymbols:
                 continue
             files_scanned += 1
             symbols.extend(self._collect(tree, relative, query))
-            if len(symbols) >= max_symbols:
+            if len(symbols) > max_symbols:
                 break
 
         return {
@@ -124,7 +125,7 @@ class WorkspacePythonSymbols:
             "files_scanned": files_scanned,
             "symbols": symbols[:max_symbols],
             "symbol_count": min(len(symbols), max_symbols),
-            "truncated": len(symbols) > max_symbols or len(candidates) > MAX_SYMBOL_FILES,
+            "truncated": len(symbols) > max_symbols or candidate_truncated,
             "parse_errors": errors[:50],
             "execution_performed": False,
         }
