@@ -212,3 +212,24 @@ def test_expired_worker_cannot_write_checkpoint_after_lease_loss(tmp_path):
             task.task_id, task.owner_id, task.workspace_id,
             {"unsafe": "stale"}, datetime.now(timezone.utc), worker_id,
         )
+
+
+
+def test_owner_cancellation_releases_active_worker_lease(tmp_path):
+    store = SQLiteTaskStore(tmp_path / "cancel-release-lease.sqlite3")
+    task = make_task(store)
+    worker_id = uuid4()
+    store.claim_next_task(worker_id)
+    cancelled = transition_task(
+        store.get(task.task_id, task.owner_id, task.workspace_id),
+        TaskStatus.CANCELLED,
+    )
+    store.update(cancelled, "task.cancelled", task.owner_id, task.workspace_id)
+
+    with store._connect() as connection:
+        row = connection.execute(
+            "SELECT lease_owner,lease_expires_at FROM tasks WHERE task_id=?",
+            (str(task.task_id),),
+        ).fetchone()
+    assert row["lease_owner"] is None
+    assert row["lease_expires_at"] is None
