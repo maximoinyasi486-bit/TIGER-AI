@@ -439,3 +439,10 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] The first endpoint integration run exposed one stale test expectation; it was corrected. Final Backend CI run [48357520262](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48357520262) passed: **161 passed, 9 warnings, 6.15 seconds**.
 - [ ] Reachability of `/v1/models` does not prove chat completion/inference, model quality, quota availability or production readiness. No real user endpoint has been configured or verified; live inference smoke test remains open.
 - [ ] Live research proxy DNS/IP enforcement and DNS-rebinding resistance remain unverified.
+
+
+### Provider connectivity probe regression coverage — verified 2026-12-09
+- [x] Made the connectivity probe use the injected HTTP transport when supplied, enabling deterministic transport-level tests without real network access.
+- [x] Added tests for the exact `/v1/models` URL, bearer credential transport, redirect rejection (no second request), and network-error handling as `unreachable`.
+- [x] Backend CI run [48358307515](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48358307515) passed **164 tests, 9 warnings, 6.83 seconds**.
+- [ ] This validates probe behavior under mocked transport only. A real provider endpoint and successful chat-completions inference are still not configured or verified.
