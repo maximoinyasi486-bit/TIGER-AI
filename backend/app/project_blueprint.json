@@ -310,8 +310,8 @@
         {
           "id": "atomic_multi_file_patches",
           "name": "Approval-gated atomic multi-file repository patches",
-          "status": "in_progress",
-          "note": "Added github.repo.patch.apply using Git Trees/Commits APIs: bounded UTF-8 changes are committed together on the trusted task branch, with force=false ref update to reject concurrent branch movement. CI validation pending; no live token-backed write configured."
+          "status": "completed",
+          "note": "Verified by Backend CI run 48392423358: 192 passed, 9 warnings, 7.21 seconds. Tests verify one Git Trees/Commits transaction, task-branch-only writes, force=false ref update, explicit approval before network requests, and rejection of duplicate, traversal and sensitive paths. Live GitHub writes remain unverified until a server-side token is configured."
         }
       ],
       "exit_criteria": [
