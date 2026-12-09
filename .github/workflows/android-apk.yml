@@ -44,7 +44,7 @@ jobs:
           gradle-version: "8.7"
       - name: Build debug APK
         working-directory: android
-        run: gradle --no-daemon assembleDebug
+        run: gradle --no-daemon assembleDebug testDebugUnitTest
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
