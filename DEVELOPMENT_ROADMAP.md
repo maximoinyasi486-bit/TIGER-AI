@@ -6,17 +6,17 @@ The target is Manus + Codex capability, delivered in verifiable stages. A roadma
 - [x] Create isolated development branch.
 - [x] Establish agent safety and repository rules.
 - [x] Document target architecture and roadmap.
-- [ ] Add runnable API health endpoint and tests.
-- [ ] Add CI workflow and verify it runs.
-- [ ] Record actual repository state and setup instructions.
+- [x] Add runnable API health endpoint and tests.
+- [x] Add CI workflow and verify it runs.
+- [x] Record actual repository state and setup instructions.
 
 **Exit criteria:** clean install, API starts, health test passes, CI is green.
 
 ## Phase 1 — Working task workspace
 - [ ] Mobile-first dashboard shell.
-- [ ] Task create/list/detail APIs.
-- [ ] Persistent task state and event history.
-- [ ] Cancellation, retries, and bounded execution budgets.
+- [x] Task create/list/detail APIs.
+- [x] Persistent task state and event history (SQLite single-process foundation).
+- [ ] Cancellation endpoint and bounded lifecycle contracts (implemented); runtime retries, enforcement, and resumability remain.
 - [ ] Authentication and user/workspace isolation.
 
 **Exit criteria:** a user can create, monitor, cancel, and retrieve a task safely.
@@ -77,3 +77,7 @@ The target is Manus + Codex capability, delivered in verifiable stages. A roadma
 
 ## Resource policy
 Prioritize small models and remote inference where free access is available. Keep the Android 4GB device as a dashboard/control client. Do not promise unlimited free compute, permanent free hosting, or fully autonomous 24/7 operation.
+
+
+## Verified checkpoint — 2026-12-09
+The persistent task workspace API and SQLite event history passed GitHub Actions run `48311697485`. Authentication, tenant isolation, background execution, runtime budget enforcement, retries, and resumability remain open gates; do not expose this development API as a multi-user production service yet.
