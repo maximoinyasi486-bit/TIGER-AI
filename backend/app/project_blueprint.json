@@ -131,7 +131,7 @@
           "id": "mobile_dashboard",
           "name": "Mobile-first task dashboard",
           "status": "in_progress",
-          "note": "Responsive dashboard served at / supports registration/login/logout, task creation/list/detail/events, model-backed plan generation, cancellation, checkpoint resume, approve/reject actions, authenticated SSE with durable cursors/reconnect, and workspace artifact upload/list/download. Keyboard-visible focus, polite live status announcements and reduced-motion support have been added; full assistive-technology/device testing remains pending. GitHub Actions run 48349986199 passed 155 tests (9 warnings, 8.03 seconds). Richer logs and deployed worker integration remain outstanding."
+          "note": "Responsive dashboard served at / supports registration/login/logout, task creation/list/detail/events, model-backed plan generation, cancellation, checkpoint resume, approve/reject actions, authenticated SSE with durable cursors/reconnect, and workspace artifact upload/list/download. Keyboard-visible focus, polite live status announcements and reduced-motion support have been added; full assistive-technology/device testing remains pending. GitHub Actions run 48349986199 passed 155 tests (9 warnings, 8.03 seconds). Richer logs and deployed worker integration remain outstanding. Android WebView APK shell now builds in GitHub Actions run 48361819101 with URL-policy unit tests; physical-device validation and a deployed HTTPS backend remain pending."
         },
         {
           "id": "identity",
