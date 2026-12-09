@@ -249,4 +249,10 @@ Deployment requirement: configure `TIGER_AI_AUTH_SECRET` with a random secret of
 - [x] Registered typed read-only `workspace.artifact.extract` for uploaded PDF, DOCX and XLSX artifacts; it uses the same bounded parsers and marks extracted content untrusted.
 - [x] Artifact download and extraction verify file size and SHA-256 against stored metadata before use.
 - [x] Internal artifact storage is hidden from and blocked to generic workspace text-file tools.
-- [x] CI run [48349524594](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48349524594) passed **154 tests, 9 warnings, 6.96 seconds**.
+- [x] CI run [48349986199](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48349986199) passed **155 tests, 9 warnings, 8.03 seconds**.
+
+
+### Dashboard accessibility foundation — 2026-12-09
+- [x] Added visible keyboard focus indicators for interactive controls, polite live announcements for key workspace status counters, and reduced-motion preferences.
+- [x] Dashboard accessibility affordance test is included in CI run `48349986199` (**155 passed**).
+- [ ] Full screen-reader, contrast, keyboard-flow and real Android device/browser testing remains outstanding.
