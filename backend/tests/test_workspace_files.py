@@ -48,8 +48,9 @@ def test_workspace_files_reject_traversal_absolute_paths_and_symlinks(tmp_path):
 def test_workspace_files_block_credential_files_and_large_text(tmp_path):
     service = WorkspaceFileService(tmp_path)
     owner = context()
-    with pytest.raises(PermissionError, match="credential"):
-        service.read_text(owner, ".env")
+    for protected in (".env", ".env.local", ".git/config", "id_rsa", "credentials.json"):
+        with pytest.raises(PermissionError, match="credential"):
+            service.read_text(owner, protected)
     with pytest.raises(ValueError, match="limited"):
         service.write_text(owner, "large.txt", "x" * (MAX_TEXT_BYTES + 1))
 
