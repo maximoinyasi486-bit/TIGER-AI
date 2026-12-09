@@ -242,7 +242,7 @@
     {
       "id": "phase_4",
       "name": "Codex-like software engineering",
-      "status": "not_started",
+      "status": "in_progress",
       "goal": "Inspect, modify, test and prepare repository changes safely.",
       "deliverables": [
         {
@@ -253,7 +253,8 @@
         {
           "id": "repo_mapper",
           "name": "Repository and instruction-file inspection",
-          "status": "not_started"
+          "status": "in_progress",
+          "note": "Added allowlist-scoped GitHub repository inspection and bounded UTF-8 file reads. Tools discover repository tree and AGENTS.md/README instructions. Automated tests are being added; OAuth/App installation, repository checkout and complete code search/symbol navigation remain pending."
         },
         {
           "id": "engineering_planner",
@@ -263,7 +264,8 @@
         {
           "id": "branch_editor",
           "name": "Branch-scoped code editing",
-          "status": "not_started"
+          "status": "in_progress",
+          "note": "Added optional server-token-backed GitHub tools that create tiger-ai/<task UUID> branches and write only to the current task's branch. Both branch creation and file writes require explicit approval; main/arbitrary branches and sensitive paths are rejected. Token configuration and end-to-end live GitHub write validation remain pending."
         },
         {
           "id": "sandbox_tests",
@@ -280,6 +282,12 @@
           "name": "Bounded source-code search in authenticated workspaces",
           "status": "completed",
           "note": "Verified bounded coding.code.search in authenticated workspaces. CI run 48387805299 passed 171 tests, including workspace isolation, case matching, match bounds and exclusion of credentials/generated directories/symlinks. This completes workspace-local search only; GitHub repository indexing and symbol navigation remain pending."
+        },
+        {
+          "id": "github_repository_tools",
+          "name": "Allowlisted GitHub repository inspection, file reads and task-branch writes",
+          "status": "in_progress",
+          "note": "Implementation is present in github_repository.py. Read tools require TIGER_AI_GITHUB_ALLOWED_REPOS; remote write tools are registered only when TIGER_AI_GITHUB_TOKEN is configured server-side. Tests and CI validation are pending. OAuth/App installation, PR review and sandboxed execution remain separate gates."
         }
       ],
       "exit_criteria": [
