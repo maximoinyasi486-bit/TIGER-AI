@@ -16,6 +16,14 @@ class BudgetExceededError(RuntimeError):
     """Raised before an operation would exceed its task execution budget."""
 
 
+class RetryableExecutionError(RuntimeError):
+    """Transient failure guaranteed to occur before any external side effect.
+
+    Tool adapters must never raise this after an action may have started.
+    Ambiguous network timeouts and partially completed actions are not retryable.
+    """
+
+
 class ExecutionBudgetTracker:
     """Track step, tool, retry and wall-clock usage for one task attempt chain."""
 
