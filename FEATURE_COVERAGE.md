@@ -28,7 +28,7 @@ This matrix makes the product target explicit so the project can track what exis
 | ID | Capability | Planned phase | Current status |
 |---|---|---:|---|
 | C01 | Least-privilege GitHub authentication and repository connection | 4 | In progress (exact repository allowlist and optional server-side token are supported; GitHub App/OAuth installation and permission lifecycle remain pending) |
-| C02 | Repository tree and AGENTS.md/README/instruction discovery | 4 | In progress (allowlisted GitHub tree inspection discovers instruction files; automated tests and live repository validation pending) |
+| C02 | Repository tree and AGENTS.md/README/instruction discovery | 4 | In progress (allowlisted GitHub tree inspection discovers instruction files; mocked API/permission tests passed in CI run 48388890093 (178 passed); live repository validation pending) |
 | C03 | Code search, symbol navigation and architecture understanding | 4 | In progress (bounded `coding.code.search` searches source-like UTF-8 files already present in the authenticated workspace and returns file paths/line numbers; GitHub repository indexing and symbol navigation remain pending) |
 | C04 | Issue/bug diagnosis, root-cause analysis and implementation plan | 4 | Planned |
 | C05 | Multi-file edits on isolated task branches | 4 | In progress (approval-gated remote writes are restricted to a per-task `tiger-ai/<task UUID>` branch; multi-file patch orchestration and live validation pending) |
