@@ -10,7 +10,7 @@ This matrix makes the product target explicit so the project can track what exis
 | ID | Capability | Planned phase | Current status |
 |---|---|---:|---|
 | M01 | Natural-language goal intake and clarification | 1 | Planned |
-| M02 | Structured plans, subtasks, dependencies and acceptance criteria | 2 | In progress (model-backed JSON planning, dependency validation, authenticated plan API and workspace persistence tested; live inference and supervisor execution pending) |
+| M02 | Structured plans, subtasks, dependencies and acceptance criteria | 2 | In progress (model-backed JSON planning, dependency validation, workspace persistence, dependency-aware supervisor execution and checkpoint resume tested; live inference and production tool registrations pending) |
 | M03 | Browser automation with isolated sessions and domain permissions | 3 | Planned |
 | M04 | Web research, citations and source verification | 3 | Planned |
 | M05 | File upload/download, parsing, transformation and artifact generation | 3 | Planned |
@@ -19,7 +19,7 @@ This matrix makes the product target explicit so the project can track what exis
 | M08 | Live progress, task events, checkpoints, cancellation and resume | 1 | In progress (atomic queue claim, supervised polling, graceful stop, leases/heartbeats, stale-worker fencing and checkpoint-based crash recovery tested; process supervision, live streaming and production deployment pending) |
 | M09 | Long-running workflows, schedules and notifications | 7 | Planned |
 | M10 | Workspaces, collaboration and task handoff | 6 | Planned |
-| M11 | Human approval queue for sensitive actions | 3 | Planned |
+| M11 | Human approval queue for sensitive actions | 3 | In progress (authenticated approval queue and decision API, argument redaction, checkpointed resume/reject and replay protection tested; mobile approval UI pending) |
 | M12 | User/project memory, retention and deletion controls | 2 | Planned |
 | M13 | Evidence-backed deliverables, citations, logs and limitations | 3 | Planned |
 
@@ -46,7 +46,7 @@ This matrix makes the product target explicit so the project can track what exis
 - Model/provider registry, capability-aware routing, fallback and quota/error reporting.
 - Task state machine, cancellation, bounded retries and execution budgets.
 - Supervisor/planner separated from a typed, allowlisted tool gateway.
-- Explicit approval for destructive, financial, publishing, deployment and secret operations.
+- Explicit approval for destructive, financial, publishing, deployment and secret operations, backed by persisted workspace-scoped requests, redacted arguments and checkpointed decisions.
 - Durable task/event persistence, audit history and resumable checkpoints.
 - Authentication, workspace boundaries and multi-tenant data isolation.
 - Disposable sandbox for untrusted repository code; secret redaction.
