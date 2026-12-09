@@ -14,8 +14,13 @@ from .tool_gateway import RiskLevel, ToolGateway, ToolSpec
 
 MAX_TEXT_BYTES = 48 * 1024
 MAX_LIST_ENTRIES = 100
-_SENSITIVE_PARTS = {".env", ".ssh", ".aws", "secrets", "credentials"}
-_SENSITIVE_SUFFIXES = {".pem", ".key", ".p12", ".pfx"}
+_SENSITIVE_PARTS = {
+    ".env", ".ssh", ".aws", ".azure", ".kube", ".gnupg", ".git",
+    ".config", ".npmrc", ".pypirc", ".netrc", "secrets", "credentials",
+    "authorized_keys", "known_hosts",
+}
+_SENSITIVE_PREFIXES = (".env.", "id_rsa", "id_ed25519", "service-account")
+_SENSITIVE_SUFFIXES = {".pem", ".key", ".p12", ".pfx", ".p7b", ".p7c", ".crt", ".cer", ".der"}
 
 
 class FileReadArguments(BaseModel):
@@ -56,7 +61,8 @@ class WorkspaceFileService:
 
     @staticmethod
     def _is_sensitive(path: Path) -> bool:
-        if any(part.lower() in _SENSITIVE_PARTS for part in path.parts):
+        parts = tuple(part.lower() for part in path.parts)
+        if any(part in _SENSITIVE_PARTS or part.startswith(_SENSITIVE_PREFIXES) for part in parts):
             return True
         return path.suffix.lower() in _SENSITIVE_SUFFIXES
 
