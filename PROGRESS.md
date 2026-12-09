@@ -320,3 +320,12 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Added regression tests for contextual step-result flow, dependency-only access, Unicode payload bounds and source truncation metadata.
 - [x] GitHub Actions run [48336928730](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48336928730) passed: **116 passed, 9 warnings, 5.48 seconds**. An earlier run [48336843154](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48336843154) exposed a stale assertion after the dependency error message was tightened; the assertion was corrected and the full suite passed.
 - [ ] Search-engine discovery, model-based synthesis, independent fact verification, live proxy security/connectivity validation and final artifact packaging remain outstanding.
+
+
+### Search-driven research toolchain — verified 2026-12-09
+- [x] Added optional DuckDuckGo HTML search via `research.search_web`, enabled only when the search hostname is explicitly allowlisted alongside permitted evidence domains.
+- [x] Added `research.collect_search_results` to fetch up to five allowlisted search hits from a completed declared dependency; every candidate URL is revalidated by the strict HTTPS fetcher.
+- [x] Added supervisor result retention rules: preserve results required by pending declared dependencies, prune consumed outputs before checkpointing, and retain only the final step output when a plan completes.
+- [x] Regression tests cover search parsing/filtering, redirects, declared-dependency access, dataflow, result pruning and checkpoint snapshots.
+- [x] GitHub Actions run [48339376335](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48339376335) passed: **120 passed, 9 warnings, 8.44 seconds**.
+- [ ] Search results and fetched pages are still untrusted evidence. Natural-language model synthesis, independent fact-checking, live proxy/egress validation, browser automation and final artifact delivery remain outstanding.

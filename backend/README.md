@@ -58,16 +58,16 @@ The adapter's CI tests use mocked HTTP transport. They verify request formatting
 
 ## Public web research configuration
 
-The research increment exposes read-only `research.fetch_page` (one page), `research.collect_sources` (1–5 unique pages concurrently) and `research.build_evidence_dossier` tools through the typed tool gateway. The supervisor passes prior step results only to contextual tools, and the dossier may read only completed steps explicitly listed as dependencies. It is registered only when both settings below are present:
+The research increment exposes read-only `research.search_web` (optional DuckDuckGo HTML search, enabled only when `html.duckduckgo.com` is allowlisted), `research.collect_search_results`, `research.fetch_page` (one page), `research.collect_sources` (1–5 unique pages concurrently) and `research.build_evidence_dossier` tools through the typed tool gateway. The supervisor passes prior step results only to contextual tools, and the dossier may read only completed steps explicitly listed as dependencies. It is registered only when both settings below are present:
 
 ```bash
 export TIGER_AI_RESEARCH_PROXY_URL="https://YOUR-TRUSTED-EGRESS-PROXY:PORT"
-export TIGER_AI_RESEARCH_ALLOWED_DOMAINS="www.who.int,www.unicef.org,example.org"
+export TIGER_AI_RESEARCH_ALLOWED_DOMAINS="html.duckduckgo.com,www.who.int,www.unicef.org,example.org"
 ```
 
 Use a proxy you control or have independently vetted. **The proxy is a mandatory security boundary:** it must resolve destination hostnames itself and deny loopback, private, link-local, multicast, reserved and otherwise non-public IPv4/IPv6 destinations. It must also prevent access to cloud metadata and internal services. TIGER AI disables environment-proxy inheritance, does not make direct requests, validates exact HTTPS hostnames against the allowlist and rejects redirects. Do not point this setting at an unknown/open proxy. A proxy configuration string alone is not proof that its egress policy is safe.
 
-The fetcher accepts only HTML and UTF-8 plain text, rejects redirects, applies a 15-second timeout, caps response bytes at 512 KiB and extracted text at 12,000 characters, and returns source URL/title, retrieval time, citation ID and SHA-256 hash. To fit the 64 KiB durable checkpoint limit, tool outputs are excerpted: 3,500 characters for a single page, 1,400 characters per collected source and 1,200 characters per dossier source; SHA-256 still identifies the full extracted text. Page text is explicitly marked untrusted; scripts are never executed. The dossier compiles cited source excerpts but is not model-based synthesis or independent fact verification. The tools do not yet provide search-engine discovery, browser automation or final report/artifact packaging. Mocked CI tests do not prove live proxy connectivity.
+The fetcher accepts only HTML and UTF-8 plain text, rejects redirects, applies a 15-second timeout, caps response bytes at 512 KiB and extracted text at 12,000 characters, and returns source URL/title, retrieval time, citation ID and SHA-256 hash. To fit the 64 KiB durable checkpoint limit, tool outputs are excerpted: 3,500 characters for a single page, 1,400 characters per collected source and 1,200 characters per dossier source; SHA-256 still identifies the full extracted text. Page text is explicitly marked untrusted; scripts are never executed. The dossier compiles cited source excerpts but is not model-based synthesis or independent fact verification. Search results are filtered to exact allowlisted HTTPS hostnames, and result URLs are revalidated before fetching. The supervisor passes prior outputs only to contextual tools and prunes consumed dependency results before checkpointing. Browser automation and final report/artifact packaging remain incomplete. Mocked CI tests do not prove live proxy connectivity.
 
 ## Implemented backend capabilities
 
