@@ -97,6 +97,14 @@ class OpenAICompatibleProvider:
         )
         headers = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
         try:
+            if self._client is not None:
+                response = await self._client.get(
+                    endpoint,
+                    headers=headers,
+                    timeout=min(self.timeout_seconds, 5.0),
+                    follow_redirects=False,
+                )
+                return "reachable" if 200 <= response.status_code < 300 else "unreachable"
             async with httpx.AsyncClient(
                 timeout=min(self.timeout_seconds, 5.0),
                 follow_redirects=False,
