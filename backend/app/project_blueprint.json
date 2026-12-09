@@ -568,5 +568,22 @@
       "mobile-first dashboard and artifact workspace",
       "evaluation suite and phase-gate tracking"
     ]
+  },
+  "last_verified_milestone": {
+    "date": "2026-12-09",
+    "area": "manus_research_egress_validation",
+    "commit": "26ec8584986bd7552d5fef3d897350b535482595",
+    "ci_run": 48355536771,
+    "ci_result": "159 passed, 9 warnings, 10.41 seconds",
+    "completed": [
+      "shared HTTPS proxy URL validation for page-fetch and search clients",
+      "exact allowlist hostname normalization",
+      "regression tests for insecure proxy schemes, credentials, ports, query/fragment and hostname normalization"
+    ],
+    "remaining": [
+      "independent verification of deployed proxy DNS/IP restrictions and DNS-rebinding resistance",
+      "live allowlisted HTTPS connectivity test",
+      "live configured model inference and end-to-end research task"
+    ]
   }
 }
