@@ -258,3 +258,12 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Prompt explicitly treats memory as user-provided context rather than system instructions and tells the model not to reveal unrelated private context.
 - [ ] CI run [48329903808](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48329903808) is running; verify before marking this integration complete.
 - [ ] Dashboard memory management UI and independent privacy/security review remain.
+
+
+### Project memory and planner integration — verified 2026-12-09
+- [x] Authenticated workspace-scoped memory create/upsert, list, single-item delete and clear-all APIs.
+- [x] Retention selectable from 1 to 365 days; expired items are removed during reads.
+- [x] Credential-like keys and common bearer/private-key/API-key patterns are rejected.
+- [x] Planner receives only the current user's latest 20 memory entries, capped at 1,000 characters each; prompt labels them untrusted user context.
+- [x] GitHub Actions run [48329903808](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48329903808) passed: **97 passed, 9 warnings, 4.95 seconds**.
+- [ ] Dashboard memory controls, independent privacy/security review and explicit user-facing memory export remain.
