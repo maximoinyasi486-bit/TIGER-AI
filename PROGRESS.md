@@ -329,3 +329,14 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Regression tests cover search parsing/filtering, redirects, declared-dependency access, dataflow, result pruning and checkpoint snapshots.
 - [x] GitHub Actions run [48339376335](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48339376335) passed: **120 passed, 9 warnings, 8.44 seconds**.
 - [ ] Search results and fetched pages are still untrusted evidence. Natural-language model synthesis, independent fact-checking, live proxy/egress validation, browser automation and final artifact delivery remain outstanding.
+
+
+### Optional model-backed research synthesis — verified 2026-12-09
+- [x] Added `research.synthesize_dossier`, registered only when an OpenAI-compatible model endpoint and model name are explicitly configured in the backend environment.
+- [x] The synthesis tool reads only a completed, declared evidence-dossier dependency and sends bounded source excerpts plus the task goal to the configured model.
+- [x] The system instruction marks all source excerpts as untrusted data and explicitly prohibits following embedded page instructions.
+- [x] The returned report must cite only source identifiers present in the dossier; unknown or absent citations fail closed. Output size and token count are bounded.
+- [x] The result records provider/model identity and token usage when supplied, and explicitly states that independent verification was not performed.
+- [x] No model endpoint means no synthesis tool is registered; no fake report is generated. A local Ollama-compatible endpoint can be used without a paid API key; hosted providers may incur charges and free quotas are not guaranteed.
+- [x] GitHub Actions run [48340380377](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48340380377) passed: **123 passed, 9 warnings, 5.22 seconds**.
+- [ ] Live model connectivity, model quality evaluation, cross-source fact-checking and browser research remain outstanding.

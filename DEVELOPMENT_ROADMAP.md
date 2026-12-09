@@ -33,7 +33,7 @@ The target is Manus + Codex capability, delivered in verifiable stages. A roadma
 **Exit criteria:** a task can be planned through a configured model adapter, with provider failures handled honestly.
 
 ## Phase 3 — Manus-like execution
-- [ ] Research and source-verification agent (implemented increments: optional allowlisted DuckDuckGo search, bounded fetch/collect, dependency-scoped evidence dossier and citations; live proxy validation, model-based synthesis and independent source verification pending).
+- [ ] Research and source-verification agent (implemented increments: optional allowlisted DuckDuckGo search, bounded fetch/collect, dependency-scoped evidence dossier and optional model-backed cited synthesis; live proxy/model validation and independent source verification pending).
 - [ ] Browser agent with isolated sessions and domain allowlists.
 - [ ] File/document processing tools.
 - [x] Typed allowlisted tool gateway with Pydantic argument validation, bounded time/results, approval queue, redaction and authenticated decision API.

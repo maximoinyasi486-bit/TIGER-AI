@@ -172,7 +172,7 @@
           "id": "real_provider",
           "name": "At least one real inference adapter with verified connectivity and quota behavior",
           "status": "in_progress",
-          "note": "Added an HTTPX-backed OpenAI-compatible chat-completions adapter with optional bearer authentication, environment configuration, timeout/error handling and Ollama-compatible /v1 routing. Mocked CI tests pass. Live connectivity, deployment endpoint/model configuration, quota behavior and runtime integration are not yet verified."
+          "note": "Added an HTTPX-backed OpenAI-compatible chat-completions adapter with optional bearer authentication, environment configuration, timeout/error handling and Ollama-compatible /v1 routing. Mocked CI tests pass. Live connectivity, deployment endpoint/model configuration, quota behavior and runtime integration are not yet verified. The same explicit OpenAI-compatible adapter can optionally power research.synthesize_dossier; the synthesis tool is not registered when no model endpoint/model is configured. Live inference and quota/cost behavior remain unverified."
         },
         {
           "id": "planner",
@@ -209,7 +209,7 @@
           "id": "research_agent",
           "name": "Research and source-verification agent",
           "status": "in_progress",
-          "note": "Added typed research.search_web (DuckDuckGo HTML), research.collect_search_results, research.fetch_page, research.collect_sources and research.build_evidence_dossier gateway tools. Search is enabled only when html.duckduckgo.com and intended evidence hostnames are explicitly allowlisted. Search results are filtered to exact allowlisted HTTPS hosts; redirects are rejected and all requests use the mandatory HTTPS egress proxy. The supervisor passes prior step results only to contextual tools and only declared dependencies can be read. Excerpt limits and consumed-step result pruning keep durable checkpoints bounded. GitHub Actions run 48339376335 passed 120 tests. Live proxy validation, model-based synthesis and independent fact verification remain outstanding."
+          "note": "Added typed research.search_web (DuckDuckGo HTML), research.collect_search_results, research.fetch_page, research.collect_sources, research.build_evidence_dossier and optional research.synthesize_dossier. Search is enabled only when html.duckduckgo.com and intended evidence hostnames are explicitly allowlisted. Search results are filtered to exact allowlisted HTTPS hosts; redirects are rejected and all requests use the mandatory HTTPS egress proxy. The supervisor passes prior step results only to contextual tools and only declared dependencies can be read. Excerpt limits and consumed-step result pruning keep durable checkpoints bounded. Model synthesis is registered only when an OpenAI-compatible provider is configured; it requires citations from the supplied dossier and explicitly does not claim independent verification. CI run 48340380377 passed 123 tests. Live proxy validation, live model connectivity, independent fact verification and browser automation remain outstanding."
         },
         {
           "id": "browser_agent",
