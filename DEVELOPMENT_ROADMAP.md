@@ -264,3 +264,11 @@ Deployment requirement: configure `TIGER_AI_AUTH_SECRET` with a random secret of
 - [x] Regression test proves unapproved creation pauses with `ApprovalRequired`, approved creation stores the file and the artifact can be downloaded with integrity validation.
 - [x] GitHub Actions run [48350600954](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48350600954) passed **156 tests, 9 warnings, 5.53 seconds**.
 - [ ] PDF export, richer report rendering, spreadsheets generated from data and full task-to-report citation packaging remain open.
+
+
+### Approval-gated cited research report publishing — 2026-12-09
+- [x] Added `research.publish_report`, which packages a completed model synthesis with its completed evidence dossier into a downloadable Markdown artifact.
+- [x] Validates that both inputs are completed declared dependencies, report citations exactly match dossier source IDs, and source URLs are HTTPS.
+- [x] Includes source titles, URLs, retrieval timestamps, model identity and explicit verification limitations; artifact creation requires the normal user approval workflow.
+- [x] Added regression coverage for successful packaging, approval enforcement, dependency scoping and citation validation.
+- [ ] Live provider quality, independent fact-checking, real proxy egress validation and end-user Android accessibility testing remain outstanding.
