@@ -119,3 +119,20 @@ class PlanTaskExecutor:
             })
 
         return {"summary": plan.summary, "completed_steps": sorted(completed), "step_results": results_raw}
+
+
+
+def create_plan_task_executor(store: Any, gateway: ToolGateway) -> PlanTaskExecutor:
+    """Build the workspace-scoped executor with one-time approval consumption wired."""
+    return PlanTaskExecutor(
+        lambda task_id, owner_id, workspace_id: store.get_plan(task_id, owner_id, workspace_id),
+        gateway,
+        lambda task, step: store.consume_approval(
+            task.task_id,
+            task.owner_id,
+            task.workspace_id,
+            step.step_id,
+            step.tool_name,
+            step.tool_arguments,
+        ),
+    )
