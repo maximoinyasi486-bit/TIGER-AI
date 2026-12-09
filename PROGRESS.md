@@ -430,3 +430,12 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Added regression tests for remote HTTP credential rejection, malformed ports, and supported keyless/local configurations.
 - [x] Backend CI run [48356115495](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48356115495) passed: **160 passed, 9 warnings, 6.85 seconds**.
 - [ ] Live inference is still unverified because no real model endpoint is configured; provider tests use mocked HTTP transport. Research egress proxy DNS/IP enforcement is also still unverified.
+
+
+### Live model endpoint connectivity diagnostics — verified 2026-12-09
+- [x] Added an authenticated provider-status connectivity probe against the OpenAI-compatible `/v1/models` endpoint (or equivalent path when the configured base URL does not end in `/v1`).
+- [x] Probe timeout is capped at five seconds, redirects are not followed, and the response exposes only `reachable` or `unreachable`; missing provider configuration remains `not_checked`.
+- [x] API credentials are sent only to the already validated provider endpoint and are never returned in status output or error text.
+- [x] The first endpoint integration run exposed one stale test expectation; it was corrected. Final Backend CI run [48357520262](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48357520262) passed: **161 passed, 9 warnings, 6.15 seconds**.
+- [ ] Reachability of `/v1/models` does not prove chat completion/inference, model quality, quota availability or production readiness. No real user endpoint has been configured or verified; live inference smoke test remains open.
+- [ ] Live research proxy DNS/IP enforcement and DNS-rebinding resistance remain unverified.
