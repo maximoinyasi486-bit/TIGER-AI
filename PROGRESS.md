@@ -196,3 +196,12 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Follow-up CI run [48324415368](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48324415368) passed: **75 passed, 5 warnings, 3.94 seconds**, including one-time approval consumption through the canonical executor factory.
 - [ ] Approval UI in the mobile dashboard, external side-effect idempotency, and an independent security review remain outstanding.
 - [ ] Live model inference and real browser/research/file tool registrations remain unverified; the queue is a backend capability, not a full Manus deployment.
+
+
+### Bounded safe retry foundation — 2026-12-09
+- [x] Added an explicit `RetryableExecutionError` contract: adapters may raise it only when failure is guaranteed to occur before an external side effect.
+- [x] Worker consumes the persisted retry budget, checkpoints progress and budget counters, re-queues from the exact checkpoint, and releases its lease.
+- [x] Exhausted retry budgets fail closed; unclassified exceptions and ambiguous timeouts are not automatically retried.
+- [x] Tests cover one safe retry and resume, retry-budget exhaustion, and refusal to retry an unclassified timeout.
+- [x] GitHub Actions run [48325115757](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48325115757) passed: **78 passed, 5 warnings, 4.54 seconds**.
+- [ ] No production tool adapter currently raises the safe-retry signal; adapters must prove no side effect occurred and use idempotency controls before opting in.
