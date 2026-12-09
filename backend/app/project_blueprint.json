@@ -1,0 +1,361 @@
+{
+  "schema_version": "1.0.0",
+  "product": "TIGER AI",
+  "mission": "Build a safe, evidence-first autonomous agent workspace combining Manus-like general task execution and Codex-like software engineering.",
+  "north_star": {
+    "manus_capabilities": [
+      "goal intake",
+      "task clarification",
+      "research and source verification",
+      "structured planning",
+      "browser and file tools",
+      "bounded multi-step execution",
+      "progress and checkpoint tracking",
+      "evidence-based final reports"
+    ],
+    "codex_capabilities": [
+      "repository and instruction inspection",
+      "codebase understanding",
+      "issue analysis",
+      "branch-scoped code edits",
+      "sandboxed tests and debugging",
+      "diff review",
+      "pull-request preparation"
+    ],
+    "delivery_target": "A multi-user platform controlled from a mobile-first dashboard; inference and code execution run on verified remote or self-hosted compute."
+  },
+  "constraints": [
+    "No paid API key is required by the core architecture.",
+    "Free inference and hosting are optional and quota-limited; never promise permanent or unlimited free service.",
+    "An Android phone with 4GB RAM is a control client, not the host for large models or heavy code execution.",
+    "Never write directly to main; use isolated branches and validated pull requests.",
+    "Require explicit approval for destructive actions, purchases, external publishing, production deployment, and secret changes.",
+    "All autonomous loops must have time, tool-call, retry, and resource budgets.",
+    "Do not mark a capability complete until implementation, tests, security review, and evidence are recorded."
+  ],
+  "operating_loop": [
+    "READ_PROJECT_STATE",
+    "SELECT_NEXT_INCOMPLETE_GATE",
+    "PLAN_WITH_ACCEPTANCE_CRITERIA",
+    "CHECK_RISK_AND_PERMISSIONS",
+    "EXECUTE_ONE_BOUNDED_STEP",
+    "RUN_TESTS_AND_REVIEW_DIFF",
+    "RECORD_EVIDENCE_AND_UPDATE_STATUS",
+    "RESELECT_NEXT_GATE"
+  ],
+  "phase_policy": {
+    "statuses": [
+      "not_started",
+      "in_progress",
+      "blocked",
+      "completed"
+    ],
+    "completion_rule": "A phase is completed only when every required deliverable is implemented and its exit criteria have verified evidence.",
+    "blocked_rule": "Record the exact blocker and do not silently skip a required gate.",
+    "main_branch_rule": "Do not merge to main until required CI, review, security checks, and explicit merge authorization are satisfied."
+  },
+  "current_phase": "phase_1_workspace_and_phase_2_agent_brain",
+  "phases": [
+    {
+      "id": "phase_0",
+      "name": "Foundation and engineering controls",
+      "status": "completed",
+      "goal": "Create a runnable, testable backend foundation and safe development workflow.",
+      "deliverables": [
+        {
+          "id": "branch_rules",
+          "name": "Isolated development branch and agent rules",
+          "status": "completed"
+        },
+        {
+          "id": "api_health",
+          "name": "FastAPI health endpoint and automated test",
+          "status": "completed"
+        },
+        {
+          "id": "ci",
+          "name": "GitHub Actions backend CI",
+          "status": "completed"
+        },
+        {
+          "id": "task_contracts",
+          "name": "Typed task states, transitions and execution budgets",
+          "status": "completed"
+        },
+        {
+          "id": "provider_contracts",
+          "name": "Model provider protocol, capability registry and router",
+          "status": "completed"
+        }
+      ],
+      "exit_criteria": [
+        "Health and backend tests pass in GitHub Actions",
+        "Main remains unchanged",
+        "Progress and limitations are documented"
+      ]
+    },
+    {
+      "id": "phase_1",
+      "name": "Working task workspace",
+      "status": "in_progress",
+      "goal": "Let users create, inspect, monitor, cancel and resume tasks safely.",
+      "deliverables": [
+        {
+          "id": "task_api",
+          "name": "Task create/list/detail APIs",
+          "status": "not_started"
+        },
+        {
+          "id": "task_persistence",
+          "name": "Persistent task state and event history",
+          "status": "not_started"
+        },
+        {
+          "id": "budgets_and_cancel",
+          "name": "Cancellation, retries and bounded execution budgets",
+          "status": "in_progress",
+          "note": "Task lifecycle contracts and budget validation exist; runtime enforcement and APIs remain."
+        },
+        {
+          "id": "mobile_dashboard",
+          "name": "Mobile-first task dashboard",
+          "status": "not_started"
+        },
+        {
+          "id": "identity",
+          "name": "Authentication and user/workspace isolation",
+          "status": "not_started"
+        }
+      ],
+      "exit_criteria": [
+        "A user can create, monitor, cancel and retrieve a task",
+        "Task data is isolated by user/workspace",
+        "Task events survive process restart"
+      ]
+    },
+    {
+      "id": "phase_2",
+      "name": "Agent brain and model routing",
+      "status": "in_progress",
+      "goal": "Turn user goals into structured plans and route requests to compatible configured models.",
+      "deliverables": [
+        {
+          "id": "provider_router",
+          "name": "Provider interface and capability-aware router",
+          "status": "completed"
+        },
+        {
+          "id": "real_provider",
+          "name": "At least one real inference adapter with verified connectivity and quota behavior",
+          "status": "not_started"
+        },
+        {
+          "id": "planner",
+          "name": "Structured planner and acceptance-criteria generator",
+          "status": "not_started"
+        },
+        {
+          "id": "supervisor",
+          "name": "Supervisor that tracks plan steps, dependencies, budgets and outcomes",
+          "status": "not_started"
+        },
+        {
+          "id": "project_memory",
+          "name": "User/project-scoped memory with retention and deletion controls",
+          "status": "not_started"
+        }
+      ],
+      "exit_criteria": [
+        "A configured model produces a structured plan",
+        "Supervisor executes only authorized bounded steps",
+        "No-provider and provider-failure cases are reported honestly"
+      ]
+    },
+    {
+      "id": "phase_3",
+      "name": "Manus-like task execution",
+      "status": "not_started",
+      "goal": "Perform bounded research, browser, file and data tasks with evidence.",
+      "deliverables": [
+        {
+          "id": "research_agent",
+          "name": "Research and source-verification agent",
+          "status": "not_started"
+        },
+        {
+          "id": "browser_agent",
+          "name": "Isolated browser agent with domain allowlists",
+          "status": "not_started"
+        },
+        {
+          "id": "file_tools",
+          "name": "Document and file processing tools",
+          "status": "not_started"
+        },
+        {
+          "id": "tool_gateway",
+          "name": "Typed tool gateway, policy checks and approval queue",
+          "status": "not_started"
+        },
+        {
+          "id": "progress_evidence",
+          "name": "Progress streaming, checkpoints and evidence reports",
+          "status": "not_started"
+        }
+      ],
+      "exit_criteria": [
+        "Complete a bounded research/browser task with verifiable artifacts and citations"
+      ]
+    },
+    {
+      "id": "phase_4",
+      "name": "Codex-like software engineering",
+      "status": "not_started",
+      "goal": "Inspect, modify, test and prepare repository changes safely.",
+      "deliverables": [
+        {
+          "id": "github_auth",
+          "name": "Least-privilege GitHub app/OAuth integration",
+          "status": "not_started"
+        },
+        {
+          "id": "repo_mapper",
+          "name": "Repository and instruction-file inspection",
+          "status": "not_started"
+        },
+        {
+          "id": "engineering_planner",
+          "name": "Issue analysis and implementation plans",
+          "status": "not_started"
+        },
+        {
+          "id": "branch_editor",
+          "name": "Branch-scoped code editing",
+          "status": "not_started"
+        },
+        {
+          "id": "sandbox_tests",
+          "name": "Sandboxed tests, linting and static analysis",
+          "status": "not_started"
+        },
+        {
+          "id": "pr_review",
+          "name": "Diff review and pull-request creation",
+          "status": "not_started"
+        }
+      ],
+      "exit_criteria": [
+        "Implement a real small issue on a branch, run tests and prepare a reviewable PR without touching main"
+      ]
+    },
+    {
+      "id": "phase_5",
+      "name": "Reliability and safety",
+      "status": "not_started",
+      "goal": "Make execution recoverable, auditable and secure.",
+      "deliverables": [
+        {
+          "id": "delegation",
+          "name": "Multi-agent delegation with explicit roles and budgets",
+          "status": "not_started"
+        },
+        {
+          "id": "recovery",
+          "name": "Failure classification, bounded retries and resumable checkpoints",
+          "status": "not_started"
+        },
+        {
+          "id": "security",
+          "name": "Security review, dependency scanning and secret redaction",
+          "status": "not_started"
+        },
+        {
+          "id": "evaluations",
+          "name": "Task success and tool correctness evaluation suite",
+          "status": "not_started"
+        },
+        {
+          "id": "audit_approvals",
+          "name": "Audit trail and user-visible approval queue",
+          "status": "not_started"
+        }
+      ],
+      "exit_criteria": [
+        "Recover safely from representative failures and demonstrate tenant isolation"
+      ]
+    },
+    {
+      "id": "phase_6",
+      "name": "Multi-user beta",
+      "status": "not_started",
+      "goal": "Operate a limited multi-user service with clear quotas and observability.",
+      "deliverables": [
+        {
+          "id": "accounts_quotas",
+          "name": "Accounts, workspace membership, quotas and usage accounting",
+          "status": "not_started"
+        },
+        {
+          "id": "workers_queue",
+          "name": "Background workers and durable queue",
+          "status": "not_started"
+        },
+        {
+          "id": "operations",
+          "name": "Backups, retention, monitoring and incident procedures",
+          "status": "not_started"
+        },
+        {
+          "id": "deployment",
+          "name": "Reproducible deployment documentation and environment",
+          "status": "not_started"
+        }
+      ],
+      "exit_criteria": [
+        "Isolated beta users can run bounded tasks with observable service limits"
+      ]
+    },
+    {
+      "id": "phase_7",
+      "name": "Advanced capabilities",
+      "status": "not_started",
+      "goal": "Add optional long-running and specialized workflows.",
+      "deliverables": [
+        {
+          "id": "data_agent",
+          "name": "Spreadsheet and data-analysis agent",
+          "status": "not_started"
+        },
+        {
+          "id": "long_workflows",
+          "name": "Long-running project workflows",
+          "status": "not_started"
+        },
+        {
+          "id": "scheduled_tasks",
+          "name": "Scheduled tasks and notifications",
+          "status": "not_started"
+        },
+        {
+          "id": "media",
+          "name": "Optional voice and image workflows",
+          "status": "not_started"
+        },
+        {
+          "id": "marketplace",
+          "name": "Permission-reviewed plugin/tool marketplace",
+          "status": "not_started"
+        }
+      ],
+      "exit_criteria": [
+        "Each capability has independent tests, permissions and resource budgets"
+      ]
+    }
+  ],
+  "next_required_work": [
+    "Implement structured planning contracts and acceptance criteria",
+    "Implement supervisor orchestration over bounded task steps",
+    "Add tests for dependency ordering, blocked steps, cancellation and budget exhaustion",
+    "Update PROGRESS.md and this blueprint only from verified CI evidence"
+  ]
+}
