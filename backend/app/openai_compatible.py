@@ -84,6 +84,28 @@ class OpenAICompatibleProvider:
     def supports(self, capability: ModelCapability) -> bool:
         return capability == ModelCapability.TEXT_GENERATION
 
+    async def check_connectivity(self) -> str:
+        """Probe the provider's model-list endpoint without exposing credentials.
+
+        A successful response proves endpoint reachability only; it does not
+        prove that the configured model can generate a completion.
+        """
+        endpoint = (
+            f"{self.base_url}/models"
+            if urlsplit(self.base_url).path.rstrip("/").endswith("/v1")
+            else f"{self.base_url}/v1/models"
+        )
+        headers = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
+        try:
+            async with httpx.AsyncClient(
+                timeout=min(self.timeout_seconds, 5.0),
+                follow_redirects=False,
+            ) as client:
+                response = await client.get(endpoint, headers=headers)
+                return "reachable" if 200 <= response.status_code < 300 else "unreachable"
+        except httpx.HTTPError:
+            return "unreachable"
+
     async def generate(self, request: ModelRequest) -> ModelResponse:
         if not self.supports(request.capability):
             raise ProviderRequestError(
