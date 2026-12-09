@@ -116,3 +116,64 @@ def test_adapter_from_env_requires_explicit_endpoint_and_model(monkeypatch):
     assert provider is not None
     assert provider.model_id == "qwen2.5:3b"
     assert provider.api_key is None
+
+
+@pytest.mark.asyncio
+async def test_connectivity_probe_uses_model_list_endpoint_and_redacts_credentials():
+    seen = {}
+
+    def handler(request):
+        seen["url"] = str(request.url)
+        seen["authorization"] = request.headers.get("authorization")
+        return httpx.Response(200, json={"data": [{"id": "qwen2.5:3b"}]})
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    provider = OpenAICompatibleProvider(
+        "https://provider.example/v1",
+        "qwen2.5:3b",
+        api_key="probe-secret",
+        timeout_seconds=30,
+        client=client,
+    )
+    try:
+        assert await provider.check_connectivity() == "reachable"
+    finally:
+        await client.aclose()
+
+    assert seen["url"] == "https://provider.example/v1/models"
+    assert seen["authorization"] == "Bearer probe-secret"
+
+
+@pytest.mark.asyncio
+async def test_connectivity_probe_does_not_follow_redirects():
+    seen = []
+
+    def handler(request):
+        seen.append(str(request.url))
+        return httpx.Response(302, headers={"Location": "https://other.example/models"})
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    provider = OpenAICompatibleProvider(
+        "https://provider.example/v1", "model", client=client,
+    )
+    try:
+        assert await provider.check_connectivity() == "unreachable"
+    finally:
+        await client.aclose()
+
+    assert seen == ["https://provider.example/v1/models"]
+
+
+@pytest.mark.asyncio
+async def test_connectivity_probe_reports_http_errors_as_unreachable():
+    def handler(request):
+        raise httpx.ConnectError("private transport detail", request=request)
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    provider = OpenAICompatibleProvider(
+        "https://provider.example/v1", "model", client=client,
+    )
+    try:
+        assert await provider.check_connectivity() == "unreachable"
+    finally:
+        await client.aclose()
