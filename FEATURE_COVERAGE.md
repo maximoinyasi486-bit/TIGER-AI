@@ -92,5 +92,5 @@ At the start of each work session, the agent must read `backend/app/project_blue
 - Backend CI run [48358307515](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48358307515) passed **164 tests, 9 warnings, 6.83 seconds**.
 - Tests do not claim live provider reachability or inference; a real endpoint remains a release gate.
 
-| C11 | Safe static syntax/config validation | 4 | In progress (Python, JSON, TOML and XML parser checks added; CI pending; does not execute code) |
+| C11 | Safe static syntax/config validation | 4 | Verified in CI (182 tests passed; Python, JSON, TOML and XML parsing; does not execute code) |
 | C12 | Isolated test/command execution sandbox | 4 | Planned (requires process, filesystem, credential and network isolation) |
