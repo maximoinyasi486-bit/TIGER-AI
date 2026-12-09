@@ -79,6 +79,36 @@ async def dashboard():
  return FileResponse(Path(__file__).with_name("static")/"dashboard.html",media_type="text/html")
 @app.get("/health")
 async def health():return {"status":"ok","service":"tiger-ai-api","version":"0.5.0"}
+@app.get("/system/providers/status",tags=["system"])
+async def provider_status(request:Request,user:UserRecord=Depends(require_user)):
+ store=get_store(request);verify_active_user(user,store)
+ try:
+  provider=OpenAICompatibleProvider.from_env()
+  configuration_error=False
+ except (ValueError,TypeError):
+  provider=None;configuration_error=True
+ gateway=getattr(request.app.state,"tool_gateway",None)
+ tool_names={spec.name for spec in gateway.describe()} if gateway is not None else set()
+ return {
+  "model_provider":{
+   "configured":provider is not None,
+   "provider_id":provider.provider_id if provider is not None else None,
+   "model_id":provider.model_id if provider is not None else None,
+   "connectivity":"not_checked",
+   "configuration_error":configuration_error,
+  },
+  "capabilities":{
+   "structured_planning":"configured_model_required",
+   "research_fetch":"research.fetch_page" in tool_names,
+   "research_search":"research.search_web" in tool_names,
+   "research_synthesis":"research.synthesize_dossier" in tool_names,
+  },
+  "worker":{
+   "enabled":os.getenv("TIGER_AI_ENABLE_WORKER","").strip().lower()=="true",
+   "running":getattr(request.app.state,"worker_task",None) is not None and not getattr(request.app.state,"worker_task").done(),
+  },
+  "secrets_exposed":False,
+ }
 @app.get("/project/blueprint")
 async def project_blueprint():
  with Path(__file__).with_name("project_blueprint.json").open(encoding="utf-8") as f:return json.load(f)
