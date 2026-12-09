@@ -12,7 +12,8 @@ from uuid import UUID
 from .planning import InvalidPlanError, PlanStep, TaskPlan
 from .tasking import TaskRecord
 from .tool_gateway import ApprovalRequired, RiskLevel, ToolGateway
-from .workspace_files import register_workspace_file_tools
+from .workspace_files import WorkspaceFileService, register_workspace_file_tools
+from .document_files import register_workspace_document_tool
 
 
 PlanLoader = Callable[[UUID, UUID, UUID], TaskPlan]
