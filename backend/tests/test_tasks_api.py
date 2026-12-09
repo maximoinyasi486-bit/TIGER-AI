@@ -76,3 +76,38 @@ def test_unknown_task_returns_404(client):
 def test_task_routes_require_authentication(client):
  assert client.post("/tasks",json={"goal":"no auth"}).status_code==401
  assert client.get("/tasks").status_code==401
+
+
+def test_task_event_stream_requires_authentication(client):
+    response = client.get("/tasks/00000000-0000-0000-0000-000000000001/events/stream")
+    assert response.status_code == 401
+
+
+def test_task_event_stream_replays_events_and_closes_for_terminal_task(client):
+    from backend.app.auth import RegisterRequest
+    from backend.app.tasking import TaskCreate, TaskStatus
+    from backend.app.main import get_store
+
+    registered = client.post("/auth/register", json={"email":"stream@example.com","password":"a-strong-password-123"})
+    token = registered.json()["access_token"]
+    headers = {"Authorization":"Bearer " + token}
+    created = client.post("/tasks", headers=headers, json={"goal":"stream test"})
+    task_id = created.json()["task_id"]
+    cancelled = client.post(f"/tasks/{task_id}/cancel",headers=headers)
+    assert cancelled.status_code == 200
+    response = client.get(f"/tasks/{task_id}/events/stream",headers=headers)
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/event-stream")
+    assert "event: task_event" in response.text
+    assert "event: task_state" in response.text
+    assert '"status":"cancelled"' in response.text
+
+
+def test_task_event_stream_is_workspace_scoped(client):
+    first = client.post("/auth/register", json={"email":"stream-owner@example.com","password":"a-strong-password-123"})
+    second = client.post("/auth/register", json={"email":"stream-other@example.com","password":"a-strong-password-123"})
+    first_headers = {"Authorization":"Bearer " + first.json()["access_token"]}
+    second_headers = {"Authorization":"Bearer " + second.json()["access_token"]}
+    task = client.post("/tasks",headers=first_headers,json={"goal":"private stream"}).json()
+    response = client.get(f"/tasks/{task['task_id']}/events/stream",headers=second_headers)
+    assert response.status_code == 404

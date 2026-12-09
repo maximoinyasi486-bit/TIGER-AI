@@ -13,11 +13,11 @@ The target is Manus + Codex capability, delivered in verifiable stages. A roadma
 **Exit criteria:** clean install, API starts, health test passes, CI is green.
 
 ## Phase 1 — Working task workspace
-- [x] Mobile-first dashboard shell for auth, tasks, plans, events and approvals (live streaming/artifacts pending).
+- [x] Mobile-first dashboard with auth, tasks, plans, events, approvals and authenticated Server-Sent Events (SSE) progress stream; artifacts, accessibility/device testing and deployed worker remain pending.
 - [x] Task create/list/detail APIs.
 - [x] Persistent task state and event history (SQLite single-process foundation).
-- [x] Task lifecycle updated_at, cursor-paginated event history, durable checkpoint storage, and failed-task resume contract (worker consumption pending).
-- [x] Cancellation endpoint, bounded runtime budgets, cooperative worker execution, lease recovery and checkpoint resume foundation (automatic classified retries and blocked-tool interruption remain).
+- [x] Task lifecycle updated_at, cursor-paginated event history, durable checkpoint storage, failed-task resume and authenticated SSE event replay.
+- [x] Cancellation endpoint, bounded runtime budgets, cooperative worker execution, lease heartbeats/fencing, expired-worker recovery, safe classified retries and checkpoint resume (in-flight tool interruption remains).
 - [x] Authentication and user/workspace isolation (development foundation; production hardening remains).
 - [x] Opt-in same-process background worker for tasks with persisted plans (SQLite single-process only; external process supervision/shared DB pending).
 

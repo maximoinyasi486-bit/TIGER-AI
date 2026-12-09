@@ -285,3 +285,11 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Each source carries canonical URL, title, retrieval timestamp, stable citation identifier, SHA-256 content hash and `content_is_untrusted=true`.
 - [ ] No direct outbound-network fallback exists. The HTTPS egress proxy must enforce DNS/IP egress denial for private, loopback, link-local, multicast and reserved IPv4/IPv6 destinations; this deployment control and live connectivity are not independently verified.
 - [x] GitHub Actions run [48333396725](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48333396725) passed: **106 passed, 9 warnings, 5.00 seconds**. An intermediate run [48333308338](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48333308338) failed because the new concurrent collector lacked its `asyncio` import; the import was added and the complete suite then passed.\n- [ ] Multi-source research synthesis, source cross-checking, final report packaging, artifact persistence and isolated browser sessions remain incomplete.
+
+
+### Authenticated live task progress stream — 2026-12-09
+- [x] Added `GET /tasks/{task_id}/events/stream` using Server-Sent Events (SSE), authenticated bearer access, user/workspace scoping and durable event cursor replay.
+- [x] Stream emits event IDs and JSON event payloads, periodic keepalives, terminal task state, and stops on disconnect or a five-minute connection budget.
+- [x] Dashboard consumes SSE with fetch streaming (so bearer authorization headers remain supported), resumes from the last event ID after reconnect, and renders event data through DOM text nodes.
+- [x] Added API tests for auth enforcement, terminal event replay and cross-workspace isolation.
+- [ ] CI validation pending; do not mark this increment verified until the full backend suite passes.

@@ -4,7 +4,7 @@ from datetime import datetime,timedelta,timezone
 from pathlib import Path
 from uuid import UUID
 from fastapi import Depends,FastAPI,HTTPException,Query,Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse,StreamingResponse
 from .auth import LoginRequest,RegisterRequest,UserRecord,hash_password,issue_token,require_user,verify_password
 from .tasking import CheckpointCreate,TaskCheckpoint,TaskCreate,TaskRecord,TaskStatus,transition_task
 from .approvals import ApprovalDecision,ApprovalRequest
@@ -165,6 +165,41 @@ async def get_task_events(task_id:UUID,request:Request,after_event_id:int=Query(
  store=get_store(request);verify_active_user(user,store)
  try:return store.events(task_id,user.user_id,user.workspace_id,after_event_id,limit)
  except TaskNotFoundError as e:raise HTTPException(status_code=404,detail="Task not found") from e
+@app.get("/tasks/{task_id}/events/stream",tags=["tasks"])
+async def stream_task_events(
+ task_id:UUID,request:Request,after_event_id:int=Query(default=0,ge=0),
+ user:UserRecord=Depends(require_user),
+):
+ store=get_store(request);verify_active_user(user,store)
+ try:store.get(task_id,user.user_id,user.workspace_id)
+ except TaskNotFoundError as e:raise HTTPException(status_code=404,detail="Task not found") from e
+ async def event_stream():
+  cursor=after_event_id
+  loop=asyncio.get_running_loop()
+  started=loop.time();last_keepalive=started
+  while loop.time()-started<300:
+   if await request.is_disconnected():break
+   try:
+    page=store.events(task_id,user.user_id,user.workspace_id,cursor,100)
+    for event in page["events"]:
+     cursor=event["event_id"]
+     yield f"id: {cursor}\\nevent: task_event\\ndata: {json.dumps(event,separators=(',',':'),ensure_ascii=False)}\\n\\n"
+    task=store.get(task_id,user.user_id,user.workspace_id)
+   except TaskNotFoundError:
+    break
+   if task.status in {TaskStatus.SUCCEEDED,TaskStatus.FAILED,TaskStatus.CANCELLED}:
+    state=json.dumps({"task_id":str(task_id),"status":task.status.value},separators=(",",":"))
+    yield f"event: task_state\\ndata: {state}\\n\\n"
+    break
+   now=loop.time()
+   if now-last_keepalive>=15:
+    yield ": keep-alive\\n\\n"
+    last_keepalive=now
+   await asyncio.sleep(1)
+ return StreamingResponse(
+  event_stream(),media_type="text/event-stream",
+  headers={"Cache-Control":"no-cache, no-transform","X-Accel-Buffering":"no","Connection":"keep-alive"},
+ )
 @app.post("/tasks/{task_id}/checkpoints",response_model=TaskCheckpoint,status_code=201,tags=["tasks"])
 async def create_checkpoint(task_id:UUID,payload:CheckpointCreate,request:Request,user:UserRecord=Depends(require_user)):
  store=get_store(request);verify_active_user(user,store)
