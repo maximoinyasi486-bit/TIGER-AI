@@ -170,7 +170,8 @@
         {
           "id": "planner",
           "name": "Structured planner and acceptance-criteria generator",
-          "status": "not_started"
+          "status": "in_progress",
+          "note": "ModelBackedPlanner now asks a configured ModelRouter for strict JSON plans; PlanningEngine validates task identity, step budget, unique IDs, known dependencies and acyclic dependency graphs. CI uses a stub provider. Real model planning against a live endpoint, supervisor persistence/execution and tool policy integration remain unverified."
         },
         {
           "id": "supervisor",
