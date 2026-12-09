@@ -126,3 +126,7 @@ If `TIGER_AI_MODEL_API_KEY` is set, the provider requires an HTTPS endpoint unle
 
 ### Provider connectivity status
 The authenticated provider-status route performs a bounded reachability probe against the configured model-list endpoint. The probe does not follow redirects, is capped at five seconds, and returns only `reachable` or `unreachable`; no configured endpoint remains `not_checked`. This confirms endpoint reachability only, not successful chat completion, model quality, available quota or production readiness. A real inference smoke test is still required before enabling production workflows.
+
+
+### Connectivity probe test scope
+The connectivity probe is covered by mocked-transport tests for the model-list URL, bearer-header forwarding, redirect rejection and network errors. Backend CI run [48358307515](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48358307515) passed 164 tests. These tests validate adapter behavior, not live endpoint availability or successful model inference.
