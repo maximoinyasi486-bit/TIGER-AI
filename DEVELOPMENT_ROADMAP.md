@@ -37,7 +37,7 @@ The target is Manus + Codex capability, delivered in verifiable stages. A roadma
 - [ ] Research and source-verification agent (implemented increments: optional allowlisted DuckDuckGo search, bounded fetch/collect, dependency-scoped evidence dossier and optional model-backed cited synthesis; live proxy/model validation and independent source verification pending).
 - [x] Read-only browser navigation foundation: `browser.open_page` uses the mandatory HTTPS research proxy and exact-host allowlist, with per-task bounded in-memory session history; no cookies, JavaScript, downloads or persistent profiles.
 - [ ] Full interactive browser agent (JavaScript, click/form interaction, downloads, durable profile isolation, and live proxy validation) remains pending.
-- [x] Bounded read-only PDF/DOCX/XLSX extraction plus authenticated workspace artifact upload/list/download; GitHub Actions run `48348463964` passed 151 tests. Generated artifact packaging, conversion/export and OCR remain pending.
+- [x] Bounded read-only PDF/DOCX/XLSX extraction plus authenticated workspace artifact upload/list/download; GitHub Actions run `48348463964` passed 151 tests. Generated report packaging, conversion/export and OCR remain pending.
 - [x] Typed allowlisted tool gateway with Pydantic argument validation, bounded time/results, approval queue, redaction and authenticated decision API.
 - [ ] Progress streaming, checkpoints, and evidence report.
 
@@ -243,3 +243,10 @@ Deployment requirement: configure `TIGER_AI_AUTH_SECRET` with a random secret of
 - [x] Mobile dashboard exposes file selection, upload, listing and authenticated download actions.
 - [x] GitHub Actions Backend CI run [48348463964](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48348463964) passed **151 tests, 9 warnings, 6.95 seconds**.
 - [ ] Device/accessibility testing, generated artifact packaging/conversion/export, OCR and deployed worker integration remain open.
+
+
+### Uploaded-document extraction integration — 2026-12-09
+- [x] Registered typed read-only `workspace.artifact.extract` for uploaded PDF, DOCX and XLSX artifacts; it uses the same bounded parsers and marks extracted content untrusted.
+- [x] Artifact download and extraction verify file size and SHA-256 against stored metadata before use.
+- [x] Internal artifact storage is hidden from and blocked to generic workspace text-file tools.
+- [x] CI run [48349524594](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48349524594) passed **154 tests, 9 warnings, 6.96 seconds**.
