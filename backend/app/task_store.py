@@ -1,3 +1,4 @@
+from __future__ import annotations
 """SQLite-backed task records and append-only lifecycle events.
 
 SQLite is suitable for the single-process foundation. Multi-worker deployments
