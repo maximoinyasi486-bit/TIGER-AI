@@ -32,3 +32,14 @@ def test_duplicate_registration_is_rejected(tmp_path,monkeypatch):
  with c:
   register(c,"duplicate@example.com")
   assert c.post("/auth/register",json={"email":"DUPLICATE@example.com","password":"correct-horse-battery-staple"}).status_code==409
+def test_logout_revokes_existing_bearer_token(tmp_path,monkeypatch):
+ c=setup_client(tmp_path,monkeypatch)
+ with c:
+  old=register(c,"logout@example.com")
+  assert c.get("/auth/me",headers=old).status_code==200
+  assert c.post("/auth/logout",headers=old).status_code==204
+  assert c.get("/auth/me",headers=old).status_code==401
+  assert c.get("/tasks",headers=old).status_code==401
+  renewed=c.post("/auth/login",json={"email":"logout@example.com","password":"correct-horse-battery-staple"})
+  assert renewed.status_code==200
+  assert c.get("/auth/me",headers={"Authorization":"Bearer "+renewed.json()["access_token"]}).status_code==200
