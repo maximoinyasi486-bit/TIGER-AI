@@ -414,7 +414,7 @@ async def test_publish_research_report_rejects_undeclared_or_unknown_citations(t
             "synthesis": {"report_type": "research_synthesis", "report": "Claim [ffffffffffffffff]", "citations": ["[ffffffffffffffff]"]},
         },
     }
-    with pytest.raises(ResearchFetchError, match="declared dependencies"):
+    with pytest.raises(ResearchFetchError, match="completed declared dossier and synthesis dependencies"):
         await gateway.invoke("research.publish_report", {"dossier_step_id": "dossier", "synthesis_step_id": "synthesis"}, approved=True, context=context)
 
 
