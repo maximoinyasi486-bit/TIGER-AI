@@ -187,6 +187,10 @@ class DockerSandboxRunner:
                         "Memory": 536870912,
                         "NanoCpus": 500000000,
                         "PidsLimit": 128,
+                        "LogConfig": {
+                            "Type": "json-file",
+                            "Config": {"max-size": "1m", "max-file": "1"},
+                        },
                         "ReadonlyPaths": ["/proc/bus", "/proc/fs", "/proc/irq", "/proc/sys", "/proc/sysrq-trigger"],
                         "Tmpfs": {"/tmp": "rw,noexec,nosuid,nodev,size=64m"},
                         "Mounts": [{
