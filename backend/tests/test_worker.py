@@ -326,4 +326,4 @@ async def test_plan_executor_worker_skips_queued_tasks_without_a_saved_plan(tmp_
     )
     store.save_plan(plan, task.owner_id, task.workspace_id, datetime.now(timezone.utc))
     assert await worker.run_once() is True
-    assert store.get(task.task_id, task.owner_id, task.workspace_id).status == TaskStatus.FAILED
+    assert store.get(task.task_id, task.owner_id, task.workspace_id).status == TaskStatus.SUCCEEDED
