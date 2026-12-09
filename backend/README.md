@@ -73,7 +73,7 @@ The adapter's CI tests use mocked HTTP transport. They verify request formatting
 ## Important limitations
 
 - No production worker process supervisor or always-on deployment is included. `TaskWorker.serve()` is a cooperative in-process polling loop.
-- The canonical executor factory registers workspace-scoped text read/list/write tools with trusted context, path/symlink/credential protections and approval-gated writes. Browser/research tools, upload/download, document parsing and artifact management are not yet implemented.
+- The canonical executor factory registers workspace-scoped text read/list/write tools with trusted context, path/symlink/credential protections and approval-gated writes. An end-to-end test proves a plan can pause for approval, resume and write a file. Browser/research tools, upload/download, document parsing and artifact management are not yet implemented.
 - No live inference endpoint is configured or verified in the repository.
 - The approval UI is basic; external side-effect idempotency and independent security review remain outstanding.
 - SQLite is not suitable for multi-process production operation.
