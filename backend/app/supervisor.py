@@ -69,6 +69,7 @@ class PlanTaskExecutor:
             for step in plan.steps
             if str(step.step_id) not in completed
             for dependency in dependencies[str(step.step_id)]
+            if dependency in completed
         }
         if not required_results.issubset(set(results_raw)):
             raise InvalidPlanError("Checkpoint is missing results required by pending dependency steps")
