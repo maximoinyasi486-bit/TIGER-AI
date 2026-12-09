@@ -43,7 +43,7 @@ This matrix makes the product target explicit so the project can track what exis
 
 ## Shared platform foundations
 
-- Model/provider registry, capability-aware routing, fallback and quota/error reporting; authenticated provider status diagnostics expose configured model identity and registered capabilities without secrets, while live connectivity remains explicitly unverified.
+- Model/provider registry, capability-aware routing, fallback and quota/error reporting; authenticated provider status diagnostics expose configured model identity and registered capabilities without secrets and probe the configured model-list endpoint (`reachable`/`unreachable`, five-second cap); chat inference, model quality and quota remain unverified until a real completion smoke test.
 - Task state machine, cancellation, bounded execution budgets and opt-in safe retries for failures guaranteed to precede side effects.
 - Supervisor/planner separated from a typed, allowlisted tool gateway.
 - Explicit approval for destructive, financial, publishing, deployment and secret operations, backed by persisted workspace-scoped requests, redacted arguments and checkpointed decisions.
@@ -78,3 +78,10 @@ At the start of each work session, the agent must read `backend/app/project_blue
 - The OpenAI-compatible adapter rejects invalid URL ports and requires HTTPS when an API key is configured for a non-loopback endpoint; keyless local Ollama HTTP remains supported.
 - Regression coverage and Backend CI run [48356115495](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48356115495) passed **160 tests, 9 warnings**.
 - Live model endpoint connectivity, quota behavior and output quality remain unverified.
+
+
+### Live model endpoint connectivity diagnostics — verified 2026-12-09
+- Authenticated provider status now probes the configured OpenAI-compatible model-list endpoint with a five-second maximum timeout and no redirects.
+- Status reveals only `reachable` or `unreachable`; absent configuration remains `not_checked`. API keys and endpoint URLs are not returned.
+- CI run [48357520262](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48357520262) passed **161 tests, 9 warnings, 6.15 seconds**.
+- Endpoint reachability is not proof of chat-completion inference, model quality, quota availability or production readiness. Live inference and research-proxy network enforcement remain pending.
