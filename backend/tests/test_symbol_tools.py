@@ -38,7 +38,7 @@ def test_symbol_search_filters_names_and_bounds_results(tmp_path):
     context = owner()
     files.write_text(context, "one.py", "class Router:\n    def route(self): pass\n\ndef other(): pass\n")
 
-    result = WorkspacePythonSymbols(files).search(context, query="route", max_symbols=1)
+    result = WorkspacePythonSymbols(files).search(context, query="resolve", max_symbols=1)
 
     assert result["symbol_count"] == 1
     assert result["symbols"][0]["qualified_name"] == "Router.route"
