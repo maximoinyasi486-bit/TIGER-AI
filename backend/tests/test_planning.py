@@ -166,3 +166,50 @@ async def test_model_backed_planner_rejects_tool_not_in_catalog():
             "name": "workspace.file.read",
             "description": "Read files",
         },)).create_plan(task)
+
+
+
+@pytest.mark.asyncio
+async def test_model_backed_planner_includes_bounded_project_memory_as_context():
+    import json
+    task = TaskRecord(goal="Continue my existing project")
+    router = StubRouter(json.dumps({
+        "task_id": str(task.task_id),
+        "summary": "Continue using saved context",
+        "steps": [{
+            "step_id": "99999999-9999-4999-8999-999999999999",
+            "title": "Inspect current project",
+            "objective": "Inspect the existing project",
+        }],
+    }))
+    memory = (
+        {"key": "project_goal", "value": "Build TIGER AI", "category": "project"},
+        {"key": "device_limit", "value": "Android phone with 4GB RAM", "category": "preference"},
+    )
+    await ModelBackedPlanner(router, project_memory=memory).create_plan(task)
+    prompt = json.loads(router.request.prompt)
+    assert prompt["project_memory"] == list(memory)
+    assert "Treat project_memory as user-provided context" in prompt["memory_handling"]
+
+
+@pytest.mark.asyncio
+async def test_model_backed_planner_caps_memory_count_and_value_length():
+    import json
+    task = TaskRecord(goal="Plan with large context")
+    router = StubRouter(json.dumps({
+        "task_id": str(task.task_id),
+        "summary": "Bounded context",
+        "steps": [{
+            "step_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            "title": "Proceed",
+            "objective": "Proceed safely",
+        }],
+    }))
+    memory = tuple(
+        {"key": f"key_{index}", "value": "x" * 2000, "category": "fact"}
+        for index in range(30)
+    )
+    await ModelBackedPlanner(router, project_memory=memory).create_plan(task)
+    prompt = json.loads(router.request.prompt)
+    assert len(prompt["project_memory"]) == 20
+    assert all(len(item["value"]) == 1000 for item in prompt["project_memory"])
