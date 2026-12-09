@@ -267,3 +267,12 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Planner receives only the current user's latest 20 memory entries, capped at 1,000 characters each; prompt labels them untrusted user context.
 - [x] GitHub Actions run [48329903808](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48329903808) passed: **97 passed, 9 warnings, 4.95 seconds**.
 - [ ] Dashboard memory controls, independent privacy/security review and explicit user-facing memory export remain.
+
+
+### Mobile dashboard project memory controls — verified 2026-12-09
+- [x] Added a responsive memory panel to the dashboard with key/value/category and retention selection.
+- [x] Added memory list with expiry dates, per-entry deletion, upsert-by-key and confirmed clear-all.
+- [x] Untrusted memory content is rendered with DOM textContent, not HTML injection.
+- [x] Dashboard tests cover presence of the memory controls and API wiring.
+- [x] GitHub Actions run [48330196162](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48330196162) passed: **97 passed, 9 warnings, 5.07 seconds**.
+- [ ] Independent privacy/security review and export/download remain.
