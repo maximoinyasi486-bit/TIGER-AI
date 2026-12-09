@@ -13,7 +13,7 @@ The target is Manus + Codex capability, delivered in verifiable stages. A roadma
 **Exit criteria:** clean install, API starts, health test passes, CI is green.
 
 ## Phase 1 — Working task workspace
-- [x] Mobile-first dashboard with auth, tasks, plans, events, approvals and authenticated Server-Sent Events (SSE) progress stream; artifacts, accessibility/device testing and deployed worker remain pending.
+- [x] Mobile-first dashboard with auth, tasks, plans, events, approvals, authenticated SSE progress and workspace artifact upload/list/download; accessibility/device testing and deployed worker remain pending.
 - [x] Task create/list/detail APIs.
 - [x] Persistent task state and event history (SQLite single-process foundation).
 - [x] Task lifecycle updated_at, cursor-paginated event history, durable checkpoint storage, failed-task resume and authenticated SSE event replay.
@@ -37,7 +37,7 @@ The target is Manus + Codex capability, delivered in verifiable stages. A roadma
 - [ ] Research and source-verification agent (implemented increments: optional allowlisted DuckDuckGo search, bounded fetch/collect, dependency-scoped evidence dossier and optional model-backed cited synthesis; live proxy/model validation and independent source verification pending).
 - [x] Read-only browser navigation foundation: `browser.open_page` uses the mandatory HTTPS research proxy and exact-host allowlist, with per-task bounded in-memory session history; no cookies, JavaScript, downloads or persistent profiles.
 - [ ] Full interactive browser agent (JavaScript, click/form interaction, downloads, durable profile isolation, and live proxy validation) remains pending.
-- [x] Bounded read-only document extraction foundation for workspace PDF, DOCX and XLSX files; GitHub Actions run `48346227985` passed 138 tests. Upload/download and artifact packaging remain pending.
+- [x] Bounded read-only PDF/DOCX/XLSX extraction plus authenticated workspace artifact upload/list/download; GitHub Actions run `48348463964` passed 151 tests. Generated artifact packaging, conversion/export and OCR remain pending.
 - [x] Typed allowlisted tool gateway with Pydantic argument validation, bounded time/results, approval queue, redaction and authenticated decision API.
 - [ ] Progress streaming, checkpoints, and evidence report.
 
@@ -236,3 +236,10 @@ Deployment requirement: configure `TIGER_AI_AUTH_SECRET` with a random secret of
 ### Document extraction checkpoint — 2026-12-09
 - [x] Workspace document extraction for PDF, DOCX and XLSX passed CI run [48346227985](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48346227985): **138 passed, 9 warnings, 5.94 seconds**.
 - [ ] Upload/download, persistent artifact storage and artifact delivery remain required for the Phase 3 exit criteria.
+
+
+### Workspace artifacts checkpoint — 2026-12-09
+- [x] Authenticated workspace upload/list/download APIs store files under per-workspace directories, enforce 10 MiB per-file and 100-file workspace limits, reject executable/active-content extensions and return downloads as attachments.
+- [x] Mobile dashboard exposes file selection, upload, listing and authenticated download actions.
+- [x] GitHub Actions Backend CI run [48348463964](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48348463964) passed **151 tests, 9 warnings, 6.95 seconds**.
+- [ ] Device/accessibility testing, generated artifact packaging/conversion/export, OCR and deployed worker integration remain open.
