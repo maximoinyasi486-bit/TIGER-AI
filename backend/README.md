@@ -65,11 +65,12 @@ The adapter's CI tests use mocked HTTP transport. They verify request formatting
 - Cooperative SQLite worker with atomic claims, leases, heartbeats, stale-worker fencing and checkpoint recovery.
 - Bounded retries only for `RetryableExecutionError`, which tool adapters may raise only when failure is guaranteed to precede external side effects. Ambiguous timeouts and unclassified exceptions are not retried.
 - Mobile-first dashboard for tasks, plans, events and approvals.
+- Workspace file tools for bounded UTF-8 text read/list/write; writes require explicit approval.
 
 ## Important limitations
 
 - No production worker process supervisor or always-on deployment is included. `TaskWorker.serve()` is a cooperative in-process polling loop.
-- A canonical executor factory is available, but production research/browser/file tools are not yet registered.
+- The canonical executor factory registers workspace-scoped text read/list/write tools with trusted context, path/symlink/credential protections and approval-gated writes. Browser/research tools, upload/download, document parsing and artifact management are not yet implemented.
 - No live inference endpoint is configured or verified in the repository.
 - The approval UI is basic; external side-effect idempotency and independent security review remain outstanding.
 - SQLite is not suitable for multi-process production operation.
