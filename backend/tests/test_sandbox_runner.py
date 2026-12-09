@@ -155,18 +155,13 @@ async def test_test_runner_kills_and_removes_container_after_timeout(tmp_path):
     files.write_text(context, "tests/test_slow.py", "def test_slow(): pass\\n")
     calls = []
 
-    async def handler(request):
+    def handler(request):
         calls.append((request.method, request.url.path))
         if request.url.path.endswith("/containers/create"):
             return docker_response(request, status=201, payload={"Id": "slow-container"})
         if request.url.path.endswith("/start"):
             return docker_response(request, status=204)
-        if request.url.path.endswith("/wait"):
-            await asyncio.sleep(2)
-            return docker_response(request, payload={"StatusCode": 0})
-        if request.url.path.endswith("/kill"):
-            return docker_response(request, status=204)
-        if request.method == "DELETE":
+        if request.url.path.endswith("/kill") or request.method == "DELETE":
             return docker_response(request, status=204)
         raise AssertionError(request.url)
 
@@ -176,6 +171,14 @@ async def test_test_runner_kills_and_removes_container_after_timeout(tmp_path):
         timeout=5,
     ) as client:
         runner = DockerSandboxRunner(files, socket_path="/var/run/docker.sock", image="sandbox:1", client=client)
+        original_request = runner._request
+
+        async def slow_wait(http_client, method, path, *, json_body=None):
+            if path.endswith("/wait?condition=not-running"):
+                await asyncio.sleep(2)
+            return await original_request(http_client, method, path, json_body=json_body)
+
+        runner._request = slow_wait
         result = await runner.run(context, "tests/test_slow.py", timeout_seconds=1)
 
     assert result["status"] == "timeout"
