@@ -274,6 +274,12 @@
           "id": "pr_review",
           "name": "Diff review and pull-request creation",
           "status": "not_started"
+        },
+        {
+          "id": "workspace_code_search",
+          "name": "Bounded source-code search in authenticated workspaces",
+          "status": "in_progress",
+          "note": "Added coding.code.search with typed arguments, trusted workspace context, bounded source-file scanning, line-numbered matches, and exclusions for credentials, symlinks, generated folders and oversized files. This is workspace-local groundwork only; GitHub repository connection, repository checkout/import and remote branch editing remain unimplemented."
         }
       ],
       "exit_criteria": [
