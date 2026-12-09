@@ -49,7 +49,7 @@ class WorkspacePythonSymbols:
                     continue
                 name = node.name
                 qualified = f"{parent}.{name}" if parent else name
-                if not needle or needle in qualified.casefold():
+                if not needle or needle in name.casefold() or ("." in needle and needle in qualified.casefold()):
                     symbols.append({
                         "path": relative,
                         "name": name,
