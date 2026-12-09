@@ -131,7 +131,7 @@
           "id": "mobile_dashboard",
           "name": "Mobile-first task dashboard",
           "status": "in_progress",
-          "note": "Responsive dashboard served at / supports account registration/login/logout, task creation/list/detail/events, model-backed plan generation, cancellation, checkpoint resume and approve/reject actions. Authenticated SSE progress streaming uses durable event cursors, reconnects after interruption, renders untrusted values as text and rechecks session revocation while connected. CI run 48334926876 passed 109 tests. Artifacts, accessibility/device testing and deployed worker integration remain outstanding."
+          "note": "Responsive dashboard served at / supports registration/login/logout, task creation/list/detail/events, model-backed plan generation, cancellation, checkpoint resume, approve/reject actions, authenticated SSE with durable cursors/reconnect, and workspace artifact upload/list/download. CI run 48348463964 passed 151 tests including artifact API, tenant-isolation and dashboard-control tests. Richer logs, accessibility/device testing and deployed worker integration remain outstanding."
         },
         {
           "id": "identity",
@@ -221,7 +221,7 @@
           "id": "file_tools",
           "name": "Document and file processing tools",
           "status": "in_progress",
-          "note": "Workspace-scoped UTF-8 text read/list/write tools are registered with traversal, absolute path, symlink, credential-file and size protections; writes require durable approval. Added typed read-only workspace.document.read for PDF, DOCX and XLSX extraction with bounded input/output/pages/paragraphs/sheets/rows/columns/cells and archive expansion checks; macros and embedded code are never executed and extracted content is marked untrusted. GitHub Actions run 48346227985 passed 138 tests (9 warnings, 5.94 seconds). Upload/download, persistent artifact storage, conversion/export and OCR remain outstanding."
+          "note": "Workspace-scoped UTF-8 text read/list/write tools are registered with traversal, absolute path, symlink, credential-file and size protections; writes require durable approval. Added typed read-only workspace.document.read for bounded PDF, DOCX and XLSX extraction with archive expansion checks; macros and embedded code are never executed and extracted content is marked untrusted. Added workspace artifact storage plus authenticated upload/list/download APIs and dashboard controls: per-file 10 MiB, 100 artifacts/workspace, safe filename and extension allowlist, attachment-only downloads, no execution. GitHub Actions run 48348463964 passed 151 tests (9 warnings, 6.95 seconds). Generated report packaging, conversion/export and OCR remain outstanding."
         },
         {
           "id": "tool_gateway",
