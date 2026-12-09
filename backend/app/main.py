@@ -4,6 +4,7 @@ from datetime import datetime,timezone
 from pathlib import Path
 from uuid import UUID
 from fastapi import Depends,FastAPI,HTTPException,Query,Request
+from fastapi.responses import FileResponse
 from .auth import LoginRequest,RegisterRequest,UserRecord,hash_password,issue_token,require_user,verify_password
 from .tasking import CheckpointCreate,TaskCheckpoint,TaskCreate,TaskRecord,TaskStatus,transition_task
 from .approvals import ApprovalDecision,ApprovalRequest
@@ -28,6 +29,9 @@ def verify_active_user(user,store):
  version=store.get_token_version(user.user_id,user.workspace_id)
  if version is None:raise HTTPException(status_code=401,detail="Account no longer exists")
  if version!=user.token_version:raise HTTPException(status_code=401,detail="Session has been revoked")
+@app.get("/",include_in_schema=False)
+async def dashboard():
+ return FileResponse(Path(__file__).with_name("static")/"dashboard.html",media_type="text/html")
 @app.get("/health")
 async def health():return {"status":"ok","service":"tiger-ai-api","version":"0.5.0"}
 @app.get("/project/blueprint")
