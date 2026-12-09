@@ -311,3 +311,10 @@ Deployment requirement: configure `TIGER_AI_AUTH_SECRET` with a random secret of
 - [x] Added read-only `coding.symbols.search` to discover Python classes, functions, async functions and class methods with line numbers using AST parsing only.
 - [x] Search is bounded and skips secrets, symlinks, generated directories and oversized files; no module imports or code execution.
 - [x] Backend CI run [48390761469](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48390761469) passed **186 tests, 9 warnings, 7.69 seconds**.
+
+
+### Approval-gated draft pull requests — 2026-12-09
+- [x] Added `github.repo.pull_request.create` for token-enabled installations. The source is fixed to the trusted task's `tiger-ai/<task UUID>` branch; the target is fixed to the repository default branch.
+- [x] PR creation is classified high-impact and requires explicit user approval. It creates **draft** PRs only; no merge, publish or main-branch write is performed.
+- [x] API capability status exposes whether draft PR creation is registered.
+- [ ] CI validation and live GitHub API validation pending. Live creation requires the server-side GitHub token and repository permissions.
