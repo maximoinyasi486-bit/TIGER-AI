@@ -47,6 +47,12 @@ class PlanTaskExecutor:
 
         known = {str(step.step_id) for step in plan.steps}
         completed = set(completed_raw)
+        approved_raw = state.get("approved_steps", [])
+        if not isinstance(approved_raw, list) or any(not isinstance(item, str) for item in approved_raw):
+            raise InvalidPlanError("Checkpoint contains invalid approval state")
+        approved_steps = set(approved_raw)
+        if not approved_steps.issubset(known):
+            raise InvalidPlanError("Checkpoint contains an approval for an unknown plan step")
         if not completed.issubset(known) or set(results_raw) != completed:
             raise InvalidPlanError("Checkpoint step results do not match completed plan steps")
         dependencies = {str(step.step_id): {str(dep) for dep in step.depends_on} for step in plan.steps}
@@ -71,17 +77,32 @@ class PlanTaskExecutor:
             spec = specs.get(step.tool_name)
             if spec is None:
                 raise InvalidPlanError(f"Plan requested unregistered tool '{step.tool_name}'")
-            if step.requires_approval:
-                raise ApprovalRequired(f"Plan step '{step.title}' requires explicit user approval")
-            if spec.requires_approval or spec.risk is RiskLevel.HIGH_IMPACT:
-                raise ApprovalRequired(f"Tool '{step.tool_name}' requires explicit user approval")
+            needs_approval = (
+                step.requires_approval
+                or spec.requires_approval
+                or spec.risk is RiskLevel.HIGH_IMPACT
+            )
+            is_approved = str(step.step_id) in approved_steps
+            if needs_approval and not is_approved:
+                context.checkpoint({
+                    "completed_steps": sorted(completed),
+                    "step_results": results_raw,
+                    "approved_steps": sorted(approved_steps),
+                })
+                raise ApprovalRequired(
+                    f"Plan step '{step.title}' requires explicit user approval",
+                    tool_name=step.tool_name,
+                    step_id=str(step.step_id),
+                    title=step.title,
+                    arguments=step.tool_arguments,
+                )
 
             context.tracker.consume_step()
             context.tracker.consume_tool_call()
             result = await self._gateway.invoke(
                 step.tool_name,
                 step.tool_arguments,
-                approved=False,
+                approved=is_approved,
                 step_requires_approval=step.requires_approval,
             )
             if not isinstance(result, dict):
