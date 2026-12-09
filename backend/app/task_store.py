@@ -174,6 +174,18 @@ class SQLiteTaskStore:
   if row is None:raise CheckpointNotFoundError(str(checkpoint_id))
   return TaskCheckpoint(checkpoint_id=row["checkpoint_id"],task_id=row["task_id"],sequence=row["sequence"],state=json.loads(row["state_json"]),created_at=row["created_at"])
 
+ def consume_approval(self,tid,uid,wid,step_id,tool_name,arguments):
+  """Consume an exact, owner-approved tool action once before dispatch."""
+  now=datetime.now(timezone.utc)
+  encoded=json.dumps(arguments,separators=(",",":"),sort_keys=True,ensure_ascii=False)
+  with self._connect() as c:
+   c.execute("BEGIN IMMEDIATE")
+   row=c.execute("SELECT approval_id FROM task_approvals WHERE task_id=? AND owner_user_id=? AND workspace_id=? AND step_id=? AND tool_name=? AND arguments_json=? AND status=? ORDER BY created_at DESC LIMIT 1",(str(tid),str(uid),str(wid),str(step_id),tool_name,encoded,ApprovalStatus.APPROVED.value)).fetchone()
+   if row is None:return False
+   cur=c.execute("UPDATE task_approvals SET status=?,resolved_at=? WHERE approval_id=? AND status=?",(ApprovalStatus.CONSUMED.value,now.isoformat(),row["approval_id"],ApprovalStatus.APPROVED.value))
+   if cur.rowcount!=1:return False
+   c.execute("INSERT INTO task_events(task_id,event_type,payload,created_at) VALUES(?,?,?,?)",(str(tid),"task.approval.consumed",json.dumps({"approval_id":row["approval_id"],"step_id":str(step_id),"tool_name":tool_name}),now.isoformat()))
+   return True
  def save_plan(self,plan,uid,wid,created_at):
   """Persist a validated plan only while its task remains queued."""
   payload=plan.model_dump_json()
@@ -205,7 +217,7 @@ class SQLiteTaskStore:
   """Atomically pause a leased task and create a redacted pending approval."""
   if not approval.step_id or not approval.tool_name:raise ValueError("Approval request is missing its plan step or tool")
   arguments=self._redact_approval_arguments(approval.arguments)
-  arguments_json=json.dumps(arguments,separators=(",",":"),ensure_ascii=False)
+  arguments_json=json.dumps(arguments,separators=(",",":"),sort_keys=True,ensure_ascii=False)
   if len(arguments_json.encode("utf-8"))>65536:raise ValueError("Approval arguments exceed 64 KiB")
   request=ApprovalRequest(task_id=task.task_id,step_id=approval.step_id,tool_name=approval.tool_name,title=approval.title or approval.tool_name,arguments=arguments,status=ApprovalStatus.PENDING,created_at=created_at)
   payload=task.model_dump_json()
@@ -240,19 +252,10 @@ class SQLiteTaskStore:
    task=TaskRecord.model_validate_json(task_row["payload"])
    if task.status!=TaskStatus.WAITING_APPROVAL:raise ValueError("Task is no longer waiting for approval")
    if approved:
-    cp_row=c.execute("SELECT * FROM task_checkpoints WHERE task_id=? ORDER BY sequence DESC LIMIT 1",(row["task_id"],)).fetchone()
+    cp_row=c.execute("SELECT checkpoint_id FROM task_checkpoints WHERE task_id=? ORDER BY sequence DESC LIMIT 1",(row["task_id"],)).fetchone()
     if cp_row is None:raise CheckpointNotFoundError("Approval task has no recovery checkpoint")
-    state=json.loads(cp_row["state_json"])
-    approved_steps=state.get("approved_steps",[])
-    if not isinstance(approved_steps,list):raise ValueError("Checkpoint approval state is invalid")
-    if row["step_id"] not in approved_steps:approved_steps.append(row["step_id"])
-    state["approved_steps"]=approved_steps
-    sequence=int(c.execute("SELECT COALESCE(MAX(sequence),0)+1 AS n FROM task_checkpoints WHERE task_id=?",(row["task_id"],)).fetchone()["n"])
-    checkpoint=TaskCheckpoint(task_id=task.task_id,sequence=sequence,state=state,created_at=now)
-    c.execute("INSERT INTO task_checkpoints VALUES(?,?,?,?,?)",(str(checkpoint.checkpoint_id),str(task.task_id),sequence,json.dumps(state,separators=(",",":"),ensure_ascii=False),now.isoformat()))
-    task=transition_task(task,TaskStatus.QUEUED).model_copy(update={"resume_checkpoint_id":checkpoint.checkpoint_id})
+    task=transition_task(task,TaskStatus.QUEUED).model_copy(update={"resume_checkpoint_id":UUID(cp_row["checkpoint_id"])})
     event="task.approval.approved"
-    c.execute("INSERT INTO task_events(task_id,event_type,payload,created_at) VALUES(?,?,?,?)",(str(task.task_id),"task.checkpoint.created",checkpoint.model_dump_json(),now.isoformat()))
    else:
     task=transition_task(task,TaskStatus.CANCELLED)
     event="task.approval.rejected"
