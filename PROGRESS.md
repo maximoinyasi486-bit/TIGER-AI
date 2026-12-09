@@ -405,5 +405,5 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Registered `research.publish_report` when both a model synthesis provider and workspace artifact store are configured.
 - [x] The publisher accepts only completed declared dossier/synthesis dependencies and checks every report citation against the dossier before producing a Markdown file.
 - [x] Saving is approval-gated; the generated file uses existing workspace isolation, 48 KiB bound, SHA-256 metadata and authenticated artifact download.
-- [ ] CI run `48353765603` exposed two test setup errors (missing test import and approval flag in a negative-path test); both test fixes are committed. The replacement CI result is pending.
+- [x] Initial CI run `48353765603` exposed test setup issues; both were corrected. Final Backend CI run [48354174045](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48354174045) passed: **158 passed, 9 warnings, 7.74 seconds**.
 - [ ] No claim of independent fact verification or live model/provider connectivity is made.
