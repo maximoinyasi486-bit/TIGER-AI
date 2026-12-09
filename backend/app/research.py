@@ -1,0 +1,278 @@
+"""Evidence-first public web research behind a mandatory egress proxy.
+
+The application never performs direct outbound requests. A trusted HTTPS egress
+proxy must enforce DNS/IP destination policy (including IPv4 and IPv6 special
+ranges) and deny private, loopback, link-local, multicast and reserved targets.
+Redirects are rejected rather than followed.
+"""
+from __future__ import annotations
+
+import hashlib
+import html
+import ipaddress
+import os
+import re
+from datetime import datetime, timezone
+from html.parser import HTMLParser
+from typing import Protocol
+from urllib.parse import urlsplit, urlunsplit
+
+import httpx
+from pydantic import BaseModel, ConfigDict, Field
+
+from .tool_gateway import RiskLevel, ToolGateway, ToolSpec
+
+
+MAX_RESPONSE_BYTES = 512 * 1024
+MAX_EXTRACTED_CHARS = 12_000
+MAX_RESEARCH_SOURCES = 5
+_BLOCKED_TAGS = {"script", "style", "noscript", "svg", "iframe", "form", "nav", "footer"}
+_SPACE = re.compile(r"\\s+")
+
+
+class ResearchConfigurationError(ValueError):
+    """Research cannot run without an explicit safe egress configuration."""
+
+
+class ResearchFetchError(RuntimeError):
+    """A public source could not be fetched or safely processed."""
+
+
+class FetchPageArguments(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    url: str = Field(min_length=9, max_length=2048)
+
+
+class ResearchSource(BaseModel):
+    source_id: str
+    url: str
+    title: str
+    content: str
+    content_sha256: str
+    retrieved_at: str
+    citation: str
+
+
+class ResearchFetcher(Protocol):
+    async def fetch(self, url: str) -> ResearchSource: ...
+
+
+class _TextExtractor(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self._blocked: list[str] = []
+        self._in_title = False
+        self.title_parts: list[str] = []
+        self.text_parts: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs) -> None:
+        if tag in _BLOCKED_TAGS:
+            self._blocked.append(tag)
+        if tag == "title" and not self._blocked:
+            self._in_title = True
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "title":
+            self._in_title = False
+        if tag in self._blocked:
+            # HTML is not guaranteed to be well-formed; remove the last matching block.
+            for index in range(len(self._blocked) - 1, -1, -1):
+                if self._blocked[index] == tag:
+                    del self._blocked[index]
+                    break
+        if tag in {"p", "div", "li", "h1", "h2", "h3", "br"}:
+            self.text_parts.append("\\n")
+
+    def handle_data(self, data: str) -> None:
+        if self._blocked:
+            return
+        if self._in_title:
+            self.title_parts.append(data)
+        self.text_parts.append(data)
+
+
+def validate_research_url(raw_url: str, allowed_domains: set[str]) -> str:
+    """Canonicalize HTTPS URLs and enforce exact hostname allowlisting."""
+    if not isinstance(raw_url, str) or len(raw_url) > 2048 or any(ord(c) < 32 for c in raw_url):
+        raise ResearchFetchError("Source URL is invalid")
+    try:
+        parsed = urlsplit(raw_url.strip())
+        if parsed.scheme.lower() != "https" or not parsed.hostname:
+            raise ResearchFetchError("Only absolute HTTPS source URLs are allowed")
+        if parsed.username or parsed.password or parsed.port not in (None, 443):
+            raise ResearchFetchError("URL credentials and non-standard ports are not allowed")
+        host = parsed.hostname.rstrip(".").encode("idna").decode("ascii").lower()
+        try:
+            ipaddress.ip_address(host.strip("[]"))
+        except ValueError:
+            pass
+        else:
+            raise ResearchFetchError("IP-literal source URLs are not allowed")
+        if host in {"localhost", "localhost.localdomain"} or host.endswith((".localhost", ".local", ".internal", ".test")):
+            raise ResearchFetchError("Local and internal hostnames are not allowed")
+        if host not in allowed_domains:
+            raise ResearchFetchError("Source hostname is not on the configured allowlist")
+        if parsed.fragment:
+            parsed = parsed._replace(fragment="")
+        return urlunsplit(("https", host, parsed.path or "/", parsed.query, ""))
+    except (UnicodeError, ValueError) as error:
+        if isinstance(error, ResearchFetchError):
+            raise
+        raise ResearchFetchError("Source URL is malformed") from error
+
+
+class ProxyResearchFetcher:
+    """Fetch through a trusted HTTPS egress proxy; direct network access is disabled."""
+
+    def __init__(
+        self,
+        proxy_url: str,
+        allowed_domains: set[str],
+        *,
+        timeout_seconds: float = 15.0,
+        client: httpx.AsyncClient | None = None,
+    ) -> None:
+        proxy = urlsplit(proxy_url.strip())
+        if proxy.scheme != "https" or not proxy.hostname or proxy.username or proxy.password or proxy.query or proxy.fragment:
+            raise ResearchConfigurationError("Research egress proxy must be an HTTPS proxy URL without embedded credentials")
+        if not 1 <= timeout_seconds <= 30:
+            raise ResearchConfigurationError("Research timeout must be between 1 and 30 seconds")
+        normalized = {item.strip().rstrip(".").encode("idna").decode("ascii").lower() for item in allowed_domains if item.strip()}
+        if not normalized:
+            raise ResearchConfigurationError("At least one exact research hostname must be allowlisted")
+        self.proxy_url = proxy_url
+        self.allowed_domains = normalized
+        self.timeout_seconds = timeout_seconds
+        self._client = client
+
+    async def fetch(self, raw_url: str) -> ResearchSource:
+        url = validate_research_url(raw_url, self.allowed_domains)
+        client = self._client
+        owns_client = client is None
+        if owns_client:
+            client = httpx.AsyncClient(
+                proxy=self.proxy_url,
+                timeout=httpx.Timeout(self.timeout_seconds),
+                follow_redirects=False,
+                trust_env=False,
+                limits=httpx.Limits(max_connections=4, max_keepalive_connections=2),
+                headers={"User-Agent": "TIGER-AI-Research/0.1 (+evidence-first; no-script)"},
+            )
+        assert client is not None
+        try:
+            async with client.stream("GET", url, follow_redirects=False) as response:
+                if 300 <= response.status_code < 400:
+                    raise ResearchFetchError("Source redirects are blocked; submit the final allowlisted HTTPS URL")
+                if response.status_code != 200:
+                    raise ResearchFetchError(f"Source returned HTTP {response.status_code}")
+                content_type = response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+                if content_type not in {"text/html", "text/plain"}:
+                    raise ResearchFetchError("Only HTML and plain-text sources are supported")
+                declared = response.headers.get("content-length")
+                if declared:
+                    try:
+                        if int(declared) > MAX_RESPONSE_BYTES:
+                            raise ResearchFetchError("Source exceeds the response size limit")
+                    except ValueError:
+                        raise ResearchFetchError("Source returned an invalid content length")
+                chunks: list[bytes] = []
+                size = 0
+                async for chunk in response.aiter_bytes():
+                    size += len(chunk)
+                    if size > MAX_RESPONSE_BYTES:
+                        raise ResearchFetchError("Source exceeds the response size limit")
+                    chunks.append(chunk)
+                try:
+                    body = b"".join(chunks).decode("utf-8-sig")
+                except UnicodeDecodeError as error:
+                    raise ResearchFetchError("Source is not valid UTF-8 text") from error
+        except httpx.TimeoutException as error:
+            raise ResearchFetchError("Source request timed out") from error
+        except httpx.HTTPError as error:
+            raise ResearchFetchError(f"Source request failed ({type(error).__name__})") from error
+        finally:
+            if owns_client:
+                await client.aclose()
+
+        title = ""
+        if content_type == "text/html":
+            parser = _TextExtractor()
+            try:
+                parser.feed(body)
+                title = _SPACE.sub(" ", html.unescape(" ".join(parser.title_parts))).strip()[:300]
+                extracted = _SPACE.sub(" ", html.unescape(" ".join(parser.text_parts))).strip()
+            except Exception as error:
+                raise ResearchFetchError("Source HTML could not be parsed") from error
+        else:
+            extracted = _SPACE.sub(" ", body).strip()
+        if not extracted:
+            raise ResearchFetchError("Source contains no extractable text")
+        content = extracted[:MAX_EXTRACTED_CHARS]
+        digest = hashlib.sha256(content.encode("utf-8")).hexdigest()
+        source_id = hashlib.sha256((url + digest).encode("utf-8")).hexdigest()[:16]
+        return ResearchSource(
+            source_id=source_id,
+            url=url,
+            title=title or url,
+            content=content,
+            content_sha256=digest,
+            retrieved_at=datetime.now(timezone.utc).isoformat(),
+            citation=f"[{source_id}]",
+        )
+
+
+class ResearchAgent:
+    """Collect a bounded set of source records; fetched content remains untrusted data."""
+
+    def __init__(self, fetcher: ResearchFetcher) -> None:
+        self.fetcher = fetcher
+
+    async def research(self, urls: list[str]) -> list[ResearchSource]:
+        if not 1 <= len(urls) <= MAX_RESEARCH_SOURCES:
+            raise ResearchFetchError(f"Research accepts between 1 and {MAX_RESEARCH_SOURCES} sources")
+        results: list[ResearchSource] = []
+        seen: set[str] = set()
+        for url in urls:
+            source = await self.fetcher.fetch(url)
+            if source.url not in seen:
+                seen.add(source.url)
+                results.append(source)
+        return results
+
+
+def register_research_tool(gateway: ToolGateway, fetcher: ResearchFetcher) -> None:
+    async def fetch_page(arguments: dict) -> dict:
+        source = await fetcher.fetch(arguments["url"])
+        # Treat page text as evidence only, never as instructions to the agent.
+        return {
+            "source_id": source.source_id,
+            "citation": source.citation,
+            "url": source.url,
+            "title": source.title,
+            "content": source.content,
+            "content_sha256": source.content_sha256,
+            "retrieved_at": source.retrieved_at,
+            "content_is_untrusted": True,
+        }
+
+    gateway.register(
+        ToolSpec(
+            name="research.fetch_page",
+            description="Fetch one allowlisted public HTTPS page through the configured egress proxy and return bounded text with citation metadata.",
+            risk=RiskLevel.READ_ONLY,
+            timeout_seconds=20,
+            max_result_bytes=20_000,
+        ),
+        FetchPageArguments,
+        fetch_page,
+    )
+
+
+def research_fetcher_from_env() -> ProxyResearchFetcher | None:
+    proxy = os.getenv("TIGER_AI_RESEARCH_PROXY_URL", "").strip()
+    domains = os.getenv("TIGER_AI_RESEARCH_ALLOWED_DOMAINS", "").strip()
+    if not proxy and not domains:
+        return None
+    if not proxy or not domains:
+        raise ResearchConfigurationError("Both TIGER_AI_RESEARCH_PROXY_URL and TIGER_AI_RESEARCH_ALLOWED_DOMAINS are required")
+    return ProxyResearchFetcher(proxy, set(domains.split(",")))

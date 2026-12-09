@@ -17,6 +17,7 @@ from .workspace_files import register_workspace_file_tools
 from .worker import TaskWorker
 from .supervisor import create_plan_task_executor
 from .memory import MemoryCreate,ProjectMemory
+from .research import research_fetcher_from_env,register_research_tool
 app=FastAPI(title="TIGER AI API",description="Manus + Codex autonomous agent platform",version="0.5.0")
 @app.on_event("startup")
 async def initialize_task_store():
@@ -25,6 +26,10 @@ async def initialize_task_store():
  if getattr(app.state,"tool_gateway",None) is None:
   gateway=ToolGateway()
   register_workspace_file_tools(gateway,os.getenv("TIGER_AI_WORKSPACE_ROOT"))
+  research_fetcher=research_fetcher_from_env()
+  if research_fetcher is not None:
+   register_research_tool(gateway,research_fetcher)
+  app.state.research_fetcher=research_fetcher
   app.state.tool_gateway=gateway
  if os.getenv("TIGER_AI_ENABLE_WORKER","").strip().lower()=="true" and getattr(app.state,"worker_task",None) is None:
   poll_seconds=float(os.getenv("TIGER_AI_WORKER_POLL_SECONDS","0.5"))

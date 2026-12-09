@@ -276,3 +276,12 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Dashboard tests cover presence of the memory controls and API wiring.
 - [x] GitHub Actions run [48330196162](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48330196162) passed: **97 passed, 9 warnings, 5.07 seconds**.
 - [ ] Independent privacy/security review and export/download remain.
+
+
+## Research tool foundation — 2026-12-09
+- [x] Added `backend/app/research.py` with exact-host HTTPS allowlisting, URL canonicalization, IP-literal/local-host rejection and mandatory HTTPS egress proxy configuration.
+- [x] Added a typed read-only `research.fetch_page` tool to the existing ToolGateway. It is exposed to planning only when both `TIGER_AI_RESEARCH_PROXY_URL` and `TIGER_AI_RESEARCH_ALLOWED_DOMAINS` are configured.
+- [x] Fetches reject redirects, unsupported content types, invalid UTF-8, timeouts and responses over 512 KiB; HTML extraction ignores script/style/iframe/form/nav/footer/svg content and limits returned text to 12,000 characters.
+- [x] Each source carries canonical URL, title, retrieval timestamp, stable citation identifier, SHA-256 content hash and `content_is_untrusted=true`.
+- [ ] No direct outbound-network fallback exists. The HTTPS egress proxy must enforce DNS/IP egress denial for private, loopback, link-local, multicast and reserved IPv4/IPv6 destinations; this deployment control and live connectivity are not independently verified.
+- [ ] Multi-source research synthesis, source cross-checking, final report packaging, artifact persistence and isolated browser sessions remain incomplete.

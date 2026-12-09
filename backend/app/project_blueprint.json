@@ -208,7 +208,8 @@
         {
           "id": "research_agent",
           "name": "Research and source-verification agent",
-          "status": "not_started"
+          "status": "in_progress",
+          "note": "Added a typed research.fetch_page gateway tool with exact HTTPS hostname allowlisting, redirect rejection, HTML/plain-text extraction, 512 KiB response and 12,000-character content bounds, citations and content hashes. It is registered only when both TIGER_AI_RESEARCH_PROXY_URL and TIGER_AI_RESEARCH_ALLOWED_DOMAINS are configured. The HTTPS egress proxy must enforce DNS/IP egress denial for private, loopback, link-local, multicast and reserved IPv4/IPv6 destinations; no direct-network fallback is permitted. Multi-source synthesis, independent proxy verification and live connectivity remain outstanding."
         },
         {
           "id": "browser_agent",

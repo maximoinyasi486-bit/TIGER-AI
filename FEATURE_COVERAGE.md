@@ -12,7 +12,7 @@ This matrix makes the product target explicit so the project can track what exis
 | M01 | Natural-language goal intake and clarification | 1 | Planned |
 | M02 | Structured plans, subtasks, dependencies and acceptance criteria | 2 | In progress (model-backed JSON planning, dependency validation, workspace persistence, dependency-aware supervisor execution and checkpoint resume tested; live inference and production tool registrations pending) |
 | M03 | Browser automation with isolated sessions and domain permissions | 3 | Planned |
-| M04 | Web research, citations and source verification | 3 | Planned |
+| M04 | Web research, citations and source verification | 3 | In progress (typed research.fetch_page tool, exact HTTPS host allowlist, egress-proxy-only networking, redirect rejection, bounded extraction and citation/hash metadata; live proxy validation and multi-source synthesis pending) |
 | M05 | File upload/download, parsing, transformation and artifact generation | 3 | In progress (workspace-scoped UTF-8 read/list/write tools with path/symlink/credential protections and approval-gated writes verified end-to-end through the in-process worker; upload/download and artifact management pending) |
 | M06 | Spreadsheet, data analysis, charts and reports | 7 | Planned |
 | M07 | External app connectors/plugins with scoped permissions | 7 | Planned |
@@ -21,7 +21,7 @@ This matrix makes the product target explicit so the project can track what exis
 | M10 | Workspaces, collaboration and task handoff | 6 | Planned |
 | M11 | Human approval queue for sensitive actions | 3 | In progress (authenticated approval queue and decision API, argument redaction, checkpointed resume/reject, exact-argument one-time consumption and replay protection tested; mobile approval UI pending) |
 | M12 | User/project memory, retention and deletion controls | 2 | Verified (authenticated user/workspace-scoped CRUD, tenant isolation, bounded retention, expiry cleanup, credential-like value rejection, bounded planner-context injection and mobile dashboard save/list/delete/clear controls; CI runs 48329903808 and 48330196162 passed; independent privacy review and export remain) |
-| M13 | Evidence-backed deliverables, citations, logs and limitations | 3 | Planned |
+| M13 | Evidence-backed deliverables, citations, logs and limitations | 3 | In progress (source URL/title, retrieval timestamp, citation ID and content hash returned with untrusted extracted text; final report synthesis and artifact packaging pending) |
 
 ## Codex-style software engineering
 
