@@ -8,6 +8,8 @@ from __future__ import annotations
 import asyncio
 import os
 import re
+import shutil
+import tempfile
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -22,6 +24,10 @@ from .workspace_files import WorkspaceFileService
 
 MAX_TEST_TIMEOUT_SECONDS = 120
 MAX_LOG_BYTES = 24_000
+MAX_SNAPSHOT_FILES = 2_000
+MAX_SNAPSHOT_FILE_BYTES = 2 * 1024 * 1024
+MAX_SNAPSHOT_TOTAL_BYTES = 50 * 1024 * 1024
+_IGNORED_SNAPSHOT_DIRS = {".git", ".venv", "venv", "node_modules", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "dist", "build", "target", "vendor"}
 _TEST_PATH = re.compile(r"^tests(?:/[A-Za-z0-9_.-]+)*$")
 _DOCKER_API_VERSION = "v1.45"
 
@@ -83,6 +89,53 @@ class DockerSandboxRunner:
             raise PermissionError("Nested test directories are not accepted as a test root")
         return root
 
+    def _copy_workspace_snapshot(self, source: Path, destination: Path) -> tuple[int, int]:
+        """Copy only bounded, non-sensitive regular files into a disposable mount."""
+        files_copied = 0
+        bytes_copied = 0
+        for current, directories, filenames in os.walk(source, topdown=True, followlinks=False):
+            current_path = Path(current)
+            safe_directories = []
+            for name in sorted(directories):
+                candidate = current_path / name
+                relative = candidate.relative_to(source)
+                if name.lower() in _IGNORED_SNAPSHOT_DIRS or self._files._is_sensitive(relative):
+                    continue
+                if candidate.is_symlink():
+                    continue
+                safe_directories.append(name)
+                (destination / relative).mkdir(parents=True, exist_ok=True)
+            directories[:] = safe_directories
+
+            for name in sorted(filenames):
+                candidate = current_path / name
+                relative = candidate.relative_to(source)
+                if candidate.is_symlink() or self._files._is_sensitive(relative):
+                    continue
+                try:
+                    metadata = candidate.stat()
+                except OSError:
+                    continue
+                if not candidate.is_file():
+                    continue
+                if metadata.st_size > MAX_SNAPSHOT_FILE_BYTES:
+                    raise ValueError(f"Workspace file exceeds the {MAX_SNAPSHOT_FILE_BYTES}-byte sandbox snapshot limit")
+                files_copied += 1
+                bytes_copied += metadata.st_size
+                if files_copied > MAX_SNAPSHOT_FILES or bytes_copied > MAX_SNAPSHOT_TOTAL_BYTES:
+                    raise ValueError("Workspace exceeds the bounded sandbox snapshot limits")
+                target = destination / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(candidate, target)
+                os.chmod(target, 0o444)
+
+        for current, directories, _ in os.walk(destination, topdown=False):
+            for name in directories:
+                os.chmod(Path(current) / name, 0o755)
+            os.chmod(current, 0o755)
+        os.chmod(destination, 0o755)
+        return files_copied, bytes_copied
+
     async def _request(
         self, client: httpx.AsyncClient, method: str, path: str, *,
         json_body: dict[str, Any] | None = None,
@@ -96,6 +149,8 @@ class DockerSandboxRunner:
         self, context: dict[str, Any], path: str = "tests", timeout_seconds: int = 60,
     ) -> dict[str, Any]:
         workspace_root = self._validate_test_path(context, path)
+        snapshot = tempfile.TemporaryDirectory(prefix="tiger-ai-sandbox-")
+        snapshot_root = Path(snapshot.name)
         container_id: str | None = None
         created = False
         client = self._client
@@ -108,6 +163,7 @@ class DockerSandboxRunner:
                 timeout=httpx.Timeout(10.0, read=timeout_seconds + 10),
             )
         try:
+            self._copy_workspace_snapshot(workspace_root, snapshot_root)
             create = await self._request(
                 client,
                 "POST",
@@ -136,7 +192,7 @@ class DockerSandboxRunner:
                         "Tmpfs": {"/tmp": "rw,noexec,nosuid,nodev,size=64m"},
                         "Mounts": [{
                             "Type": "bind",
-                            "Source": str(workspace_root),
+                            "Source": str(snapshot_root),
                             "Target": "/workspace",
                             "ReadOnly": True,
                             "BindOptions": {"Propagation": "rprivate"},
@@ -158,7 +214,10 @@ class DockerSandboxRunner:
                     timeout=timeout_seconds,
                 )
             except asyncio.TimeoutError:
-                await self._request(client, "POST", f"/containers/{quote(container_id, safe='')}/kill")
+                try:
+                    await self._request(client, "POST", f"/containers/{quote(container_id, safe='')}/kill")
+                except Exception:
+                    pass
                 return {
                     "status": "timeout",
                     "exit_code": None,
@@ -192,6 +251,7 @@ class DockerSandboxRunner:
                 except Exception:
                     # Cleanup is best effort; never mask the primary execution result.
                     pass
+            snapshot.cleanup()
             if owns_client:
                 await client.aclose()
 
