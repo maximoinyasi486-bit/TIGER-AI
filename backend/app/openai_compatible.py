@@ -128,6 +128,39 @@ class OpenAICompatibleProvider:
         except httpx.HTTPError:
             return "unreachable"
 
+    async def list_available_models(self) -> list[str]:
+        """Return provider-advertised model IDs, without exposing response metadata."""
+        endpoint = (
+            f"{self.base_url}/models"
+            if urlsplit(self.base_url).path.rstrip("/").endswith("/v1")
+            else f"{self.base_url}/v1/models"
+        )
+        headers = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
+        try:
+            if self._client is not None:
+                response = await self._client.get(
+                    endpoint, headers=headers, timeout=min(self.timeout_seconds, 10.0),
+                    follow_redirects=False,
+                )
+            else:
+                async with httpx.AsyncClient(
+                    timeout=min(self.timeout_seconds, 10.0), follow_redirects=False,
+                ) as client:
+                    response = await client.get(endpoint, headers=headers)
+            response.raise_for_status()
+            payload = response.json()
+            rows = payload.get("data", []) if isinstance(payload, dict) else []
+            if not isinstance(rows, list):
+                return []
+            model_ids = {
+                row.get("id") for row in rows
+                if isinstance(row, dict) and isinstance(row.get("id"), str)
+                and 0 < len(row["id"]) <= 200
+            }
+            return sorted(model_ids)[:100]
+        except (httpx.HTTPError, ValueError, TypeError):
+            return []
+
     async def generate(self, request: ModelRequest) -> ModelResponse:
         if not self.supports(request.capability):
             raise ProviderRequestError(
