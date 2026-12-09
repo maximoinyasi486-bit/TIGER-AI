@@ -14,6 +14,7 @@ from .providers import ModelRouter,NoModelProviderError
 from .openai_compatible import OpenAICompatibleProvider,ProviderRequestError
 from .tool_gateway import ToolGateway
 from .workspace_files import register_workspace_file_tools
+from .document_files import register_workspace_document_tool
 from .worker import TaskWorker
 from .supervisor import create_plan_task_executor
 from .memory import MemoryCreate,ProjectMemory
@@ -26,7 +27,9 @@ async def initialize_task_store():
   app.state.task_store=SQLiteTaskStore(os.getenv("TIGER_AI_DATABASE_PATH","data/tiger_ai.sqlite3"))
  if getattr(app.state,"tool_gateway",None) is None:
   gateway=ToolGateway()
-  register_workspace_file_tools(gateway,os.getenv("TIGER_AI_WORKSPACE_ROOT"))
+  workspace_files=register_workspace_file_tools(gateway,os.getenv("TIGER_AI_WORKSPACE_ROOT"))
+  register_workspace_document_tool(gateway,workspace_files)
+  app.state.workspace_files=workspace_files
   research_fetcher=research_fetcher_from_env()
   if research_fetcher is not None:
    try:model_provider=OpenAICompatibleProvider.from_env()
