@@ -17,6 +17,7 @@ from .workspace_files import register_workspace_file_tools
 from .coding_tools import register_workspace_code_search_tool
 from .validation_tools import register_workspace_code_validation_tool
 from .symbol_tools import register_workspace_python_symbols_tool
+from .sandbox_runner import DockerSandboxRunner, register_workspace_test_runner_tool
 from .github_repository import register_github_repository_tools
 from .document_files import register_workspace_document_tool
 from .workspace_artifacts import WorkspaceArtifactStore,MAX_ARTIFACT_BYTES,register_workspace_artifact_tools
@@ -36,6 +37,8 @@ async def initialize_task_store():
   register_workspace_code_search_tool(gateway,workspace_files)
   register_workspace_code_validation_tool(gateway,workspace_files)
   register_workspace_python_symbols_tool(gateway,workspace_files)
+  sandbox_runner=DockerSandboxRunner.from_env(workspace_files)
+  if sandbox_runner is not None:register_workspace_test_runner_tool(gateway,sandbox_runner)
   app.state.github_repository_service=register_github_repository_tools(gateway)
   artifact_store=WorkspaceArtifactStore(workspace_files)
   register_workspace_document_tool(gateway,workspace_files,artifact_store)
@@ -128,6 +131,7 @@ async def provider_status(request:Request,user:UserRecord=Depends(require_user))
    "github_repository_write":"github.repo.file.write" in tool_names,
    "github_draft_pull_request":"github.repo.pull_request.create" in tool_names,
    "github_atomic_multi_file_patch":"github.repo.patch.apply" in tool_names,
+   "coding_isolated_test_runner":"coding.tests.run" in tool_names,
   },
   "worker":{
    "enabled":os.getenv("TIGER_AI_ENABLE_WORKER","").strip().lower()=="true",
