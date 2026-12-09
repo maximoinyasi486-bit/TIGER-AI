@@ -18,6 +18,7 @@ from .worker import TaskWorker
 from .supervisor import create_plan_task_executor
 from .memory import MemoryCreate,ProjectMemory
 from .research import research_fetcher_from_env,register_research_tool
+from .browser import register_browser_tool
 app=FastAPI(title="TIGER AI API",description="Manus + Codex autonomous agent platform",version="0.5.0")
 @app.on_event("startup")
 async def initialize_task_store():
@@ -32,6 +33,7 @@ async def initialize_task_store():
    except ValueError:model_provider=None
    synthesis_router=ModelRouter([model_provider]) if model_provider is not None else None
    register_research_tool(gateway,research_fetcher,synthesis_router=synthesis_router)
+   app.state.browser_sessions=register_browser_tool(gateway,research_fetcher)
   app.state.research_fetcher=research_fetcher
   app.state.tool_gateway=gateway
  if os.getenv("TIGER_AI_ENABLE_WORKER","").strip().lower()=="true" and getattr(app.state,"worker_task",None) is None:
