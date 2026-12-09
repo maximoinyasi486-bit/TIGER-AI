@@ -172,3 +172,13 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] No configured model returns 503; invalid model output returns 422; provider request errors return 502.
 - [x] GitHub Actions run [48320551212](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48320551212) passed: **62 passed, 5 warnings, 2.73 seconds**.
 - [ ] Real live inference and output evaluation, persisted supervisor execution, tool authorization/approval and execution resume remain open.
+
+
+### Dependency-aware supervisor execution foundation — 2026-12-09
+- [x] Added `PlanTaskExecutor` to load the authenticated task's persisted plan and execute only tools registered in `ToolGateway`.
+- [x] Enforces dependency order, checks cancellation between operations, and consumes step/tool-call budgets before dispatch.
+- [x] Persists a checkpoint after every successful step and resumes only from internally consistent completed-step/result state.
+- [x] Model-declared approval requirements and approval-required tool registrations are refused before handler dispatch; no approval is inferred from model output.
+- [x] Added tests for dependency ordering, checkpoint resume, inconsistent checkpoint rejection, unknown tools, and approval refusal.
+- [ ] Production approval queue, real registered research/browser/file tools, executor factory and live provider verification remain outstanding.
+- [ ] Validation for this increment is pending; do not mark this feature verified until GitHub Actions passes.
