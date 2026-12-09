@@ -1,9 +1,10 @@
 import pytest
 
 from backend.app.planning import (
-    InvalidPlanError, PlanStep, PlanningEngine, Supervisor, TaskPlan,
+    InvalidPlanError, ModelBackedPlanner, PlanStep, PlanningEngine, Supervisor, TaskPlan,
 )
 from backend.app.tasking import TaskRecord, ExecutionBudget
+from backend.app.providers import ModelResponse
 
 
 class StubPlanner:
@@ -44,4 +45,73 @@ async def test_planner_cannot_exceed_step_budget():
         PlanStep(title="Two", objective="Second"),
     ))
     with pytest.raises(InvalidPlanError, match="step budget"):
+        await PlanningEngine(StubPlanner(plan)).plan(task)
+
+
+
+class StubRouter:
+    def __init__(self, text):
+        self.text = text
+        self.request = None
+
+    async def generate(self, request):
+        self.request = request
+        return ModelResponse(text=self.text, provider_id="stub", model_id="stub-model")
+
+
+@pytest.mark.asyncio
+async def test_model_backed_planner_parses_strict_json_and_dependency_graph():
+    import json
+    task = TaskRecord(goal="Research and compare two sources")
+    first_id = "11111111-1111-4111-8111-111111111111"
+    second_id = "22222222-2222-4222-8222-222222222222"
+    router = StubRouter(json.dumps({
+        "task_id": str(task.task_id),
+        "summary": "Compare two verified sources",
+        "steps": [
+            {"step_id": first_id, "title": "Find sources", "objective": "Find two reliable sources"},
+            {"step_id": second_id, "title": "Compare claims", "objective": "Compare supported claims", "depends_on": [first_id]},
+        ],
+    }))
+    plan = await PlanningEngine(ModelBackedPlanner(router)).plan(task)
+    assert len(plan.steps) == 2
+    assert plan.steps[1].depends_on == (plan.steps[0].step_id,)
+    assert router.request.prompt
+    assert router.request.system_instruction
+
+
+@pytest.mark.asyncio
+async def test_model_backed_planner_rejects_non_json_model_output():
+    task = TaskRecord(goal="Plan a task")
+    router = StubRouter("Here is your plan: invalid JSON")
+    with pytest.raises(InvalidPlanError, match="valid TIGER AI plan JSON"):
+        await ModelBackedPlanner(router).create_plan(task)
+
+
+@pytest.mark.asyncio
+async def test_planning_engine_rejects_cyclic_dependencies():
+    from uuid import UUID
+    task = TaskRecord(goal="Plan dependent steps")
+    first = PlanStep(
+        title="First", objective="First",
+        depends_on=(UUID("22222222-2222-4222-8222-222222222222"),),
+    )
+    second = PlanStep(
+        step_id="22222222-2222-4222-8222-222222222222",
+        title="Second", objective="Second", depends_on=(first.step_id,),
+    )
+    plan = TaskPlan(task_id=task.task_id, summary="Cycle", steps=(first, second))
+    with pytest.raises(InvalidPlanError, match="cycle"):
+        await PlanningEngine(StubPlanner(plan)).plan(task)
+
+
+@pytest.mark.asyncio
+async def test_planning_engine_rejects_unknown_dependencies():
+    task = TaskRecord(goal="Plan a task")
+    step = PlanStep(
+        title="First", objective="First",
+        depends_on=("33333333-3333-4333-8333-333333333333",),
+    )
+    plan = TaskPlan(task_id=task.task_id, summary="Unknown dependency", steps=(step,))
+    with pytest.raises(InvalidPlanError, match="unknown dependency"):
         await PlanningEngine(StubPlanner(plan)).plan(task)
