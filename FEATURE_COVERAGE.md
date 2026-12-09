@@ -13,7 +13,7 @@ This matrix makes the product target explicit so the project can track what exis
 | M02 | Structured plans, subtasks, dependencies and acceptance criteria | 2 | In progress (model-backed JSON planning, dependency validation, workspace persistence, dependency-aware supervisor execution and checkpoint resume tested; live inference and production tool registrations pending) |
 | M03 | Browser automation with isolated sessions and domain permissions | 3 | Planned |
 | M04 | Web research, citations and source verification | 3 | Planned |
-| M05 | File upload/download, parsing, transformation and artifact generation | 3 | Planned |
+| M05 | File upload/download, parsing, transformation and artifact generation | 3 | In progress (workspace-scoped UTF-8 read/list/write tools with path/symlink/credential protections and approval-gated writes tested; upload/download and artifact management pending) |
 | M06 | Spreadsheet, data analysis, charts and reports | 7 | Planned |
 | M07 | External app connectors/plugins with scoped permissions | 7 | Planned |
 | M08 | Live progress, task events, checkpoints, cancellation and resume | 1 | In progress (atomic queue claim, supervised polling, graceful stop, leases/heartbeats, stale-worker fencing and checkpoint-based crash recovery tested; process supervision, live streaming and production deployment pending) |
