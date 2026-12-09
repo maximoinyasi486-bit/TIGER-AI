@@ -5,6 +5,7 @@ from docx import Document
 from openpyxl import Workbook
 from pypdf import PdfWriter
 
+from backend.app.workspace_artifacts import WorkspaceArtifactStore
 from backend.app.document_files import (
     MAX_DOCUMENT_BYTES,
     MAX_OUTPUT_CHARS,
@@ -129,3 +130,38 @@ def test_office_parser_rejects_invalid_and_expansion_heavy_archives(tmp_path):
         archive.writestr("xl/workbook.xml", "A" * (50 * 1024 * 1024 + 1))
     with pytest.raises(ValueError, match="expands beyond"):
         WorkspaceDocumentService(files).read_document(context, "expanded.xlsx")
+
+
+def test_uploaded_docx_artifact_can_be_extracted_through_typed_tool(tmp_path):
+    from uuid import UUID
+
+    files = WorkspaceFileService(tmp_path / "workspace")
+    artifacts = WorkspaceArtifactStore(files)
+    context = owner()
+    document = Document()
+    document.add_paragraph("Uploaded TIGER AI brief")
+    source = tmp_path / "uploaded.docx"
+    document.save(source)
+    saved = artifacts.save(context, "brief.docx", source.read_bytes())
+
+    service = WorkspaceDocumentService(files)
+    result = service.read_artifact(context, UUID(saved["artifact_id"]), artifacts)
+    assert result["artifact_id"] == saved["artifact_id"]
+    assert result["path"] == "brief.docx"
+    assert "Uploaded TIGER AI brief" in result["text"]
+    assert result["content_is_untrusted"] is True
+
+    gateway = ToolGateway()
+    register_workspace_document_tool(gateway, files, artifacts)
+    tool_result = await_extract(gateway, context, saved["artifact_id"])
+    assert tool_result["artifact_id"] == saved["artifact_id"]
+
+
+def await_extract(gateway, context, artifact_id):
+    import asyncio
+
+    return asyncio.run(gateway.invoke(
+        "workspace.artifact.extract",
+        {"artifact_id": artifact_id},
+        context={"task_id": str(uuid.uuid4()), **context},
+    ))
