@@ -2,11 +2,21 @@ from uuid import uuid4
 
 import pytest
 from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict
 
 from backend.app.planning import PlanStep, TaskPlan
 from backend.app.supervisor import PlanTaskExecutor
 from backend.app.tasking import TaskRecord
 from backend.app.tool_gateway import ApprovalRequired, RiskLevel, ToolGateway, ToolSpec
+
+
+class SearchArguments(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    objective: str
+
+
+class EmptyArguments(BaseModel):
+    model_config = ConfigDict(extra="forbid")
 
 
 class SearchArguments(BaseModel):
