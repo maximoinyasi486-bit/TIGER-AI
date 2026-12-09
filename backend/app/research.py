@@ -131,6 +131,49 @@ class _TextExtractor(HTMLParser):
         self.text_parts.append(data)
 
 
+def _validate_proxy_url(proxy_url: str) -> str:
+    """Validate the HTTPS egress-proxy endpoint shared by all research clients."""
+    if not isinstance(proxy_url, str) or not proxy_url.strip():
+        raise ResearchConfigurationError("Research egress proxy must be an HTTPS URL")
+    try:
+        proxy = urlsplit(proxy_url.strip())
+        port = proxy.port
+        if (
+            proxy.scheme.lower() != "https"
+            or not proxy.hostname
+            or proxy.username
+            or proxy.password
+            or proxy.query
+            or proxy.fragment
+            or port not in (None, 443)
+        ):
+            raise ResearchConfigurationError(
+                "Research egress proxy must be an HTTPS URL on the standard port without embedded credentials, query, or fragment"
+            )
+        host = proxy.hostname.rstrip(".").encode("idna").decode("ascii").lower()
+        if not host:
+            raise ResearchConfigurationError("Research egress proxy hostname is invalid")
+        return urlunsplit(("https", host, proxy.path, "", ""))
+    except (UnicodeError, ValueError) as error:
+        if isinstance(error, ResearchConfigurationError):
+            raise
+        raise ResearchConfigurationError("Research egress proxy URL is malformed") from error
+
+
+def _normalize_allowed_domains(allowed_domains: set[str]) -> set[str]:
+    try:
+        normalized = {
+            item.strip().rstrip(".").encode("idna").decode("ascii").lower()
+            for item in allowed_domains
+            if isinstance(item, str) and item.strip()
+        }
+    except (UnicodeError, AttributeError) as error:
+        raise ResearchConfigurationError("Research hostname allowlist is invalid") from error
+    if not normalized:
+        raise ResearchConfigurationError("At least one exact research hostname must be allowlisted")
+    return normalized
+
+
 def validate_research_url(raw_url: str, allowed_domains: set[str]) -> str:
     """Canonicalize HTTPS URLs and enforce exact hostname allowlisting."""
     if not isinstance(raw_url, str) or len(raw_url) > 2048 or any(ord(c) < 32 for c in raw_url):
@@ -172,16 +215,10 @@ class ProxyResearchFetcher:
         timeout_seconds: float = 15.0,
         client: httpx.AsyncClient | None = None,
     ) -> None:
-        proxy = urlsplit(proxy_url.strip())
-        if proxy.scheme != "https" or not proxy.hostname or proxy.username or proxy.password or proxy.query or proxy.fragment:
-            raise ResearchConfigurationError("Research egress proxy must be an HTTPS proxy URL without embedded credentials")
+        self.proxy_url = _validate_proxy_url(proxy_url)
         if not 1 <= timeout_seconds <= 30:
             raise ResearchConfigurationError("Research timeout must be between 1 and 30 seconds")
-        normalized = {item.strip().rstrip(".").encode("idna").decode("ascii").lower() for item in allowed_domains if item.strip()}
-        if not normalized:
-            raise ResearchConfigurationError("At least one exact research hostname must be allowlisted")
-        self.proxy_url = proxy_url
-        self.allowed_domains = normalized
+        self.allowed_domains = _normalize_allowed_domains(allowed_domains)
         self.timeout_seconds = timeout_seconds
         self._client = client
 
@@ -308,12 +345,12 @@ class ProxyDuckDuckGoSearch:
         timeout_seconds: float = 15.0,
         client: httpx.AsyncClient | None = None,
     ) -> None:
-        if self.SEARCH_HOST not in allowed_domains:
+        self.proxy_url = _validate_proxy_url(proxy_url)
+        self.allowed_domains = _normalize_allowed_domains(allowed_domains)
+        if self.SEARCH_HOST not in self.allowed_domains:
             raise ResearchConfigurationError("DuckDuckGo search requires html.duckduckgo.com in the exact hostname allowlist")
         if not 1 <= timeout_seconds <= 30:
             raise ResearchConfigurationError("Search timeout must be between 1 and 30 seconds")
-        self.proxy_url = proxy_url
-        self.allowed_domains = set(allowed_domains)
         self.timeout_seconds = timeout_seconds
         self._client = client
 
