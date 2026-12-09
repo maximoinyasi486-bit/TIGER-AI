@@ -347,6 +347,77 @@ async def test_collect_search_results_requires_a_completed_declared_search_depen
         )
 
 
+
+@pytest.mark.asyncio
+async def test_publish_research_report_packages_citations_and_requires_approval(tmp_path):
+    import uuid
+    from backend.app.workspace_artifacts import WorkspaceArtifactStore
+    from backend.app.workspace_files import WorkspaceFileService
+
+    class FakeRouter:
+        pass
+
+    artifacts = WorkspaceArtifactStore(WorkspaceFileService(tmp_path))
+    gateway = ToolGateway()
+    register_research_tool(gateway, type("NoFetch", (), {"fetch": None})(), synthesis_router=FakeRouter(), artifact_store=artifacts)
+    owner = {"task_id": str(uuid.uuid4()), "workspace_id": str(uuid.uuid4())}
+    dossier = {
+        "sources": [{
+            "citation": "[0123456789abcdef]",
+            "title": "Trusted public health guidance",
+            "url": "https://www.who.int/example",
+            "retrieved_at": "2026-12-09T00:00:00+00:00",
+        }]
+    }
+    synthesis = {
+        "report_type": "research_synthesis",
+        "report": "The source recommends evidence-led prevention [0123456789abcdef].",
+        "citations": ["[0123456789abcdef]"],
+        "model_id": "local-test-model",
+    }
+    context = {
+        **owner,
+        "completed_step_ids": ["dossier", "synthesis"],
+        "allowed_dependency_step_ids": ["dossier", "synthesis"],
+        "step_results": {"dossier": dossier, "synthesis": synthesis},
+    }
+    arguments = {"dossier_step_id": "dossier", "synthesis_step_id": "synthesis", "filename": "research-report.md"}
+    with pytest.raises(ApprovalRequired):
+        await gateway.invoke("research.publish_report", arguments, context=context)
+    created = await gateway.invoke("research.publish_report", arguments, approved=True, context=context)
+    path, metadata = artifacts.get_download(owner, uuid.UUID(created["artifact_id"]))
+    content = path.read_text(encoding="utf-8")
+    assert metadata["sha256"] == created["sha256"]
+    assert "[0123456789abcdef]" in content
+    assert "https://www.who.int/example" in content
+    assert "Independent fact-checking was not performed" in content
+    assert created["approval_required"] is True
+
+
+@pytest.mark.asyncio
+async def test_publish_research_report_rejects_undeclared_or_unknown_citations(tmp_path):
+    from backend.app.workspace_artifacts import WorkspaceArtifactStore
+    from backend.app.workspace_files import WorkspaceFileService
+
+    gateway = ToolGateway()
+    register_research_tool(
+        gateway,
+        type("NoFetch", (), {"fetch": None})(),
+        synthesis_router=object(),
+        artifact_store=WorkspaceArtifactStore(WorkspaceFileService(tmp_path)),
+    )
+    context = {
+        "completed_step_ids": ["dossier", "synthesis"],
+        "allowed_dependency_step_ids": ["dossier"],
+        "step_results": {
+            "dossier": {"sources": [{"citation": "[0123456789abcdef]", "title": "Source", "url": "https://example.org", "retrieved_at": "now"}]},
+            "synthesis": {"report_type": "research_synthesis", "report": "Claim [ffffffffffffffff]", "citations": ["[ffffffffffffffff]"]},
+        },
+    }
+    with pytest.raises(ResearchFetchError, match="declared dependencies"):
+        await gateway.invoke("research.publish_report", {"dossier_step_id": "dossier", "synthesis_step_id": "synthesis"}, context=context)
+
+
 class FakeSynthesisProvider:
     provider_id = "test-local-model"
     is_available = True
