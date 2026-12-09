@@ -205,3 +205,13 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Tests cover one safe retry and resume, retry-budget exhaustion, and refusal to retry an unclassified timeout.
 - [x] GitHub Actions run [48325115757](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48325115757) passed: **78 passed, 5 warnings, 4.54 seconds**.
 - [ ] No production tool adapter currently raises the safe-retry signal; adapters must prove no side effect occurred and use idempotency controls before opting in.
+
+
+### Mobile-first dashboard foundation — 2026-12-09
+- [x] Added a responsive dashboard served at `/` with registration, login and logout.
+- [x] Added task creation/listing, task detail and event history, plan generation, cancellation and checkpoint resume controls.
+- [x] Added pending approval cards with explicit approve/reject actions.
+- [x] Dashboard renders API data with DOM text nodes rather than injecting untrusted HTML; bearer token is held in session storage.
+- [x] Added a route test for dashboard availability and core workspace controls.
+- [x] GitHub Actions run [48325908493](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48325908493) passed: **80 passed, 5 warnings, 6.67 seconds**.
+- [ ] Live streaming, artifact/file workspace, richer task logs, accessibility/device testing and a deployed worker remain outstanding.
