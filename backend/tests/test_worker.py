@@ -194,3 +194,21 @@ def test_worker_heartbeat_extends_only_current_live_lease(tmp_path):
 
     assert store.heartbeat_task(task.task_id, worker_id, lease_seconds=30) is True
     assert store.heartbeat_task(task.task_id, uuid4(), lease_seconds=30) is False
+
+
+
+def test_expired_worker_cannot_write_checkpoint_after_lease_loss(tmp_path):
+    from backend.app.task_store import TaskNotFoundError
+
+    store = SQLiteTaskStore(tmp_path / "lease-checkpoint-fence.sqlite3")
+    task = make_task(store)
+    worker_id = uuid4()
+    store.claim_next_task(worker_id, lease_seconds=1)
+    expired_at = datetime.now(timezone.utc) + timedelta(seconds=2)
+    store.recover_expired_tasks(expired_at)
+
+    with pytest.raises(TaskNotFoundError, match="checkpoint write fenced"):
+        store.create_checkpoint(
+            task.task_id, task.owner_id, task.workspace_id,
+            {"unsafe": "stale"}, datetime.now(timezone.utc), worker_id,
+        )
