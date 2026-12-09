@@ -1,0 +1,99 @@
+import uuid
+
+import pytest
+from fastapi.testclient import TestClient
+
+from backend.app.main import app
+from backend.app.task_store import SQLiteTaskStore
+from backend.app.workspace_artifacts import MAX_ARTIFACT_BYTES, WorkspaceArtifactStore
+from backend.app.workspace_files import WorkspaceFileService
+
+
+def context():
+    return {"workspace_id": str(uuid.uuid4())}
+
+
+def test_artifact_store_round_trip_and_workspace_isolation(tmp_path):
+    files = WorkspaceFileService(tmp_path)
+    artifacts = WorkspaceArtifactStore(files)
+    alice, bob = context(), context()
+    saved = artifacts.save(alice, "notes.txt", b"hello tiger")
+    assert saved["bytes"] == 11
+    assert len(saved["sha256"]) == 64
+    assert artifacts.list_artifacts(alice)[0]["artifact_id"] == saved["artifact_id"]
+    blob, metadata = artifacts.get_download(alice, uuid.UUID(saved["artifact_id"]))
+    assert blob.read_bytes() == b"hello tiger"
+    assert metadata["filename"] == "notes.txt"
+    assert artifacts.list_artifacts(bob) == []
+    with pytest.raises(FileNotFoundError):
+        artifacts.get_download(bob, uuid.UUID(saved["artifact_id"]))
+
+
+@pytest.mark.parametrize("filename", ["../secrets.txt", ".env", "run.py", "page.html", "vector.svg", "folder\\file.pdf"])
+def test_artifact_store_rejects_unsafe_or_executable_extensions(tmp_path, filename):
+    with pytest.raises(ValueError):
+        WorkspaceArtifactStore(WorkspaceFileService(tmp_path)).save(context(), filename, b"x")
+
+
+def test_artifact_store_rejects_empty_and_oversized_content(tmp_path):
+    artifacts = WorkspaceArtifactStore(WorkspaceFileService(tmp_path))
+    with pytest.raises(ValueError, match="empty"):
+        artifacts.save(context(), "empty.txt", b"")
+    with pytest.raises(ValueError, match="10 MiB"):
+        artifacts.save(context(), "large.txt", b"x" * (MAX_ARTIFACT_BYTES + 1))
+
+
+def register(client, email):
+    response = client.post("/auth/register", json={
+        "email": email,
+        "password": "correct-horse-battery-staple",
+    })
+    assert response.status_code == 201
+    return {"Authorization": "Bearer " + response.json()["access_token"]}
+
+
+def setup_client(tmp_path, monkeypatch):
+    monkeypatch.setenv("TIGER_AI_AUTH_SECRET", "test-secret-value-with-at-least-32-bytes")
+    files = WorkspaceFileService(tmp_path / "workspace-files")
+    app.state.task_store = SQLiteTaskStore(tmp_path / "artifacts.sqlite3")
+    app.state.workspace_files = files
+    app.state.artifact_store = WorkspaceArtifactStore(files)
+    return TestClient(app)
+
+
+def test_authenticated_artifact_upload_list_download_and_tenant_isolation(tmp_path, monkeypatch):
+    with setup_client(tmp_path, monkeypatch) as client:
+        alice = register(client, "artifact-alice@example.com")
+        bob = register(client, "artifact-bob@example.com")
+        uploaded = client.post("/artifacts?filename=brief.txt", headers=alice, content=b"Project evidence")
+        assert uploaded.status_code == 201
+        metadata = uploaded.json()
+        assert metadata["filename"] == "brief.txt"
+        assert metadata["bytes"] == len(b"Project evidence")
+        artifact_id = metadata["artifact_id"]
+        assert len(client.get("/artifacts", headers=alice).json()) == 1
+        assert client.get("/artifacts", headers=bob).json() == []
+        assert client.get(f"/artifacts/{artifact_id}/download", headers=bob).status_code == 404
+        downloaded = client.get(f"/artifacts/{artifact_id}/download", headers=alice)
+        assert downloaded.status_code == 200
+        assert downloaded.content == b"Project evidence"
+        assert "attachment" in downloaded.headers["content-disposition"]
+
+
+def test_artifact_upload_requires_auth_and_rejects_unsafe_filename(tmp_path, monkeypatch):
+    with setup_client(tmp_path, monkeypatch) as client:
+        assert client.post("/artifacts?filename=note.txt", content=b"data").status_code == 401
+        alice = register(client, "artifact-safe@example.com")
+        assert client.post("/artifacts?filename=../../run.py", headers=alice, content=b"code").status_code == 400
+        assert client.post("/artifacts?filename=run.py", headers=alice, content=b"code").status_code == 400
+
+
+def test_artifact_upload_enforces_streamed_size_limit(tmp_path, monkeypatch):
+    with setup_client(tmp_path, monkeypatch) as client:
+        alice = register(client, "artifact-size@example.com")
+        response = client.post(
+            "/artifacts?filename=large.txt",
+            headers={**alice, "Content-Length": str(MAX_ARTIFACT_BYTES + 1)},
+            content=b"x",
+        )
+        assert response.status_code == 413
