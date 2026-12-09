@@ -11,6 +11,7 @@ class ApprovalStatus(StrEnum):
     PENDING = "pending"
     APPROVED = "approved"
     REJECTED = "rejected"
+    CONSUMED = "consumed"
 
 
 class ApprovalRequest(BaseModel):
