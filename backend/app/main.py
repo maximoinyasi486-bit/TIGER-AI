@@ -103,7 +103,7 @@ async def provider_status(request:Request,user:UserRecord=Depends(require_user))
    "configured":provider is not None,
    "provider_id":provider.provider_id if provider is not None else None,
    "model_id":provider.model_id if provider is not None else None,
-   "connectivity":"not_checked",
+   "connectivity":await provider.check_connectivity() if provider is not None else "not_checked",
    "configuration_error":configuration_error,
   },
   "capabilities":{
