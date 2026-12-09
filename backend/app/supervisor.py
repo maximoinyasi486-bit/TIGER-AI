@@ -115,6 +115,7 @@ class PlanTaskExecutor:
                     "owner_id": str(task.owner_id),
                     "workspace_id": str(task.workspace_id),
                     "completed_step_ids": sorted(completed),
+                    "allowed_dependency_step_ids": sorted(str(dep) for dep in step.depends_on),
                     "step_results": dict(results_raw),
                 },
             ))

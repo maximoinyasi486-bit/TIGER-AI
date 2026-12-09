@@ -166,6 +166,7 @@ async def test_evidence_dossier_compiles_sources_only_from_completed_steps():
         {"step_ids": ["step-a"]},
         context={
             "completed_step_ids": ["step-a"],
+            "allowed_dependency_step_ids": ["step-a"],
             "step_results": {"step-a": {"sources": [source.model_dump(mode="json")]}},
         },
     )
@@ -185,13 +186,13 @@ async def test_evidence_dossier_rejects_uncompleted_or_non_research_steps():
         await gateway.invoke(
             "research.build_evidence_dossier",
             {"step_ids": ["not-done"]},
-            context={"completed_step_ids": [], "step_results": {}},
+            context={"completed_step_ids": [], "allowed_dependency_step_ids": [], "step_results": {}},
         )
     with pytest.raises(ResearchFetchError, match="did not return"):
         await gateway.invoke(
             "research.build_evidence_dossier",
             {"step_ids": ["done"]},
-            context={"completed_step_ids": ["done"], "step_results": {"done": {"summary": "no sources"}}},
+            context={"completed_step_ids": ["done"], "allowed_dependency_step_ids": ["done"], "step_results": {"done": {"summary": "no sources"}}},
         )
 
 
@@ -235,3 +236,19 @@ async def test_fetch_page_truncates_long_unicode_text_with_full_source_hash():
     assert len(result["content"]) == 3500
     assert result["content_truncated"] is True
     assert result["content_sha256"] == "e" * 64
+
+
+@pytest.mark.asyncio
+async def test_evidence_dossier_rejects_completed_step_not_declared_as_dependency():
+    gateway = ToolGateway()
+    register_research_tool(gateway, type("NoFetch", (), {"fetch": None})())
+    with pytest.raises(ResearchFetchError, match="declared dependency"):
+        await gateway.invoke(
+            "research.build_evidence_dossier",
+            {"step_ids": ["completed-but-unrelated"]},
+            context={
+                "completed_step_ids": ["completed-but-unrelated"],
+                "allowed_dependency_step_ids": [],
+                "step_results": {"completed-but-unrelated": {"sources": []}},
+            },
+        )

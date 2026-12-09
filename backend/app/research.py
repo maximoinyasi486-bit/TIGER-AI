@@ -314,14 +314,15 @@ def register_research_tool(gateway: ToolGateway, fetcher: ResearchFetcher) -> No
 
     async def build_evidence_dossier(arguments: dict, context: dict) -> dict:
         completed = set(context.get("completed_step_ids", []))
+        allowed_dependencies = set(context.get("allowed_dependency_step_ids", []))
         results = context.get("step_results", {})
         if not isinstance(results, dict):
             raise ResearchFetchError("Supervisor step results are unavailable")
         sources: list[dict] = []
         seen: set[str] = set()
         for step_id in arguments["step_ids"]:
-            if step_id not in completed or step_id not in results:
-                raise ResearchFetchError("Dossier may reference only completed dependency steps")
+            if step_id not in completed or step_id not in allowed_dependencies or step_id not in results:
+                raise ResearchFetchError("Dossier may reference only completed, declared dependency steps")
             step_result = results[step_id]
             if not isinstance(step_result, dict) or not isinstance(step_result.get("sources"), list):
                 raise ResearchFetchError("Referenced step did not return collected research sources")
