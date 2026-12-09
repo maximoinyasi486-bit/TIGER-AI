@@ -13,7 +13,6 @@ import tempfile
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
-from uuid import uuid4
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field
@@ -170,7 +169,7 @@ class DockerSandboxRunner:
                 "/containers/create",
                 json_body={
                     "Image": self._image,
-                    "Cmd": ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider", f"/workspace/{path}"],
+                    "Cmd": ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "pytest_asyncio.plugin", f"/workspace/{path}"],
                     "WorkingDir": "/workspace",
                     "User": "65534:65534",
                     "Tty": True,
