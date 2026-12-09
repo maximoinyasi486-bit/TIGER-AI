@@ -137,3 +137,10 @@ The connectivity probe is covered by mocked-transport tests for the model-list U
 The task planner can use the typed `coding.code.search` tool to find matching lines in source-like UTF-8 files already present in the authenticated workspace. Search is bounded to 300 files and 100 matches, skips credential paths, symlinks, generated directories and files larger than 48 KiB, and returns relative paths with line numbers. The existing `workspace.file.read` and `workspace.file.list` tools inspect files; `workspace.file.write` performs workspace-scoped writes only after explicit user approval.
 
 These tools do not yet clone or index a GitHub repository, write to a remote branch, execute shell commands, or run tests in an isolated sandbox. Those are separate Codex Phase 4 release gates. Never treat workspace-local file editing as a completed GitHub coding workflow.
+
+
+## GitHub repository coding tools
+
+Set `TIGER_AI_GITHUB_ALLOWED_REPOS` to a comma-separated list of exact `owner/name` repositories. Only those repositories are visible to the agent. With this allowlist, `github.repo.inspect` reads the repository tree and discovers `AGENTS.md`/README instructions, and `github.repo.read_file` reads bounded UTF-8 text files. Both are read-only and use the public GitHub API when no token is configured.
+
+To enable remote branch writes, set `TIGER_AI_GITHUB_TOKEN` as a server-side secret with only the required repository Contents read/write permission. Never put it in `.env.example`, prompts, or commits. With a token, the gateway additionally registers approval-gated `github.repo.branch.create` and `github.repo.file.write`. Writes are restricted to `tiger-ai/<current task UUID>`; the service rejects `main`, arbitrary branches, paths containing traversal, credential files and oversized files. The token is never returned by status endpoints or tool results. GitHub OAuth installation, PR opening/review and CI-driven sandbox execution remain future gates; this token-backed integration is not a substitute for a full GitHub App OAuth flow.
