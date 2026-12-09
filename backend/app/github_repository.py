@@ -482,7 +482,7 @@ def register_github_repository_tools(
         async def apply_repository_patch(arguments, context):
             return await service.apply_patch(
                 arguments["repository"],
-                [item.model_dump() for item in arguments["files"]],
+                [dict(item) for item in arguments["files"]],
                 arguments["message"],
                 context,
             )
