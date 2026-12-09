@@ -262,7 +262,7 @@ async def test_supervisor_prunes_results_after_the_last_declared_consumer():
         steps=(
             PlanStep(step_id=first_id, title="First", objective="First", tool_name="first"),
             PlanStep(step_id=second_id, title="Second", objective="Second", tool_name="second", depends_on=(first_id,)),
-            PlanStep(step_id=third_id, title="Third", objective="Third", tool_name="third", depends_on=(second_id,)),
+            PlanStep(step_id=third_id, title="Third", objective="Third", tool_name="third", tool_arguments={"step_id": str(second_id)}, depends_on=(second_id,)),
         ),
     )
     gateway = ToolGateway()
