@@ -142,6 +142,17 @@
             <div class="error" id="memory-error" role="alert"></div>
             <div class="approval-list" id="memory-list"><div class="empty">No saved project memory.</div></div>
           </section>
+          <section class="panel">
+            <div class="section-title"><h2>Files & artifacts</h2><span class="muted" id="artifact-count">0 files</span></div>
+            <p class="muted">Upload PDF, DOCX, XLSX, TXT, Markdown, CSV or common image files. Maximum 10 MiB per file.</p>
+            <form id="artifact-form">
+              <label for="artifact-file">Choose a file</label>
+              <input id="artifact-file" type="file" accept=".pdf,.docx,.xlsx,.txt,.md,.csv,.png,.jpg,.jpeg,.webp" required>
+              <div class="actions"><button type="submit" id="upload-artifact-btn">Upload file</button></div>
+            </form>
+            <div class="error" id="artifact-error" role="alert"></div>
+            <div class="approval-list" id="artifact-list"><div class="empty">No uploaded files yet.</div></div>
+          </section>
           <section class="panel detail">
             <div class="section-title"><h2>Task details</h2><span class="muted" id="detail-status">Select a task</span></div>
             <div id="task-detail" class="empty">Choose a task to inspect its progress and event history.</div>
@@ -370,6 +381,56 @@
       }
     }
 
+
+    function renderArtifacts(items) {
+      const list = $("artifact-list");
+      list.replaceChildren();
+      $("artifact-count").textContent = items.length + (items.length === 1 ? " file" : " files");
+      if (!items.length) { addText(list,"div","empty","No uploaded files yet."); return; }
+      for (const item of items) {
+        const card = document.createElement("article"); card.className = "approval-card";
+        addText(card,"h3","",item.filename);
+        addText(card,"div","muted",Math.ceil(item.bytes / 1024) + " KiB · " + new Date(item.created_at).toLocaleString());
+        const download = document.createElement("button");
+        download.type = "button"; download.textContent = "Download";
+        download.addEventListener("click", async () => {
+          download.disabled = true; setError("artifact-error");
+          try {
+            const response = await fetch(item.download_url,{headers:{Authorization:"Bearer " + token}});
+            if (!response.ok) throw new Error("Download failed (" + response.status + ")");
+            const blob = await response.blob();
+            const url = URL.createObjectURL(blob);
+            const anchor = document.createElement("a");
+            anchor.href = url; anchor.download = item.filename;
+            document.body.appendChild(anchor); anchor.click(); anchor.remove();
+            URL.revokeObjectURL(url);
+          } catch (error) { setError("artifact-error",error.message); }
+          finally { download.disabled = false; }
+        });
+        card.appendChild(download); list.appendChild(card);
+      }
+    }
+
+    async function loadArtifacts() {
+      const items = await api("/artifacts?limit=100");
+      renderArtifacts(items);
+    }
+
+    $("artifact-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const file = $("artifact-file").files[0];
+      if (!file) return;
+      const button = $("upload-artifact-btn"); button.disabled = true; setError("artifact-error");
+      try {
+        await api("/artifacts?filename=" + encodeURIComponent(file.name), {
+          method:"POST", headers:{"Content-Type":"application/octet-stream"}, body:file
+        });
+        $("artifact-file").value = "";
+        await loadArtifacts();
+      } catch (error) { setError("artifact-error",error.message); }
+      finally { button.disabled = false; }
+    });
+
     async function loadMemory() {
       const items = await api("/memory?limit=100");
       renderMemory(items);
@@ -481,14 +542,16 @@
     async function loadDashboard() {
       if (!token) return;
       try {
-        const [tasks, approvals, memories] = await Promise.all([
+        const [tasks, approvals, memories, artifacts] = await Promise.all([
           api("/tasks?limit=100"),
           api("/approvals?pending_only=true&limit=100"),
-          api("/memory?limit=100")
+          api("/memory?limit=100"),
+          api("/artifacts?limit=100")
         ]);
         renderTasks(tasks);
         renderApprovals(approvals);
         renderMemory(memories);
+        renderArtifacts(artifacts);
         if (selectedTaskId && tasks.some(task => task.task_id === selectedTaskId)) {
           await loadTaskDetail(selectedTaskId);
         } else if (tasks.length) {
