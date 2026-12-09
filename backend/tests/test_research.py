@@ -170,7 +170,7 @@ async def test_evidence_dossier_compiles_sources_only_from_completed_steps():
         },
     )
     assert result["source_count"] == 1
-    assert result["sources"][0]["content_excerpt"] == source.content[:3000]
+    assert result["sources"][0]["content_excerpt"] == source.content[:1400]
     assert result["sources"][0]["content_truncated"] is True
     assert result["citation_index"][0]["citation"] == "[source-1]"
     assert result["content_is_untrusted"] is True
@@ -193,3 +193,45 @@ async def test_evidence_dossier_rejects_uncompleted_or_non_research_steps():
             {"step_ids": ["done"]},
             context={"completed_step_ids": ["done"], "step_results": {"done": {"summary": "no sources"}}},
         )
+
+
+@pytest.mark.asyncio
+async def test_collect_sources_truncates_unicode_results_to_checkpoint_safe_size():
+    class LargeFetcher:
+        async def fetch(self, url):
+            return ResearchSource(
+                source_id=url, url=url, title="Unicode source", content="🌍" * 12_000,
+                content_sha256="d" * 64, retrieved_at="2026-12-09T00:00:00+00:00",
+                citation=f"[{url}]",
+            )
+
+    gateway = ToolGateway()
+    register_research_tool(gateway, LargeFetcher())
+    result = await gateway.invoke(
+        "research.collect_sources",
+        {"urls": [f"https://source-{i}.example" for i in range(5)]},
+    )
+    import json
+    encoded = json.dumps(result, ensure_ascii=False).encode("utf-8")
+    assert result["source_count"] == 5
+    assert len(encoded) < 52_000
+    assert all(len(source["content"]) == 1600 for source in result["sources"])
+    assert all(source["content_truncated"] is True for source in result["sources"])
+
+
+@pytest.mark.asyncio
+async def test_fetch_page_truncates_long_unicode_text_with_full_source_hash():
+    class LargeFetcher:
+        async def fetch(self, url):
+            return ResearchSource(
+                source_id="large", url=url, title="Unicode", content="🌍" * 12_000,
+                content_sha256="e" * 64, retrieved_at="2026-12-09T00:00:00+00:00",
+                citation="[large]",
+            )
+
+    gateway = ToolGateway()
+    register_research_tool(gateway, LargeFetcher())
+    result = await gateway.invoke("research.fetch_page", {"url": "https://example.org/large"})
+    assert len(result["content"]) == 3500
+    assert result["content_truncated"] is True
+    assert result["content_sha256"] == "e" * 64
