@@ -14,7 +14,7 @@ from backend.app.research import (
     validate_research_url,
 )
 from backend.app.providers import ModelCapability, ModelRequest, ModelResponse, ModelRouter
-from backend.app.tool_gateway import ToolArgumentError, ToolGateway
+from backend.app.tool_gateway import ApprovalRequired, ToolArgumentError, ToolGateway
 
 
 def test_url_validation_requires_exact_allowlisted_https_host():
@@ -415,7 +415,7 @@ async def test_publish_research_report_rejects_undeclared_or_unknown_citations(t
         },
     }
     with pytest.raises(ResearchFetchError, match="declared dependencies"):
-        await gateway.invoke("research.publish_report", {"dossier_step_id": "dossier", "synthesis_step_id": "synthesis"}, context=context)
+        await gateway.invoke("research.publish_report", {"dossier_step_id": "dossier", "synthesis_step_id": "synthesis"}, approved=True, context=context)
 
 
 class FakeSynthesisProvider:
