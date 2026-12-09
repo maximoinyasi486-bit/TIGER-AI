@@ -1,0 +1,104 @@
+"""Cooperative SQLite-backed task worker.
+
+Workers poll durable queued task rows; execution is injected so model/tool
+providers remain explicit dependencies. The worker never fabricates inference.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from typing import Any, Protocol
+from uuid import UUID
+
+from .execution import BudgetExceededError, ExecutionBudgetTracker
+from .task_store import CheckpointNotFoundError, SQLiteTaskStore, TaskNotFoundError
+from .tasking import TaskRecord, TaskStatus, transition_task
+
+
+class TaskCancelled(RuntimeError):
+    """Raised when a running task is cancelled by its owner."""
+
+
+class TaskExecutor(Protocol):
+    async def execute(
+        self,
+        task: TaskRecord,
+        checkpoint_state: dict[str, Any] | None,
+        context: "TaskExecutionContext",
+    ) -> dict[str, Any]: ...
+
+
+class TaskExecutionContext:
+    def __init__(self, store: SQLiteTaskStore, task: TaskRecord, tracker: ExecutionBudgetTracker):
+        self.store = store
+        self.task = task
+        self.tracker = tracker
+
+    def check_cancelled(self) -> None:
+        current = self.store.get(self.task.task_id, self.task.owner_id, self.task.workspace_id)
+        if current.status == TaskStatus.CANCELLED:
+            raise TaskCancelled("Task was cancelled")
+        self.tracker.check_runtime()
+
+    def checkpoint(self, state: dict[str, Any]) -> UUID:
+        self.check_cancelled()
+        merged = dict(state)
+        merged["_tiger_ai_budget"] = self.tracker.snapshot()
+        encoded_size = len(__import__("json").dumps(merged, ensure_ascii=False).encode("utf-8"))
+        if encoded_size > 65536:
+            raise ValueError("Checkpoint state exceeds 64 KiB")
+        created = datetime.now(timezone.utc)
+        checkpoint = self.store.create_checkpoint(
+            self.task.task_id, self.task.owner_id, self.task.workspace_id, merged, created
+        )
+        return checkpoint.checkpoint_id
+
+
+class TaskWorker:
+    """Runs one durable queued task per poll; use multiple workers safely."""
+
+    def __init__(self, store: SQLiteTaskStore, executor: TaskExecutor):
+        self.store = store
+        self.executor = executor
+
+    async def run_once(self) -> bool:
+        task = self.store.claim_next_task()
+        if task is None:
+            return False
+        owner_id, workspace_id = task.owner_id, task.workspace_id
+        try:
+            checkpoint_state = None
+            if task.resume_checkpoint_id:
+                checkpoint = self.store.get_checkpoint(
+                    task.resume_checkpoint_id, task.task_id, owner_id, workspace_id
+                )
+                checkpoint_state = checkpoint.state
+            budget_state = (checkpoint_state or {}).get("_tiger_ai_budget", {})
+            tracker = ExecutionBudgetTracker(task.budget, budget_state)
+            running = transition_task(task, TaskStatus.RUNNING)
+            task = self.store.update(running, "task.started", owner_id, workspace_id)
+            context = TaskExecutionContext(self.store, task, tracker)
+            result = await self.executor.execute(task, checkpoint_state, context)
+            context.check_cancelled()
+            latest = self.store.get(task.task_id, owner_id, workspace_id)
+            if latest.status == TaskStatus.CANCELLED:
+                return True
+            completed = transition_task(latest, TaskStatus.SUCCEEDED)
+            completed = completed.model_copy(update={"resume_checkpoint_id": None})
+            self.store.update(completed, "task.succeeded", owner_id, workspace_id)
+            return True
+        except TaskCancelled:
+            return True
+        except (BudgetExceededError, CheckpointNotFoundError, TaskNotFoundError, Exception) as error:
+            try:
+                latest = self.store.get(task.task_id, owner_id, workspace_id)
+                if latest.status not in {TaskStatus.CANCELLED, TaskStatus.SUCCEEDED, TaskStatus.FAILED}:
+                    failed = transition_task(latest, TaskStatus.FAILED)
+                    self.store.update(
+                        failed.model_copy(update={"resume_checkpoint_id": latest.resume_checkpoint_id}),
+                        "task.failed",
+                        owner_id,
+                        workspace_id,
+                    )
+            except (TaskNotFoundError, ValueError):
+                pass
+            return True
