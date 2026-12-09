@@ -69,6 +69,11 @@ class WriteRepositoryFileArguments(RepositoryArguments):
     message: str = Field(min_length=5, max_length=200)
 
 
+class CreateTaskPullRequestArguments(RepositoryArguments):
+    title: str = Field(min_length=5, max_length=200)
+    body: str = Field(default="", max_length=10_000)
+
+
 class GitHubRepositoryService:
     """Read allowlisted repositories and write only to task-scoped branches."""
 
@@ -262,6 +267,43 @@ class GitHubRepositoryService:
                 "commit_sha": existing.get("object", {}).get("sha"),
             }
 
+    async def create_task_pull_request(
+        self, repository: str, title: str, body: str, context: dict[str, Any],
+    ) -> dict[str, Any]:
+        repo = self._check_repository(repository)
+        task_branch = self._task_branch(context)
+        # The PR target is deliberately fixed to the repository's default branch.
+        metadata = await self._request("GET", f"/repos/{repo}")
+        base_branch = metadata.get("default_branch")
+        if not isinstance(base_branch, str) or not base_branch:
+            raise RuntimeError("GitHub repository has no readable default branch")
+        owner = repo.split("/", 1)[0]
+        payload = await self._request(
+            "POST",
+            f"/repos/{repo}/pulls",
+            write=True,
+            json_body={
+                "title": title,
+                "head": f"{owner}:{task_branch}",
+                "base": base_branch,
+                "body": body,
+                "draft": True,
+            },
+        )
+        number = payload.get("number")
+        html_url = payload.get("html_url")
+        if not isinstance(number, int) or not isinstance(html_url, str):
+            raise RuntimeError("GitHub did not return a valid draft pull request")
+        return {
+            "repository": repo,
+            "number": number,
+            "url": html_url,
+            "state": payload.get("state"),
+            "draft": payload.get("draft", True),
+            "base": base_branch,
+            "head": task_branch,
+        }
+
     async def write_file(self, repository: str, path: str, branch: str,
                          content: str, message: str, context: dict[str, Any]) -> dict[str, Any]:
         repo = self._check_repository(repository)
@@ -342,6 +384,11 @@ def register_github_repository_tools(
                 arguments["content"], arguments["message"], context,
             )
 
+        async def create_pull_request(arguments, context):
+            return await service.create_task_pull_request(
+                arguments["repository"], arguments["title"], arguments["body"], context,
+            )
+
         gateway.register(
             ToolSpec(
                 name="github.repo.branch.create",
@@ -352,6 +399,18 @@ def register_github_repository_tools(
             ),
             CreateTaskBranchArguments,
             create_branch,
+            contextual=True,
+        )
+        gateway.register(
+            ToolSpec(
+                name="github.repo.pull_request.create",
+                description="Create a draft pull request from this task's tiger-ai branch to the repository default branch; requires user approval.",
+                risk=RiskLevel.HIGH_IMPACT,
+                requires_approval=True,
+                max_result_bytes=4096,
+            ),
+            CreateTaskPullRequestArguments,
+            create_pull_request,
             contextual=True,
         )
         gateway.register(
