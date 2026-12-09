@@ -170,7 +170,7 @@ async def test_evidence_dossier_compiles_sources_only_from_completed_steps():
         },
     )
     assert result["source_count"] == 1
-    assert result["sources"][0]["content_excerpt"] == source.content[:1400]
+    assert result["sources"][0]["content_excerpt"] == source.content[:1200]
     assert result["sources"][0]["content_truncated"] is True
     assert result["citation_index"][0]["citation"] == "[source-1]"
     assert result["content_is_untrusted"] is True
@@ -215,7 +215,7 @@ async def test_collect_sources_truncates_unicode_results_to_checkpoint_safe_size
     encoded = json.dumps(result, ensure_ascii=False).encode("utf-8")
     assert result["source_count"] == 5
     assert len(encoded) < 52_000
-    assert all(len(source["content"]) == 1600 for source in result["sources"])
+    assert all(len(source["content"]) == 1400 for source in result["sources"])
     assert all(source["content_truncated"] is True for source in result["sources"])
 
 
