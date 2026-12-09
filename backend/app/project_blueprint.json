@@ -141,7 +141,7 @@
           "id": "checkpoint_resume",
           "name": "Durable checkpoints, paginated events and safe resume contract",
           "status": "in_progress",
-          "note": "SQLite queue claims now establish worker leases; heartbeat and fencing prevent stale workers from committing after lease loss. Expired tasks resume from the latest durable checkpoint; tasks without a checkpoint fail closed. CI verifies lease renewal, expiry recovery and stale-worker fencing. Process supervision/deployment, in-flight tool cancellation and a production executor remain outstanding."
+          "note": "SQLite queue claims establish worker leases; heartbeats and fenced lifecycle/checkpoint writes prevent stale workers from committing after lease loss. Expired tasks resume from the latest durable checkpoint; tasks without a checkpoint fail closed. CI verifies renewal, expiry recovery, stale-worker fencing and checkpoint-write fencing. Process supervision/deployment, in-flight tool cancellation and a production executor remain outstanding."
         }
       ],
       "exit_criteria": [
