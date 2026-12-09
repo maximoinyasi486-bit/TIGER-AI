@@ -298,8 +298,8 @@
         {
           "id": "python_symbol_navigation",
           "name": "Static Python class/function/method navigation",
-          "status": "in_progress",
-          "note": "Added coding.symbols.search using Python AST only. It reports class/function/async-function/method names and line ranges without importing or executing modules. CI validation pending."
+          "status": "completed",
+          "note": "Verified in Backend CI run 48390761469: 186 passed, 9 warnings, 7.69 seconds. AST-only symbol search locates Python classes, functions, async functions and class methods with source lines; bounded scanning and truncation reporting are covered. It does not import or execute project code."
         }
       ],
       "exit_criteria": [
