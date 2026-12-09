@@ -98,3 +98,11 @@ Deployment requirement: configure `TIGER_AI_AUTH_SECRET` with a random secret of
 - [x] Added logout with persistent account-wide bearer-token revocation and regression tests.
 - [ ] Rate limiting, email verification/recovery, refresh-token rotation, and security review remain open.
 - [ ] Event pagination, task lifecycle timestamps, durable checkpoints, and runtime budget enforcement remain open.
+
+
+## Runtime budget foundation — 2026-12-09
+- [x] Added a reusable execution-budget tracker that checks step, tool-call, retry, and accumulated wall-clock limits before operations.
+- [x] Added JSON-safe budget snapshots and restore support so counters and elapsed time can be carried in durable checkpoints.
+- [x] Added tests for exhausted limits, zero allowances, invalid checkpoint counters, and resumed elapsed-time enforcement.
+- [x] GitHub Actions Backend CI run [48315310656](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48315310656) passed: 38 tests, 5 warnings.
+- [ ] The tracker is not yet wired into a background worker; end-to-end execution, cancellation during an in-flight tool, worker retries and crash-safe resume remain open.
