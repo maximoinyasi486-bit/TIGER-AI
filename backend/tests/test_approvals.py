@@ -5,7 +5,7 @@ import pytest
 from pydantic import BaseModel, ConfigDict
 
 from backend.app.planning import PlanStep, TaskPlan
-from backend.app.supervisor import PlanTaskExecutor
+from backend.app.supervisor import create_plan_task_executor
 from backend.app.task_store import SQLiteTaskStore
 from backend.app.tasking import TaskRecord, TaskStatus
 from backend.app.tool_gateway import RiskLevel, ToolGateway, ToolSpec
@@ -39,14 +39,7 @@ def setup_task(store):
 
 
 def make_executor(store, gateway):
-    return PlanTaskExecutor(
-        lambda task_id, user_id, workspace_id: store.get_plan(task_id, user_id, workspace_id),
-        gateway,
-        lambda task, step: store.consume_approval(
-            task.task_id, task.owner_id, task.workspace_id,
-            step.step_id, step.tool_name, step.tool_arguments,
-        ),
-    )
+    return create_plan_task_executor(store, gateway)
 
 
 @pytest.mark.asyncio
