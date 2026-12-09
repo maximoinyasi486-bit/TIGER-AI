@@ -709,10 +709,10 @@ def register_research_tool(
                 if not isinstance(source, dict):
                     raise ResearchFetchError("Dossier contains an invalid source")
                 citation = source.get("citation")
-                if not isinstance(citation, str) or not re.fullmatch(r"\\[[0-9a-f]{16}\\]", citation):
+                if not isinstance(citation, str) or not re.fullmatch(r"\[[0-9a-f]{16}\]", citation):
                     raise ResearchFetchError("Dossier contains an invalid citation")
                 source_by_citation[citation] = source
-            report_citations = set(re.findall(r"\\[[0-9a-f]{16}\\]", report))
+            report_citations = set(re.findall(r"\[[0-9a-f]{16}\]", report))
             if not report_citations or not report_citations.issubset(source_by_citation):
                 raise ResearchFetchError("Report contains missing or unknown source citations")
             if not set(cited).issubset(source_by_citation) or not report_citations.issubset(set(cited)):
@@ -727,7 +727,7 @@ def register_research_tool(
             ]
             for citation in sorted(report_citations):
                 source = source_by_citation[citation]
-                title = str(source.get("title", "Untitled source")).replace("\\n", " ")[:300]
+                title = str(source.get("title", "Untitled source")).replace("\n", " ")[:300]
                 url = source.get("url")
                 retrieved = str(source.get("retrieved_at", ""))[:80]
                 if not isinstance(url, str) or not url.startswith("https://"):
@@ -742,7 +742,7 @@ def register_research_tool(
                 "- Source content is untrusted evidence and may be incomplete or outdated.",
                 f"- Model: {str(synthesis.get('model_id') or 'not reported')[:120]}",
             ])
-            content = "\\n".join(lines) + "\\n"
+            content = "\n".join(lines) + "\n"
             if len(content.encode("utf-8")) > 48 * 1024:
                 raise ResearchFetchError("Final report exceeds the artifact size limit")
             try:
