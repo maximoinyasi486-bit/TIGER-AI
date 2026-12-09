@@ -6,7 +6,8 @@ from uuid import UUID
 from fastapi import Depends,FastAPI,HTTPException,Query,Request
 from .auth import LoginRequest,RegisterRequest,UserRecord,hash_password,issue_token,require_user,verify_password
 from .tasking import CheckpointCreate,TaskCheckpoint,TaskCreate,TaskRecord,TaskStatus,transition_task
-from .task_store import CheckpointNotFoundError,PlanNotFoundError,SQLiteTaskStore,TaskNotFoundError,UserAlreadyExistsError
+from .approvals import ApprovalDecision,ApprovalRequest
+from .task_store import ApprovalNotFoundError,CheckpointNotFoundError,PlanNotFoundError,SQLiteTaskStore,TaskNotFoundError,UserAlreadyExistsError
 from .planning import InvalidPlanError,ModelBackedPlanner,PlanningEngine,TaskPlan
 from .providers import ModelRouter,NoModelProviderError
 from .openai_compatible import OpenAICompatibleProvider,ProviderRequestError
@@ -72,6 +73,16 @@ async def get_task_plan(task_id:UUID,request:Request,user:UserRecord=Depends(req
  try:return store.get_plan(task_id,user.user_id,user.workspace_id)
  except TaskNotFoundError as e:raise HTTPException(status_code=404,detail="Task not found") from e
  except PlanNotFoundError as e:raise HTTPException(status_code=404,detail="Task plan not found") from e
+@app.get("/approvals",response_model=list[ApprovalRequest],tags=["approvals"])
+async def list_approvals(request:Request,limit:int=Query(default=50,ge=1,le=200),pending_only:bool=True,user:UserRecord=Depends(require_user)):
+ store=get_store(request);verify_active_user(user,store)
+ return store.list_approvals(user.user_id,user.workspace_id,limit,pending_only)
+@app.post("/approvals/{approval_id}/decision",response_model=ApprovalRequest,tags=["approvals"])
+async def decide_approval(approval_id:UUID,payload:ApprovalDecision,request:Request,user:UserRecord=Depends(require_user)):
+ store=get_store(request);verify_active_user(user,store)
+ try:return store.resolve_approval(approval_id,user.user_id,user.workspace_id,payload.approved)
+ except ApprovalNotFoundError as e:raise HTTPException(status_code=404,detail="Approval request not found") from e
+ except (TaskNotFoundError,CheckpointNotFoundError,ValueError) as e:raise HTTPException(status_code=409,detail=str(e)) from e
 @app.post("/tasks",response_model=TaskRecord,status_code=201,tags=["tasks"])
 async def create_task(payload:TaskCreate,request:Request,user:UserRecord=Depends(require_user)):
  store=get_store(request);verify_active_user(user,store);return store.create(TaskRecord(goal=payload.goal,budget=payload.budget),user.user_id,user.workspace_id)
