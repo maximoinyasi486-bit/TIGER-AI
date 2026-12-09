@@ -164,3 +164,16 @@ When a server-side GitHub token is configured, `github.repo.pull_request.create`
 ### Atomic multi-file patches
 
 When a server-side GitHub token is configured, `github.repo.patch.apply` can apply up to 20 UTF-8 text-file changes (256 KiB combined) as one commit on the current task's `tiger-ai/<task UUID>` branch. It uses the Git Trees/Commits API and updates the branch ref with `force=false`, so a concurrent update is rejected rather than overwritten. Duplicate paths, path traversal, credential files and oversized patches are rejected. This is an approval-gated write tool; no live remote write is enabled without server-side token configuration.
+
+
+## Opt-in isolated Python test runner
+
+The optional coding.tests.run tool is registered only when both TIGER_AI_SANDBOX_DOCKER_SOCKET and TIGER_AI_SANDBOX_IMAGE are configured. It requires explicit user approval and accepts only a fixed python -m pytest invocation against a Python test file beneath tests/ (or the top-level tests directory); callers cannot provide shell commands, executables or arbitrary command arguments.
+
+Build the sandbox image from the repository root:
+
+    docker build -f backend/sandbox/Dockerfile -t tiger-ai-test-sandbox:1 .
+
+Set the two environment variables to the local Docker Engine Unix socket and prebuilt image tag. The runner creates a disposable workspace snapshot that excludes credential paths, symlinks and generated directories. The container runs as UID 65534 with network mode none, read-only root filesystem and workspace mount, all Linux capabilities dropped, no-new-privileges, 512 MiB memory, 0.5 CPU, 128 PIDs, a 64 MiB no-exec tmpfs and a maximum 120-second timeout. Snapshot limits are 2,000 files, 50 MiB total and 2 MiB per file. Containers are force-removed after execution and logs are bounded.
+
+Deployment warning: access to a Docker Engine socket is highly privileged and can amount to host-level control if the API process is compromised. Never expose the socket over public networking or mount it into an internet-facing service without a restricted socket proxy and a separately hardened host. The current Render deployment has no Docker socket or sandbox image configured; therefore this capability is code-complete only pending CI and real-host validation, and is not available to live tasks yet. Arbitrary shell execution remains disabled.
