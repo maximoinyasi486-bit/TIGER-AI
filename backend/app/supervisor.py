@@ -10,7 +10,7 @@ from uuid import UUID
 
 from .planning import InvalidPlanError, TaskPlan
 from .tasking import TaskRecord
-from .tool_gateway import ApprovalRequired, ToolGateway
+from .tool_gateway import ApprovalRequired, RiskLevel, ToolGateway
 
 
 PlanLoader = Callable[[UUID, UUID, UUID], TaskPlan]
@@ -73,15 +73,16 @@ class PlanTaskExecutor:
                 raise InvalidPlanError(f"Plan requested unregistered tool '{step.tool_name}'")
             if step.requires_approval:
                 raise ApprovalRequired(f"Plan step '{step.title}' requires explicit user approval")
-            if spec.requires_approval:
+            if spec.requires_approval or spec.risk is RiskLevel.HIGH_IMPACT:
                 raise ApprovalRequired(f"Tool '{step.tool_name}' requires explicit user approval")
 
             context.tracker.consume_step()
             context.tracker.consume_tool_call()
             result = await self._gateway.invoke(
                 step.tool_name,
-                {"objective": step.objective, "task_goal": task.goal},
+                step.tool_arguments,
                 approved=False,
+                step_requires_approval=step.requires_approval,
             )
             if not isinstance(result, dict):
                 raise InvalidPlanError(f"Tool '{step.tool_name}' returned a non-object result")
