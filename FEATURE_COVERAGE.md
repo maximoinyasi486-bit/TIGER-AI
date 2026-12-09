@@ -85,3 +85,9 @@ At the start of each work session, the agent must read `backend/app/project_blue
 - Status reveals only `reachable` or `unreachable`; absent configuration remains `not_checked`. API keys and endpoint URLs are not returned.
 - CI run [48357520262](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48357520262) passed **161 tests, 9 warnings, 6.15 seconds**.
 - Endpoint reachability is not proof of chat-completion inference, model quality, quota availability or production readiness. Live inference and research-proxy network enforcement remain pending.
+
+
+### Provider connectivity probe regression coverage — verified 2026-12-09
+- Probe behavior is tested with deterministic HTTP transports: expected model-list path, bearer header transport, redirect rejection and connection-error handling.
+- Backend CI run [48358307515](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48358307515) passed **164 tests, 9 warnings, 6.83 seconds**.
+- Tests do not claim live provider reachability or inference; a real endpoint remains a release gate.
