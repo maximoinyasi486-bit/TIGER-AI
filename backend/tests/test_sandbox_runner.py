@@ -45,6 +45,10 @@ async def test_docker_test_runner_uses_fixed_hardened_container_and_cleans_up(tm
             assert host["Memory"] == 536870912
             assert host["NanoCpus"] == 500000000
             assert host["PidsLimit"] == 128
+            assert host["LogConfig"] == {
+                "Type": "json-file",
+                "Config": {"max-size": "1m", "max-file": "1"},
+            }
             assert host["Mounts"][0]["ReadOnly"] is True
             snapshot = Path(host["Mounts"][0]["Source"])
             assert snapshot != workspace_root
