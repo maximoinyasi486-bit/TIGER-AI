@@ -41,6 +41,26 @@ def test_proxy_configuration_is_mandatory_and_allowlist_nonempty():
         ProxyResearchFetcher("https://proxy.example", set())
 
 
+def test_search_proxy_configuration_uses_same_strict_https_validation_as_fetcher():
+    allowed = {"html.duckduckgo.com"}
+    for proxy_url in (
+        "http://proxy.example",
+        "https://user:secret@proxy.example",
+        "https://proxy.example:8443",
+        "https://proxy.example/?token=secret",
+        "https://proxy.example/#fragment",
+    ):
+        with pytest.raises(ResearchConfigurationError):
+            ProxyDuckDuckGoSearch(proxy_url, allowed)
+
+    searcher = ProxyDuckDuckGoSearch(
+        "https://PROXY.example",
+        {"HTML.DUCKDUCKGO.COM."},
+    )
+    assert searcher.proxy_url == "https://proxy.example"
+    assert searcher.allowed_domains == {"html.duckduckgo.com"}
+
+
 def test_environment_configuration_fails_closed(monkeypatch):
     monkeypatch.delenv("TIGER_AI_RESEARCH_PROXY_URL", raising=False)
     monkeypatch.delenv("TIGER_AI_RESEARCH_ALLOWED_DOMAINS", raising=False)
