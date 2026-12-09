@@ -415,3 +415,10 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Updated `backend/app/project_blueprint.json` and `FEATURE_COVERAGE.md` to reflect current Phase 3 research/artifact capabilities and explicit remaining gates.
 - [ ] No live proxy or model endpoint has been verified; CI uses mocked provider/network tests. Independent fact verification and an end-to-end live research task remain incomplete.
 - [ ] `main` remains untouched; continue only on `development/tiger-ai-foundation` until Phase 3 evidence and review gates are met.
+
+
+### Research proxy validation hardening — 2026-12-09
+- [x] Unified HTTPS egress-proxy validation for both `ProxyResearchFetcher` and `ProxyDuckDuckGoSearch`; reject HTTP, embedded credentials, non-standard ports, query strings and fragments; normalize proxy host and exact allowlist hostnames.
+- [x] Added regression coverage for unsafe search-proxy configurations and hostname normalization.
+- [x] Backend CI run [48355536771](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48355536771) passed: **159 passed, 9 warnings, 10.41 seconds**.
+- [ ] This code-level validation does not independently prove the deployed proxy enforces DNS/IP destination restrictions or prevent DNS rebinding; live proxy/network verification remains a required Phase 3 gate.
