@@ -3,7 +3,7 @@ from __future__ import annotations
 import json,sqlite3
 from pathlib import Path
 from uuid import UUID,uuid4
-from .tasking import TaskCheckpoint,TaskRecord
+from .tasking import TaskCheckpoint,TaskRecord,TaskStatus,transition_task
 class TaskNotFoundError(LookupError): pass
 class UserAlreadyExistsError(LookupError): pass
 class CheckpointNotFoundError(LookupError): pass
@@ -66,6 +66,19 @@ class SQLiteTaskStore:
    if cur.rowcount==0:raise TaskNotFoundError(str(task.task_id))
    c.execute("INSERT INTO task_events(task_id,event_type,payload,created_at) VALUES(?,?,?,?)",(str(task.task_id),event_type,p,task.updated_at.isoformat()))
   return task
+ def claim_next_task(self):
+  """Atomically claim one queued task; concurrent workers cannot claim the same row."""
+  with self._connect() as c:
+   c.execute("BEGIN IMMEDIATE")
+   row=c.execute("SELECT payload FROM tasks WHERE json_extract(payload,'$.status')=? ORDER BY created_at,task_id LIMIT 1",(TaskStatus.QUEUED.value,)).fetchone()
+   if row is None:return None
+   task=TaskRecord.model_validate_json(row["payload"])
+   claimed=transition_task(task,TaskStatus.PLANNING)
+   payload=claimed.model_dump_json()
+   cur=c.execute("UPDATE tasks SET payload=? WHERE task_id=? AND json_extract(payload,'$.status')=?",(payload,str(task.task_id),TaskStatus.QUEUED.value))
+   if cur.rowcount!=1:return None
+   c.execute("INSERT INTO task_events(task_id,event_type,payload,created_at) VALUES(?,?,?,?)",(str(task.task_id),"task.claimed",payload,claimed.updated_at.isoformat()))
+   return claimed
  def events(self,tid,uid,wid,after_event_id=0,limit=50):
   with self._connect() as c:
    exists=c.execute("SELECT 1 FROM tasks WHERE task_id=? AND owner_user_id=? AND workspace_id=?",(str(tid),str(uid),str(wid))).fetchone()
@@ -92,3 +105,8 @@ class SQLiteTaskStore:
   checkpoints=self.list_checkpoints(tid,uid,wid,1)
   if not checkpoints:raise CheckpointNotFoundError(str(tid))
   return checkpoints[0]
+ def get_checkpoint(self,checkpoint_id,tid,uid,wid):
+  with self._connect() as c:
+   row=c.execute("SELECT cp.checkpoint_id,cp.task_id,cp.sequence,cp.state_json,cp.created_at FROM task_checkpoints cp JOIN tasks t ON t.task_id=cp.task_id WHERE cp.checkpoint_id=? AND cp.task_id=? AND t.owner_user_id=? AND t.workspace_id=?",(str(checkpoint_id),str(tid),str(uid),str(wid))).fetchone()
+  if row is None:raise CheckpointNotFoundError(str(checkpoint_id))
+  return TaskCheckpoint(checkpoint_id=row["checkpoint_id"],task_id=row["task_id"],sequence=row["sequence"],state=json.loads(row["state_json"]),created_at=row["created_at"])
