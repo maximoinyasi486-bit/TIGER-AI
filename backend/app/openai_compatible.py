@@ -1,0 +1,126 @@
+"""OpenAI-compatible chat-completions adapter (works with Ollama's /v1 API).
+
+The adapter is configured explicitly and performs real HTTP inference when called.
+It does not assume a provider, API key, endpoint, or free quota is available.
+"""
+from __future__ import annotations
+
+import os
+from urllib.parse import urlsplit
+
+import httpx
+
+from .providers import ModelCapability, ModelRequest, ModelResponse
+
+
+class ProviderRequestError(RuntimeError):
+    """A configured inference provider returned an unusable response."""
+
+
+class OpenAICompatibleProvider:
+    def __init__(
+        self,
+        base_url: str,
+        model: str,
+        *,
+        api_key: str | None = None,
+        provider_id: str = "openai-compatible",
+        timeout_seconds: float = 60.0,
+        client: httpx.AsyncClient | None = None,
+    ) -> None:
+        parsed = urlsplit(base_url.strip())
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+            raise ValueError("Provider base_url must be an absolute HTTP(S) URL")
+        if parsed.username or parsed.password or parsed.query or parsed.fragment:
+            raise ValueError("Provider base_url cannot contain credentials, query or fragment")
+        if not model.strip():
+            raise ValueError("Provider model must not be empty")
+        if not 1 <= timeout_seconds <= 300:
+            raise ValueError("timeout_seconds must be between 1 and 300")
+        self.base_url = base_url.rstrip("/")
+        self.model_id = model.strip()
+        self.api_key = api_key.strip() if api_key else None
+        self._provider_id = provider_id
+        self.timeout_seconds = timeout_seconds
+        self._client = client
+
+    @classmethod
+    def from_env(cls) -> "OpenAICompatibleProvider | None":
+        base_url = os.getenv("TIGER_AI_MODEL_BASE_URL", "").strip()
+        model = os.getenv("TIGER_AI_MODEL_NAME", "").strip()
+        if not base_url or not model:
+            return None
+        return cls(
+            base_url,
+            model,
+            api_key=os.getenv("TIGER_AI_MODEL_API_KEY"),
+            provider_id=os.getenv("TIGER_AI_MODEL_PROVIDER_ID", "openai-compatible"),
+            timeout_seconds=float(os.getenv("TIGER_AI_MODEL_TIMEOUT_SECONDS", "60")),
+        )
+
+    @property
+    def provider_id(self) -> str:
+        return self._provider_id
+
+    @property
+    def is_available(self) -> bool:
+        # This means configured, not that remote connectivity has been verified.
+        return bool(self.base_url and self.model_id)
+
+    def supports(self, capability: ModelCapability) -> bool:
+        return capability == ModelCapability.TEXT_GENERATION
+
+    async def generate(self, request: ModelRequest) -> ModelResponse:
+        if not self.supports(request.capability):
+            raise ProviderRequestError(
+                f"Provider {self.provider_id} does not support {request.capability.value}"
+            )
+        messages = []
+        if request.system_instruction:
+            messages.append({"role": "system", "content": request.system_instruction})
+        messages.append({"role": "user", "content": request.prompt})
+        headers = {"Content-Type": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+        payload = {
+            "model": self.model_id,
+            "messages": messages,
+            "max_tokens": request.max_output_tokens,
+            "stream": False,
+        }
+
+        async def send(client: httpx.AsyncClient) -> httpx.Response:
+            try:
+                response = await client.post(
+                    f"{self.base_url}/v1/chat/completions",
+                    headers=headers,
+                    json=payload,
+                )
+                response.raise_for_status()
+                return response
+            except httpx.HTTPError as error:
+                # Never include request headers or credentials in the error.
+                raise ProviderRequestError(
+                    f"Inference request to {self.provider_id} failed: {type(error).__name__}"
+                ) from error
+
+        if self._client is not None:
+            response = await send(self._client)
+        else:
+            async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
+                response = await send(client)
+        try:
+            data = response.json()
+            text = data["choices"][0]["message"]["content"]
+            if not isinstance(text, str):
+                raise TypeError("message content is not text")
+            usage = data.get("usage") or {}
+            return ModelResponse(
+                text=text,
+                provider_id=self.provider_id,
+                model_id=self.model_id,
+                input_tokens=usage.get("prompt_tokens"),
+                output_tokens=usage.get("completion_tokens"),
+            )
+        except (ValueError, KeyError, IndexError, TypeError) as error:
+            raise ProviderRequestError("Inference provider returned an invalid chat-completions payload") from error
