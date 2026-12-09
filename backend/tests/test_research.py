@@ -63,7 +63,8 @@ async def test_fetch_extracts_html_title_text_and_stable_citation_without_script
     source = await fetcher.fetch("https://example.org/article")
     await client.aclose()
     assert source.title == "Example Source"
-    assert "Useful text." in source.content
+    assert "Evidence Useful text." in source.content
+    assert "\\n" not in source.content
     assert "ignore this" not in source.content
     assert "bad" not in source.content
     assert source.citation == f"[{source.source_id}]"

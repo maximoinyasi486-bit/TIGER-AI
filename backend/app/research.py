@@ -27,7 +27,7 @@ MAX_RESPONSE_BYTES = 512 * 1024
 MAX_EXTRACTED_CHARS = 12_000
 MAX_RESEARCH_SOURCES = 5
 _BLOCKED_TAGS = {"script", "style", "noscript", "svg", "iframe", "form", "nav", "footer"}
-_SPACE = re.compile(r"\\s+")
+_SPACE = re.compile(r"\s+")
 
 
 class ResearchConfigurationError(ValueError):
@@ -81,7 +81,7 @@ class _TextExtractor(HTMLParser):
                     del self._blocked[index]
                     break
         if tag in {"p", "div", "li", "h1", "h2", "h3", "br"}:
-            self.text_parts.append("\\n")
+            self.text_parts.append("\n")
 
     def handle_data(self, data: str) -> None:
         if self._blocked:
