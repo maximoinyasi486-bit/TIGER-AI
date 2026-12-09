@@ -33,7 +33,7 @@ The target is Manus + Codex capability, delivered in verifiable stages. A roadma
 **Exit criteria:** a task can be planned through a configured model adapter, with provider failures handled honestly.
 
 ## Phase 3 — Manus-like execution
-- [ ] Research and source-verification agent (first increment: allowlisted HTTPS page-fetch tool, bounded HTML/text extraction, citation/hash metadata; live proxy validation and multi-source synthesis pending).
+- [ ] Research and source-verification agent (first increment: allowlisted HTTPS fetch_page + bounded collect_sources for 1–5 URLs, citation/hash metadata; live proxy validation, multi-source synthesis and independent source verification pending).
 - [ ] Browser agent with isolated sessions and domain allowlists.
 - [ ] File/document processing tools.
 - [x] Typed allowlisted tool gateway with Pydantic argument validation, bounded time/results, approval queue, redaction and authenticated decision API.
@@ -223,9 +223,10 @@ Deployment requirement: configure `TIGER_AI_AUTH_SECRET` with a random secret of
 
 
 ### Research tool foundation — 2026-12-09
-- [x] Added a typed `research.fetch_page` read-only gateway tool, registered only when an explicit HTTPS egress proxy and exact hostname allowlist are configured.
+- [x] Added typed `research.fetch_page` and `research.collect_sources` read-only gateway tools; collect_sources fetches up to five unique sources concurrently. Tools register only when an explicit HTTPS egress proxy and exact hostname allowlist are configured.
 - [x] URL validation rejects non-HTTPS schemes, IP literals, local/internal hostnames, embedded credentials, non-standard ports and hosts outside the exact allowlist.
 - [x] Redirects are rejected; only HTML/plain text is accepted; response bytes, extracted text and request time are bounded; scripts and embedded active content are not executed.
 - [x] Returned evidence includes canonical URL, title, retrieval timestamp, stable citation ID, SHA-256 content hash and an explicit untrusted-content marker.
 - [ ] The configured egress proxy must enforce DNS/IP egress restrictions for private, loopback, link-local, multicast and reserved IPv4/IPv6 ranges. This policy and live proxy connectivity have not yet been independently verified; no direct-network fallback is allowed.
 - [ ] Multi-source synthesis, independent source verification, final cited reports, artifact storage and isolated browser automation remain incomplete.
+- [x] Backend CI run [48333396725](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48333396725) passed: **106 tests, 9 warnings, 5.00 seconds**. An earlier run failed due to a missing `asyncio` import in the concurrency increment; the fix was applied and verified by the passing run.\n

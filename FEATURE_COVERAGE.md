@@ -12,7 +12,7 @@ This matrix makes the product target explicit so the project can track what exis
 | M01 | Natural-language goal intake and clarification | 1 | Planned |
 | M02 | Structured plans, subtasks, dependencies and acceptance criteria | 2 | In progress (model-backed JSON planning, dependency validation, workspace persistence, dependency-aware supervisor execution and checkpoint resume tested; live inference and production tool registrations pending) |
 | M03 | Browser automation with isolated sessions and domain permissions | 3 | Planned |
-| M04 | Web research, citations and source verification | 3 | In progress (typed research.fetch_page tool, exact HTTPS host allowlist, egress-proxy-only networking, redirect rejection, bounded extraction and citation/hash metadata; live proxy validation and multi-source synthesis pending; GitHub Actions run 48332744957 passed 106 tests) |
+| M04 | Web research, citations and source verification | 3 | In progress (typed research.fetch_page and research.collect_sources tools (1–5 URLs), exact HTTPS host allowlist, egress-proxy-only networking, redirect rejection, bounded extraction and citation/hash metadata; live proxy validation and multi-source synthesis pending; GitHub Actions run 48333396725 passed 106 tests) |
 | M05 | File upload/download, parsing, transformation and artifact generation | 3 | In progress (workspace-scoped UTF-8 read/list/write tools with path/symlink/credential protections and approval-gated writes verified end-to-end through the in-process worker; upload/download and artifact management pending) |
 | M06 | Spreadsheet, data analysis, charts and reports | 7 | Planned |
 | M07 | External app connectors/plugins with scoped permissions | 7 | Planned |

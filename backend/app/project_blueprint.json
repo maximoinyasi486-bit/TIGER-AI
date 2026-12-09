@@ -209,7 +209,7 @@
           "id": "research_agent",
           "name": "Research and source-verification agent",
           "status": "in_progress",
-          "note": "Added a typed research.fetch_page gateway tool with exact HTTPS hostname allowlisting, redirect rejection, HTML/plain-text extraction, 512 KiB response and 12,000-character content bounds, citations and content hashes. It is registered only when both TIGER_AI_RESEARCH_PROXY_URL and TIGER_AI_RESEARCH_ALLOWED_DOMAINS are configured. The HTTPS egress proxy must enforce DNS/IP egress denial for private, loopback, link-local, multicast and reserved IPv4/IPv6 destinations; no direct-network fallback is permitted. Multi-source synthesis, independent proxy verification and live connectivity remain outstanding. GitHub Actions run 48332744957 passed: 106 tests, 9 warnings, 5.95 seconds."
+          "note": "Added typed research.fetch_page and research.collect_sources gateway tools. They enforce exact HTTPS hostname allowlisting, mandatory HTTPS egress-proxy routing, redirect rejection, HTML/plain-text extraction, 512 KiB per-response and 12,000-character per-source bounds, and citation/hash metadata. collect_sources accepts 1–5 unique URLs concurrently within a 30-second tool timeout. Tools are registered only when both TIGER_AI_RESEARCH_PROXY_URL and TIGER_AI_RESEARCH_ALLOWED_DOMAINS are configured. The proxy must enforce DNS/IP egress denial for private, loopback, link-local, multicast and reserved IPv4/IPv6 destinations. CI run 48333396725 passed 106 tests. Live proxy validation, multi-source synthesis and independent source verification remain outstanding."
         },
         {
           "id": "browser_agent",
