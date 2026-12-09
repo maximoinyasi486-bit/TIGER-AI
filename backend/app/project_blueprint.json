@@ -125,7 +125,7 @@
           "id": "budgets_and_cancel",
           "name": "Cancellation, retries and bounded execution budgets",
           "status": "in_progress",
-          "note": "The cooperative worker enforces step and accumulated runtime checks, allows tool adapters to consume tool-call/retry counters, checks cancellation between executor operations, and persists failures. Lease heartbeats and stale-worker fencing are implemented. No forced interruption of a blocked external tool or automatic classified retry loop yet."
+          "note": "The cooperative worker enforces step/runtime/tool budgets, cancellation, lease heartbeats and stale-worker fencing. A bounded retry path now consumes persisted retry counters and checkpoints/requeues only when an adapter raises RetryableExecutionError under a strict no-side-effect guarantee; exhausted budgets fail closed. Generic failures and ambiguous timeouts are not retried. In-flight tool interruption and production adapters remain outstanding."
         },
         {
           "id": "mobile_dashboard",
@@ -283,7 +283,8 @@
         {
           "id": "recovery",
           "name": "Failure classification, bounded retries and resumable checkpoints",
-          "status": "not_started"
+          "status": "in_progress",
+          "note": "Checkpoint-based recovery and safe classified retry foundation implemented. Only explicitly classified pre-side-effect transient failures are retried within ExecutionBudget.max_retries; unclassified or ambiguous outcomes fail closed. Production adapter classification, idempotency controls and broader recovery evaluation remain."
         },
         {
           "id": "security",
@@ -374,11 +375,11 @@
     }
   ],
   "next_required_work": [
-    "Add classified transient/permanent failure handling and bounded persisted retry policy",
     "Build a supervised worker process entrypoint and move beyond single-process SQLite before multi-worker deployment",
     "Register real research/browser/file tools with domain permissions, safe schemas, evidence capture and independent tests",
     "Verify live model inference connectivity and quota behavior; no live endpoint is configured in this repository",
-    "Complete production authentication hardening and build the mobile-first dashboard"
+    "Complete production authentication hardening and build the mobile-first dashboard",
+    "Add independent security review, dependency scanning, audit retention and task-success evaluations"
   ],
   "feature_coverage": {
     "policy": "This is a capability-completeness target, not a claim of feature parity with proprietary implementations. Every item is tracked as planned/in_progress/verified and must pass its own acceptance tests.",
