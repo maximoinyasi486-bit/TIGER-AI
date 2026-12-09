@@ -127,3 +127,15 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Added regression tests for service polling, stop behavior and invalid polling bounds.
 - [x] Latest worker CI run `48316753254`: **45 passed, 5 warnings, 2.02 seconds**.
 - [ ] This code is not yet deployed as an always-on service. It still needs an executor factory, process supervisor, worker leases/heartbeats, stale-claim recovery, and production hosting.
+
+
+### Worker leases, heartbeats and stale-task recovery — 2026-12-09
+- [x] Added migration-safe SQLite lease columns: owner, expiry and attempt counter.
+- [x] Claims atomically bind a queued task to a worker lease; heartbeat renewals require the same owner and an unexpired lease.
+- [x] Worker lifecycle writes are fenced against stale workers after lease loss.
+- [x] Recovery re-queues expired tasks only when a durable checkpoint exists and resumes from that exact checkpoint; tasks with no checkpoint fail closed.
+- [x] Added tests for renewal, expired lease recovery, no-checkpoint failure and stale-worker fencing.
+- [x] GitHub Actions run [48318277339](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48318277339) passed: **48 passed, 5 warnings, 2.28 seconds**.
+- [ ] External executors need periodic heartbeat calls during long-running tool operations; blocked calls are not forcibly interrupted.
+- [ ] Still required: supervised process deployment, production executor factory, shared database for multiple processes, classified retries, real inference/planner and dashboard.
+- [ ] main remains unchanged; changes are confined to development/tiger-ai-foundation.
