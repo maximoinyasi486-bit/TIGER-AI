@@ -108,3 +108,15 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] GitHub Actions Backend CI run `48315310656` passed: **38 passed, 5 warnings, 1.77 seconds**.
 - [ ] This is a reusable guard, not yet an active worker: no background execution, in-flight operation timeout, worker retry loop or end-to-end checkpoint resume is claimed.
 - [ ] Main remains unchanged; implementation is only on `development/tiger-ai-foundation`.
+
+
+## Durable worker lifecycle foundation — 2026-12-09
+- [x] `SQLiteTaskStore.claim_next_task()` atomically claims a queued task under `BEGIN IMMEDIATE`, preventing two workers from claiming the same task row.
+- [x] Added owner/workspace-scoped retrieval of the exact checkpoint selected by `resume_checkpoint_id`.
+- [x] Added `TaskWorker` with injected executor boundary, persisted planning/running/succeeded/failed lifecycle events, checkpoint restore, and cooperative cancellation.
+- [x] Execution context stores budget counters with each checkpoint and enforces the 64 KiB checkpoint bound.
+- [x] Regression tests cover successful task execution, failure then exact checkpoint resume, cancellation, exhausted step budget, and duplicate claim prevention.
+- [x] GitHub Actions run `48316327692` passed: **43 passed, 5 warnings, 1.65 seconds**.
+- [ ] Worker is an execution engine, not yet a deployed always-on service: no lease/heartbeat, stale-task reclamation, process supervisor, forced cancellation of a blocked tool, or automatic retry policy.
+- [ ] Planner/model and tool executor are injected interfaces; no real inference provider is connected yet.
+- [ ] Main remains unchanged; all changes are on `development/tiger-ai-foundation`.
