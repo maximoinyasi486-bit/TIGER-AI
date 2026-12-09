@@ -146,3 +146,12 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Checkpoint persistence now verifies the worker still owns a live running lease inside a write transaction; stale workers cannot save checkpoints after recovery.
 - [x] Backend CI run [48318704764](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48318704764) passed: **49 passed, 5 warnings, 2.24 seconds**.
 - [ ] Lease safety is cooperative: executor adapters must heartbeat during long tool calls, and external side effects need their own idempotency keys/timeouts.
+
+
+### OpenAI-compatible inference adapter — 2026-12-09
+- [x] Added backend/app/openai_compatible.py using HTTPX for real OpenAI-compatible chat-completions requests.
+- [x] Optional API key, explicit endpoint/model configuration, 1–300 second timeout bounds, no credential leakage in transport errors, and Ollama-compatible /v1 endpoint normalization.
+- [x] Added runtime HTTPX dependency and six adapter tests covering request construction, parsing, invalid config, unsupported capabilities, malformed payloads, error redaction and environment loading.
+- [x] GitHub Actions run [48319350638](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48319350638) passed: **55 passed, 5 warnings, 2.59 seconds**.
+- [ ] Live inference endpoint/model connectivity, free-tier quota behavior and actual integration into a planner/supervisor remain unverified. No live model call is claimed.
+- [ ] Backend README now documents remote Ollama configuration; the 4GB Android phone remains a client, not the inference host.
