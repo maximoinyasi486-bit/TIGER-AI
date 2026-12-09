@@ -497,3 +497,11 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Added capability reporting.
 - [x] Backend CI run [48392423358](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48392423358) passed **192 tests, 9 warnings, 7.21 seconds**; regression tests verify atomic commit flow and approval before network access.
 - [ ] Live token-backed repository write validation pending.
+
+
+## Opt-in Docker-isolated Python test runner — 2026-12-09
+- [x] Added coding.tests.run; accepts only a fixed pytest invocation and test paths under tests/, and requires explicit user approval before Docker API access.
+- [x] Container configuration disables networking, uses non-root UID 65534, read-only root filesystem and source mount, drops all Linux capabilities, enables no-new-privileges, and limits memory/CPU/PIDs/time.
+- [x] A disposable workspace snapshot excludes credentials, symlinks and generated directories; it has strict file-count and size bounds. Container output is bounded and the container is removed after execution.
+- [x] Added backend/sandbox/Dockerfile for a minimal pytest-only image.
+- [ ] CI and real Docker Engine integration validation pending. Render does not currently have the Docker socket or image configured, so the capability is not active there. Do not expose a Docker socket over public networking.
