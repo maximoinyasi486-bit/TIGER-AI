@@ -15,7 +15,7 @@ from .openai_compatible import OpenAICompatibleProvider,ProviderRequestError
 from .tool_gateway import ToolGateway
 from .workspace_files import register_workspace_file_tools
 from .document_files import register_workspace_document_tool
-from .workspace_artifacts import WorkspaceArtifactStore,MAX_ARTIFACT_BYTES
+from .workspace_artifacts import WorkspaceArtifactStore,MAX_ARTIFACT_BYTES,register_workspace_artifact_tools
 from .worker import TaskWorker
 from .supervisor import create_plan_task_executor
 from .memory import MemoryCreate,ProjectMemory
@@ -31,6 +31,7 @@ async def initialize_task_store():
   workspace_files=register_workspace_file_tools(gateway,os.getenv("TIGER_AI_WORKSPACE_ROOT"))
   artifact_store=WorkspaceArtifactStore(workspace_files)
   register_workspace_document_tool(gateway,workspace_files,artifact_store)
+  register_workspace_artifact_tools(gateway,artifact_store)
   app.state.workspace_files=workspace_files
   app.state.artifact_store=artifact_store
   research_fetcher=research_fetcher_from_env()
