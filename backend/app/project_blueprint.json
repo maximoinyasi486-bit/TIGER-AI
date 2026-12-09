@@ -130,7 +130,8 @@
         {
           "id": "mobile_dashboard",
           "name": "Mobile-first task dashboard",
-          "status": "not_started"
+          "status": "in_progress",
+          "note": "Responsive dashboard served at / supports account registration/login/logout, task creation/list/detail/events, model-backed plan generation, cancellation, checkpoint resume and approve/reject actions. UI uses textContent for untrusted API values and sessionStorage for the short-lived bearer token. Live streaming, artifacts, accessibility/device testing and deployed worker integration remain outstanding."
         },
         {
           "id": "identity",
@@ -378,7 +379,7 @@
     "Build a supervised worker process entrypoint and move beyond single-process SQLite before multi-worker deployment",
     "Register real research/browser/file tools with domain permissions, safe schemas, evidence capture and independent tests",
     "Verify live model inference connectivity and quota behavior; no live endpoint is configured in this repository",
-    "Complete production authentication hardening and build the mobile-first dashboard",
+    "Complete production authentication hardening, dashboard live progress/artifacts and accessibility/device testing",
     "Add independent security review, dependency scanning, audit retention and task-success evaluations"
   ],
   "feature_coverage": {
@@ -450,7 +451,7 @@
         "feature": "Approval queue and action permissions",
         "phase": "phase_3",
         "status": "in_progress",
-        "note": "Authenticated pending-approval queue and decision API implemented; approval is persisted, redacted, checkpointed, and required before dispatch. Dashboard UX and independent security review remain open."
+        "note": "Authenticated approval queue and one-time action decision API are integrated with a responsive dashboard approve/reject interface. Exact action matching, argument redaction, checkpoint resume, rejection cancellation and replay protection are CI-tested."
       },
       {
         "id": "M12",
