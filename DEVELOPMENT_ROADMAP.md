@@ -287,3 +287,8 @@ Deployment requirement: configure `TIGER_AI_AUTH_SECRET` with a random secret of
 - [x] Added regression tests for HTTP proxy URLs, embedded credentials, non-standard ports, query/fragment injection and hostname case/trailing-dot normalization.
 - [x] CI run [48355536771](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48355536771) passed: **159 tests, 9 warnings, 10.41 seconds**.
 - [ ] Verify actual deployed egress proxy DNS/IP enforcement, private/loopback/link-local/multicast/reserved address blocking, DNS rebinding resistance and live allowlisted HTTPS connectivity. MockTransport tests do not establish network-layer safety.
+
+
+### Codex groundwork — 2026-12-09
+- [ ] Added a bounded `coding.code.search` tool for source files already present in the authenticated workspace. It returns paths and line numbers and skips credentials, symlinks, generated folders and oversized files.
+- [ ] Existing `workspace.file.read`, `workspace.file.list` and approval-gated `workspace.file.write` provide the initial read/write primitives. This does **not** yet connect a GitHub repository, create remote branches, or run code in a sandbox; those remain required Phase 4 gates.
