@@ -164,7 +164,8 @@
         {
           "id": "real_provider",
           "name": "At least one real inference adapter with verified connectivity and quota behavior",
-          "status": "not_started"
+          "status": "in_progress",
+          "note": "Added an HTTPX-backed OpenAI-compatible chat-completions adapter with optional bearer authentication, environment configuration, timeout/error handling and Ollama-compatible /v1 routing. Mocked CI tests pass. Live connectivity, deployment endpoint/model configuration, quota behavior and runtime integration are not yet verified."
         },
         {
           "id": "planner",
