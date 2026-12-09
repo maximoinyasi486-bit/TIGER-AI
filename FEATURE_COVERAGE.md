@@ -16,7 +16,7 @@ This matrix makes the product target explicit so the project can track what exis
 | M05 | File upload/download, parsing, transformation and artifact generation | 3 | Planned |
 | M06 | Spreadsheet, data analysis, charts and reports | 7 | Planned |
 | M07 | External app connectors/plugins with scoped permissions | 7 | Planned |
-| M08 | Live progress, task events, checkpoints, cancellation and resume | 1 | In progress (durable API and checkpoint-safe budget counters verified; worker execution and live streaming pending) |
+| M08 | Live progress, task events, checkpoints, cancellation and resume | 1 | In progress (atomic queue claim, cooperative worker lifecycle, checkpoint resume and cancellation tested; process supervision and live streaming pending) |
 | M09 | Long-running workflows, schedules and notifications | 7 | Planned |
 | M10 | Workspaces, collaboration and task handoff | 6 | Planned |
 | M11 | Human approval queue for sensitive actions | 3 | Planned |
