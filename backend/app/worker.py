@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from typing import Any, Protocol
 from uuid import UUID, uuid4
 
-from .execution import BudgetExceededError, ExecutionBudgetTracker
+from .execution import BudgetExceededError, ExecutionBudgetTracker, RetryableExecutionError
 from .tool_gateway import ApprovalRequired
 from .task_store import CheckpointNotFoundError, SQLiteTaskStore, TaskNotFoundError
 from .tasking import TaskRecord, TaskStatus, transition_task
@@ -84,6 +84,8 @@ class TaskWorker:
         if task is None:
             return False
         owner_id, workspace_id = task.owner_id, task.workspace_id
+        tracker = None
+        context = None
         try:
             checkpoint_state = None
             if task.resume_checkpoint_id:
@@ -104,6 +106,51 @@ class TaskWorker:
             completed = transition_task(latest, TaskStatus.SUCCEEDED)
             completed = completed.model_copy(update={"resume_checkpoint_id": None})
             self.store.update_leased(completed, "task.succeeded", owner_id, workspace_id, self.worker_id)
+            return True
+        except RetryableExecutionError:
+            try:
+                if tracker is None or context is None:
+                    raise ValueError("Retryable failure occurred before worker context initialization")
+                tracker.consume_retry()
+                latest = self.store.get(task.task_id, owner_id, workspace_id)
+                if latest.status != TaskStatus.RUNNING:
+                    return True
+                try:
+                    checkpoint_state = self.store.latest_checkpoint(
+                        task.task_id, owner_id, workspace_id
+                    ).state
+                except CheckpointNotFoundError:
+                    checkpoint_state = {}
+                context.checkpoint(checkpoint_state)
+                checkpoint = self.store.latest_checkpoint(task.task_id, owner_id, workspace_id)
+                failed = transition_task(latest, TaskStatus.FAILED)
+                queued = transition_task(failed, TaskStatus.QUEUED).model_copy(
+                    update={"resume_checkpoint_id": checkpoint.checkpoint_id}
+                )
+                self.store.update_leased(
+                    queued, "task.retry_scheduled", owner_id, workspace_id, self.worker_id
+                )
+            except BudgetExceededError:
+                try:
+                    latest = self.store.get(task.task_id, owner_id, workspace_id)
+                    if latest.status == TaskStatus.RUNNING:
+                        failed = transition_task(latest, TaskStatus.FAILED)
+                        self.store.update_leased(
+                            failed, "task.retry_budget_exhausted", owner_id, workspace_id, self.worker_id
+                        )
+                except (TaskNotFoundError, ValueError):
+                    pass
+            except (TaskNotFoundError, ValueError):
+                # Lost leases and invalid retry checkpoints fail closed; never replay blindly.
+                try:
+                    latest = self.store.get(task.task_id, owner_id, workspace_id)
+                    if latest.status == TaskStatus.RUNNING:
+                        failed = transition_task(latest, TaskStatus.FAILED)
+                        self.store.update_leased(
+                            failed, "task.retry_failed", owner_id, workspace_id, self.worker_id
+                        )
+                except (TaskNotFoundError, ValueError):
+                    pass
             return True
         except ApprovalRequired as approval:
             try:
