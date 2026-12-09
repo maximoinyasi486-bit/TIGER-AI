@@ -300,3 +300,30 @@ async def test_worker_does_not_retry_unclassified_failures(tmp_path):
     failed = store.get(task.task_id, task.owner_id, task.workspace_id)
     assert failed.status == TaskStatus.FAILED
     assert failed.resume_checkpoint_id is None
+
+
+
+@pytest.mark.asyncio
+async def test_plan_executor_worker_skips_queued_tasks_without_a_saved_plan(tmp_path):
+    store = SQLiteTaskStore(tmp_path / "plan-required.sqlite3")
+    task = make_task(store)
+
+    class PlanRequiredExecutor:
+        requires_persisted_plan = True
+
+        async def execute(self, task, checkpoint_state, context):
+            return {"unexpected": True}
+
+    worker = TaskWorker(store, PlanRequiredExecutor())
+    assert await worker.run_once() is False
+    assert store.get(task.task_id, task.owner_id, task.workspace_id).status == TaskStatus.QUEUED
+
+    from backend.app.planning import PlanStep, TaskPlan
+    plan = TaskPlan(
+        task_id=task.task_id,
+        summary="Ready to execute",
+        steps=(PlanStep(title="Prepared", objective="Prepared step"),),
+    )
+    store.save_plan(plan, task.owner_id, task.workspace_id, datetime.now(timezone.utc))
+    assert await worker.run_once() is True
+    assert store.get(task.task_id, task.owner_id, task.workspace_id).status == TaskStatus.FAILED
