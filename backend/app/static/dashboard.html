@@ -9,12 +9,12 @@
     :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif; background:#0b1220; color:#e8eef8; }
     * { box-sizing:border-box; }
     body { margin:0; min-height:100vh; background:linear-gradient(160deg,#101d31 0%,#0b1220 55%); }
-    button,input,textarea { font:inherit; }
+    button,input,textarea,select { font:inherit; }
     button { border:0; border-radius:12px; padding:12px 16px; color:#fff; background:#2463eb; font-weight:650; cursor:pointer; }
     button:disabled { opacity:.55; cursor:wait; }
     button.secondary { background:#26364e; color:#dce8fa; }
     button.danger { background:#9f343b; }
-    input,textarea { width:100%; padding:13px 14px; border:1px solid #34445e; border-radius:12px; background:#0c1627; color:#f3f6fc; outline:none; }
+    input,textarea,select { width:100%; padding:13px 14px; border:1px solid #34445e; border-radius:12px; background:#0c1627; color:#f3f6fc; outline:none; }
     input:focus,textarea:focus { border-color:#70a0ff; box-shadow:0 0 0 3px #2463eb33; }
     label { display:block; margin:12px 0 7px; color:#aab9ce; font-size:.9rem; }
     .shell { width:min(1120px,100%); margin:0 auto; padding:18px 14px 42px; }
@@ -114,6 +114,33 @@
           <section class="panel">
             <div class="section-title"><h2>Approvals</h2><span class="status waiting_approval" id="approval-count">0 pending</span></div>
             <div class="approval-list" id="approval-list"><div class="empty">No approval requests.</div></div>
+          </section>
+          <section class="panel">
+            <div class="section-title"><h2>Project memory</h2><span class="muted" id="memory-count">0 saved</span></div>
+            <p class="muted">Save useful project context for future planning. Do not store passwords, API keys or secrets.</p>
+            <form id="memory-form">
+              <label for="memory-key">Memory key</label>
+              <input id="memory-key" required maxlength="120" placeholder="e.g. active_project">
+              <label for="memory-value">What should TIGER AI remember?</label>
+              <textarea id="memory-value" required maxlength="8000" placeholder="A useful project fact, preference or instruction..."></textarea>
+              <label for="memory-category">Category</label>
+              <select id="memory-category">
+                <option value="project">Project</option>
+                <option value="preference">Preference</option>
+                <option value="instruction">Instruction</option>
+                <option value="fact">Fact</option>
+              </select>
+              <label for="memory-retention">Keep for</label>
+              <select id="memory-retention">
+                <option value="30">30 days</option>
+                <option value="90" selected>90 days</option>
+                <option value="180">180 days</option>
+                <option value="365">365 days</option>
+              </select>
+              <div class="actions"><button type="submit" id="save-memory-btn">Save memory</button><button type="button" class="danger" id="clear-memory-btn">Delete all</button></div>
+            </form>
+            <div class="error" id="memory-error" role="alert"></div>
+            <div class="approval-list" id="memory-list"><div class="empty">No saved project memory.</div></div>
           </section>
           <section class="panel detail">
             <div class="section-title"><h2>Task details</h2><span class="muted" id="detail-status">Select a task</span></div>
@@ -244,6 +271,57 @@
       }
     }
 
+    function renderMemory(items) {
+      const list = $("memory-list");
+      list.replaceChildren();
+      $("memory-count").textContent = items.length + (items.length === 1 ? " saved" : " saved");
+      if (!items.length) { addText(list,"div","empty","No saved project memory."); return; }
+      for (const item of items) {
+        const card = document.createElement("article"); card.className = "approval-card";
+        addText(card,"h3","",item.key);
+        addText(card,"div","muted",item.category + " · expires " + new Date(item.expires_at).toLocaleDateString());
+        addText(card,"p","",item.value);
+        const remove = document.createElement("button");
+        remove.type = "button"; remove.className = "danger secondary"; remove.textContent = "Delete";
+        remove.addEventListener("click", async () => {
+          remove.disabled = true;
+          try { await api("/memory/" + encodeURIComponent(item.memory_id), {method:"DELETE"}); await loadMemory(); }
+          catch (error) { setError("memory-error",error.message); }
+          finally { remove.disabled = false; }
+        });
+        card.appendChild(remove); list.appendChild(card);
+      }
+    }
+
+    async function loadMemory() {
+      const items = await api("/memory?limit=100");
+      renderMemory(items);
+    }
+
+    $("memory-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const button = $("save-memory-btn"); button.disabled = true; setError("memory-error");
+      try {
+        await api("/memory", {method:"POST", body:JSON.stringify({
+          key:$("memory-key").value.trim(),
+          value:$("memory-value").value.trim(),
+          category:$("memory-category").value,
+          retention_days:Number($("memory-retention").value)
+        })});
+        $("memory-value").value = "";
+        await loadMemory();
+      } catch (error) { setError("memory-error",error.message); }
+      finally { button.disabled = false; }
+    });
+
+    $("clear-memory-btn").addEventListener("click", async () => {
+      if (!window.confirm("Delete all saved project memory? This cannot be undone.")) return;
+      const button = $("clear-memory-btn"); button.disabled = true; setError("memory-error");
+      try { await api("/memory", {method:"DELETE"}); await loadMemory(); }
+      catch (error) { setError("memory-error",error.message); }
+      finally { button.disabled = false; }
+    });
+
     async function decideApproval(id, approved, button) {
       button.disabled = true;
       setError("workspace-error");
@@ -330,12 +408,14 @@
     async function loadDashboard() {
       if (!token) return;
       try {
-        const [tasks, approvals] = await Promise.all([
+        const [tasks, approvals, memories] = await Promise.all([
           api("/tasks?limit=100"),
-          api("/approvals?pending_only=true&limit=100")
+          api("/approvals?pending_only=true&limit=100"),
+          api("/memory?limit=100")
         ]);
         renderTasks(tasks);
         renderApprovals(approvals);
+        renderMemory(memories);
         if (selectedTaskId && tasks.some(task => task.task_id === selectedTaskId)) {
           await loadTaskDetail(selectedTaskId);
         } else if (tasks.length) {
