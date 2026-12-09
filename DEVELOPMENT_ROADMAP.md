@@ -136,3 +136,10 @@ Deployment requirement: configure `TIGER_AI_AUTH_SECRET` with a random secret of
 - [x] Backend CI run [48318277339](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48318277339) passed: **48 passed, 5 warnings, 2.28 seconds**.
 - [ ] Long-running executors must heartbeat during tool operations; a blocked external call cannot be forcibly stopped by this cooperative worker.
 - [ ] Process supervision, production executor factory, shared multi-process database, classified retries and always-on deployment remain incomplete.
+
+
+### Lease/checkpoint fencing follow-up — 2026-12-09
+- [x] Normalized lease-expiry comparisons to UTC ISO timestamps and fenced checkpoint writes inside a write transaction.
+- [x] Regression test confirms an expired worker cannot persist a checkpoint after recovery.
+- [x] Backend CI run [48318704764](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48318704764) passed: **49 passed, 5 warnings, 2.24 seconds**.
+- [ ] Lease safety remains cooperative; long-running executor adapters must heartbeat during tool calls and external side effects need idempotency controls.
