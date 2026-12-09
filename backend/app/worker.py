@@ -5,6 +5,7 @@ providers remain explicit dependencies. The worker never fabricates inference.
 """
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timezone
 from typing import Any, Protocol
 from uuid import UUID
@@ -59,6 +60,18 @@ class TaskWorker:
     def __init__(self, store: SQLiteTaskStore, executor: TaskExecutor):
         self.store = store
         self.executor = executor
+
+    async def serve(self, stop_event: asyncio.Event, *, idle_sleep_seconds: float = 0.5) -> None:
+        """Poll durable storage until asked to stop; safe for a supervised process."""
+        if not 0.05 <= idle_sleep_seconds <= 30:
+            raise ValueError("idle_sleep_seconds must be between 0.05 and 30")
+        while not stop_event.is_set():
+            worked = await self.run_once()
+            if not worked:
+                try:
+                    await asyncio.wait_for(stop_event.wait(), timeout=idle_sleep_seconds)
+                except asyncio.TimeoutError:
+                    pass
 
     async def run_once(self) -> bool:
         task = self.store.claim_next_task()
