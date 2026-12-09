@@ -56,6 +56,19 @@ For remote Ollama, use a reachable private address protected by a firewall or pr
 
 The adapter's CI tests use mocked HTTP transport. They verify request formatting and failure handling, not live provider connectivity. Configure a real endpoint/model and perform a live inference smoke test before claiming live model execution works.
 
+## Public web research configuration
+
+The first research increment exposes a read-only `research.fetch_page` tool through the typed tool gateway. It is registered only when both settings below are present:
+
+```bash
+export TIGER_AI_RESEARCH_PROXY_URL="https://YOUR-TRUSTED-EGRESS-PROXY:PORT"
+export TIGER_AI_RESEARCH_ALLOWED_DOMAINS="www.who.int,www.unicef.org,example.org"
+```
+
+Use a proxy you control or have independently vetted. **The proxy is a mandatory security boundary:** it must resolve destination hostnames itself and deny loopback, private, link-local, multicast, reserved and otherwise non-public IPv4/IPv6 destinations. It must also prevent access to cloud metadata and internal services. TIGER AI disables environment-proxy inheritance, does not make direct requests, validates exact HTTPS hostnames against the allowlist and rejects redirects. Do not point this setting at an unknown/open proxy. A proxy configuration string alone is not proof that its egress policy is safe.
+
+The fetcher accepts only HTML and UTF-8 plain text, rejects redirects, applies a 15-second timeout, caps response bytes at 512 KiB and extracted text at 12,000 characters, and returns source URL/title, retrieval time, citation ID and SHA-256 hash. Page text is explicitly marked untrusted; scripts are never executed. The first increment fetches URLs supplied by a plan; it does not yet provide search-engine discovery, multi-source synthesis, independent fact verification, browser automation or final report/artifact packaging. Mocked CI tests do not prove live proxy connectivity.
+
 ## Implemented backend capabilities
 
 - Registration, login, logout and account-wide bearer-token revocation.
@@ -73,7 +86,7 @@ The adapter's CI tests use mocked HTTP transport. They verify request formatting
 ## Important limitations
 
 - No production worker process supervisor or always-on deployment is included. `TaskWorker.serve()` is a cooperative in-process polling loop.
-- The canonical executor factory registers workspace-scoped text read/list/write tools with trusted context, path/symlink/credential protections and approval-gated writes. An end-to-end test proves a plan can pause for approval, resume and write a file. Browser/research tools, upload/download, document parsing and artifact management are not yet implemented.
+- The canonical executor factory registers workspace-scoped text read/list/write tools with trusted context, path/symlink/credential protections and approval-gated writes. An end-to-end test proves a plan can pause for approval, resume and write a file. Isolated browser automation, search-engine discovery, multi-source research synthesis, upload/download, document parsing and artifact management are not yet implemented. The bounded research page-fetch tool is available only with the explicit proxy/allowlist configuration described above.
 - No live inference endpoint is configured or verified in the repository.
 - The approval UI is basic; external side-effect idempotency and independent security review remain outstanding.
 - SQLite is not suitable for multi-process production operation.
