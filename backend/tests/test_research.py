@@ -116,15 +116,21 @@ async def test_fetch_enforces_declared_and_streamed_size_limits():
 @pytest.mark.asyncio
 async def test_research_agent_bounds_sources_and_deduplicates():
     class FakeFetcher:
+        def __init__(self):
+            self.calls = []
+
         async def fetch(self, url):
+            self.calls.append(url)
             return ResearchSource(
                 source_id=url, url=url, title=url, content="evidence",
                 content_sha256="a" * 64, retrieved_at="2026-12-09T00:00:00+00:00",
                 citation=f"[{url}]",
             )
 
-    agent = ResearchAgent(FakeFetcher())
+    fetcher = FakeFetcher()
+    agent = ResearchAgent(fetcher)
     assert len(await agent.research(["https://a", "https://a"])) == 1
+    assert fetcher.calls == ["https://a"]
     with pytest.raises(ResearchFetchError, match="between 1 and"):
         await agent.research([])
 
