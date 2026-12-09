@@ -220,7 +220,7 @@
           "id": "file_tools",
           "name": "Document and file processing tools",
           "status": "in_progress",
-          "note": "Workspace-scoped UTF-8 text read/list/write tools are registered with traversal, absolute path, symlink, credential-file and size protections; writes require durable approval. Added typed read-only workspace.document.read for PDF, DOCX and XLSX extraction with bounded input/output/pages/paragraphs/sheets/rows/columns/cells and no macro or embedded-code execution. Extracted content is marked untrusted. Focused tests are added; latest GitHub Actions validation is pending. Upload/download, persistent artifact storage, conversion/export and OCR remain outstanding."
+          "note": "Workspace-scoped UTF-8 text read/list/write tools are registered with traversal, absolute path, symlink, credential-file and size protections; writes require durable approval. Added typed read-only workspace.document.read for PDF, DOCX and XLSX extraction with bounded input/output/pages/paragraphs/sheets/rows/columns/cells and archive expansion checks; macros and embedded code are never executed and extracted content is marked untrusted. GitHub Actions run 48346227985 passed 138 tests (9 warnings, 5.94 seconds). Upload/download, persistent artifact storage, conversion/export and OCR remain outstanding."
         },
         {
           "id": "tool_gateway",
