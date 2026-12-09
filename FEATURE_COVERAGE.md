@@ -99,4 +99,4 @@ At the start of each work session, the agent must read `backend/app/project_blue
 
 | C14 | Approval-gated draft pull request creation | 4 | Verified in CI (189 tests passed; approval-gated, task-scoped, default-base draft PR; live token-backed API not enabled) |
 
-| C15 | Approval-gated atomic multi-file repository patch | 4 | In progress (single-commit Git Trees API implementation; CI pending; no live token) |
+| C15 | Approval-gated atomic multi-file repository patch | 4 | Verified in CI (192 tests passed; one atomic Git Trees/Commits commit, approval-gated; no live token) |
