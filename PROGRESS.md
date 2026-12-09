@@ -422,3 +422,11 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Added regression coverage for unsafe search-proxy configurations and hostname normalization.
 - [x] Backend CI run [48355536771](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48355536771) passed: **159 passed, 9 warnings, 10.41 seconds**.
 - [ ] This code-level validation does not independently prove the deployed proxy enforces DNS/IP destination restrictions or prevent DNS rebinding; live proxy/network verification remains a required Phase 3 gate.
+
+
+### Model endpoint credential transport hardening — 2026-12-09
+- [x] The OpenAI-compatible provider now rejects malformed ports and refuses to send API-key credentials over plain HTTP to non-loopback hosts; HTTPS is required for remote keyed providers.
+- [x] Preserved keyless HTTP support for local/self-hosted inference endpoints such as Ollama, including loopback development setups.
+- [x] Added regression tests for remote HTTP credential rejection, malformed ports, and supported keyless/local configurations.
+- [x] Backend CI run [48356115495](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48356115495) passed: **160 passed, 9 warnings, 6.85 seconds**.
+- [ ] Live inference is still unverified because no real model endpoint is configured; provider tests use mocked HTTP transport. Research egress proxy DNS/IP enforcement is also still unverified.
