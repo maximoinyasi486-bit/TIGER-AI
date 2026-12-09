@@ -1,3 +1,19 @@
+import json
+from uuid import uuid4
+
+import httpx
+import pytest
+
+from backend.app.github_repository import GitHubRepositoryService, register_github_repository_tools
+from backend.app.tool_gateway import ApprovalRequired, ToolGateway
+
+
+REPO = "maximoinyasi486-bit/TIGER-AI"
+
+
+def response(request, status=200, payload=None):
+    return httpx.Response(status, json=payload or {}, request=request)
+
 
 @pytest.mark.asyncio
 async def test_task_pull_request_is_draft_scoped_to_task_branch_and_default_base():
