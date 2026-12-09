@@ -407,3 +407,11 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Saving is approval-gated; the generated file uses existing workspace isolation, 48 KiB bound, SHA-256 metadata and authenticated artifact download.
 - [x] Initial CI run `48353765603` exposed test setup issues; both were corrected. Final Backend CI run [48354174045](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48354174045) passed: **158 passed, 9 warnings, 7.74 seconds**.
 - [ ] No claim of independent fact verification or live model/provider connectivity is made.
+
+
+### Research report publishing and phase alignment — 2026-12-09
+- [x] Verified repository implementation of approval-gated `research.publish_report`: it requires completed declared dossier/synthesis dependencies, validates report citation IDs against the dossier, and stores a Markdown artifact with source URLs, titles, retrieval timestamps, model identity and verification limits.
+- [x] GitHub Actions run [48354174045](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48354174045) completed successfully: **158 passed, 9 warnings, 7.74 seconds**.
+- [x] Updated `backend/app/project_blueprint.json` and `FEATURE_COVERAGE.md` to reflect current Phase 3 research/artifact capabilities and explicit remaining gates.
+- [ ] No live proxy or model endpoint has been verified; CI uses mocked provider/network tests. Independent fact verification and an end-to-end live research task remain incomplete.
+- [ ] `main` remains untouched; continue only on `development/tiger-ai-foundation` until Phase 3 evidence and review gates are met.
