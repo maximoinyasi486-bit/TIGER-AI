@@ -61,7 +61,7 @@ class ToolResultError(ValueError):
     pass
 
 
-ToolHandler = Callable[[Mapping[str, Any]], Awaitable[dict[str, Any]]]
+ToolHandler = Callable[..., Awaitable[dict[str, Any]]]
 
 
 def _contains_secret_argument(value: Any) -> bool:
@@ -81,22 +81,24 @@ class ToolGateway:
     """Allowlisted dispatch; each registered tool must declare a Pydantic input model."""
 
     def __init__(self) -> None:
-        self._tools: dict[str, tuple[ToolSpec, type[BaseModel], ToolHandler]] = {}
+        self._tools: dict[str, tuple[ToolSpec, type[BaseModel], ToolHandler, bool]] = {}
 
     def register(
         self,
         spec: ToolSpec,
         arguments_model: type[BaseModel],
         handler: ToolHandler,
+        *,
+        contextual: bool = False,
     ) -> None:
         if spec.name in self._tools:
             raise ValueError(f"Tool already registered: {spec.name}")
         if not issubclass(arguments_model, BaseModel):
             raise TypeError("Tool arguments_model must be a Pydantic model")
-        self._tools[spec.name] = (spec, arguments_model, handler)
+        self._tools[spec.name] = (spec, arguments_model, handler, contextual)
 
     def describe(self) -> tuple[ToolSpec, ...]:
-        return tuple(spec for spec, _, _ in self._tools.values())
+        return tuple(spec for spec, _, _, _ in self._tools.values())
 
     async def invoke(
         self,
@@ -105,11 +107,12 @@ class ToolGateway:
         *,
         approved: bool = False,
         step_requires_approval: bool = False,
+        context: Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
         registered = self._tools.get(name)
         if registered is None:
             raise UnknownToolError(name)
-        spec, arguments_model, handler = registered
+        spec, arguments_model, handler, contextual = registered
         needs_approval = (
             spec.requires_approval
             or spec.risk is RiskLevel.HIGH_IMPACT
@@ -130,9 +133,16 @@ class ToolGateway:
             raise ToolArgumentError("Tool arguments failed schema validation") from error
         safe_arguments = validated.model_dump(mode="json")
         try:
-            result = await asyncio.wait_for(
-                handler(safe_arguments), timeout=spec.timeout_seconds,
-            )
+            if contextual:
+                if context is None:
+                    raise ToolArgumentError("This tool requires trusted task context")
+                result = await asyncio.wait_for(
+                    handler(safe_arguments, dict(context)), timeout=spec.timeout_seconds,
+                )
+            else:
+                result = await asyncio.wait_for(
+                    handler(safe_arguments), timeout=spec.timeout_seconds,
+                )
         except asyncio.TimeoutError as error:
             raise ToolExecutionTimeout(f"Tool '{name}' exceeded its execution timeout") from error
         if not isinstance(result, dict):
