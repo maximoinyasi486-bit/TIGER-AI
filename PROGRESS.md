@@ -481,3 +481,10 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Added `coding.symbols.search` to locate Python classes, functions, async functions and methods with file/line references using AST parsing only.
 - [x] No imports or project code execution; bounded scan excludes secrets, symlinks and generated folders.
 - [x] Backend CI run [48390761469](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48390761469) passed **186 tests, 9 warnings, 7.69 seconds**.
+
+
+## Draft pull request workflow — 2026-12-09
+- [x] Added approval-gated `github.repo.pull_request.create` for a task's `tiger-ai/<task UUID>` branch.
+- [x] Target base is fixed to the repository default branch; PR is draft-only and no merge operation exists in this tool.
+- [x] Added capability reporting for draft PR support.
+- [ ] CI and live GitHub validation pending. Remote creation remains unavailable until a least-privilege server token is configured.
