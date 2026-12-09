@@ -182,7 +182,7 @@ async def test_evidence_dossier_compiles_sources_only_from_completed_steps():
 async def test_evidence_dossier_rejects_uncompleted_or_non_research_steps():
     gateway = ToolGateway()
     register_research_tool(gateway, type("NoFetch", (), {"fetch": None})())
-    with pytest.raises(ResearchFetchError, match="completed dependency"):
+    with pytest.raises(ResearchFetchError, match="completed, declared dependency"):
         await gateway.invoke(
             "research.build_evidence_dossier",
             {"step_ids": ["not-done"]},
