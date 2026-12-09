@@ -381,7 +381,7 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Added authenticated upload, list and attachment-download endpoints; upload streams are bounded at 10 MiB and workspace storage is capped at 100 artifacts.
 - [x] Allowed only PDF, DOCX, XLSX, TXT, Markdown, CSV, PNG, JPEG and WebP extensions; HTML, SVG, scripts, executables and macro-enabled Office formats are rejected. Files are never executed.
 - [x] Dashboard now supports file selection, upload, artifact listing and authenticated download.
-- [x] GitHub Actions run `48349986199` passed **155 tests, 9 warnings, 8.03 seconds**. Dashboard keyboard focus, live status announcements and reduced-motion affordances are also covered. Added typed `workspace.artifact.extract` for uploaded PDF/DOCX/XLSX and SHA-256/size verification before download/extraction.
+- [x] GitHub Actions run `48350600954` passed **156 tests, 9 warnings, 5.53 seconds**. Added approval-gated `workspace.artifact.create_text` for generated Markdown, CSV and text deliverables. Dashboard keyboard focus, live status announcements and reduced-motion affordances are also covered. Added typed `workspace.artifact.extract` for uploaded PDF/DOCX/XLSX and SHA-256/size verification before download/extraction.
 - [x] Uploaded PDF/DOCX/XLSX files are now connected to the typed read-only `workspace.artifact.extract` tool; content remains untrusted and parser limits apply.
 - [x] Internal artifact storage is blocked from generic workspace file tools; artifact integrity is checked before download and extraction.
 - [ ] Generated artifact packaging, conversion/export, OCR, accessibility/device testing and deployed worker integration remain open.
@@ -391,3 +391,11 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Added keyboard-visible focus indicators, `aria-live="polite"` announcements for key status values, and reduced-motion CSS support.
 - [x] Dashboard accessibility affordance test passed as part of CI run `48349986199`: **155 passed, 9 warnings, 8.03 seconds**.
 - [ ] Full accessibility audit with assistive technology, contrast evaluation and real Android device/browser testing remains pending.
+
+
+### Approval-gated generated text artifacts — verified 2026-12-09
+- [x] Added typed `workspace.artifact.create_text` tool to save Markdown, CSV and plain-text deliverables in the authenticated workspace artifact library.
+- [x] The tool is classified reversible and requires the normal explicit approval workflow; content is bounded to 48 KiB and artifact metadata/integrity controls are reused.
+- [x] Tests verify unapproved requests pause, approved requests save the artifact, and the saved artifact can be read/downloaded with SHA-256 verification.
+- [x] CI run `48350600954` passed **156 tests, 9 warnings, 5.53 seconds**.
+- [ ] PDF/report rendering, generated spreadsheets from datasets, citation-rich report packaging and broader artifact formats remain open.
