@@ -304,7 +304,9 @@ Deployment requirement: configure `TIGER_AI_AUTH_SECRET` with a random secret of
 - [x] Added read-only `coding.code.validate` for bounded Python, JSON, TOML and XML syntax/config validation.
 - [x] Validator excludes secrets, symlinks and generated directories; it does not import, execute, install packages or run arbitrary commands.
 - [x] Backend CI run [48389846289](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48389846289) passed **182 tests, 9 warnings, 6.02 seconds**. Live Render capability check is pending.
-- [ ] Isolated command/test sandbox remains unimplemented. Do not expose arbitrary shell execution until process, filesystem, credential and network isolation are verified.
+- [x] Added an opt-in Docker Engine-backed coding.tests.run tool. It accepts only fixed pytest commands and paths beneath tests/; execution is approval-gated, non-root, network-disabled, read-only, capability-dropped and resource/time bounded.
+- [x] The runner creates a disposable workspace snapshot that excludes credentials, symlinks and generated folders; the container receives no API keys or host environment variables.
+- [ ] CI regression suite and isolated-host integration test pending. The Render service has no Docker socket/image configured, so this capability remains disabled in the deployed service. Never expose the Docker socket over a public network.
 
 
 ### Python symbol navigation — 2026-12-09
@@ -327,3 +329,11 @@ Deployment requirement: configure `TIGER_AI_AUTH_SECRET` with a random secret of
 - [x] Exposed atomic multi-file patch capability in API status.
 - [x] Backend CI run [48392423358](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48392423358) passed **192 tests, 9 warnings, 7.21 seconds**.
 - [ ] Live GitHub writes remain unavailable until a server-side token is configured.
+
+
+### Opt-in Docker-isolated Python test runner — 2026-12-09
+- [x] Added coding.tests.run, an approval-gated tool that executes only python -m pytest against a .py file under tests/ or the top-level tests/ directory. No model-supplied shell command, arguments or executable are accepted.
+- [x] Docker container restrictions: network mode none, non-root UID, read-only root filesystem and workspace mount, all Linux capabilities dropped, no-new-privileges, 512 MiB memory, 0.5 CPU, 128 PID limit, 64 MiB no-exec tmpfs and a 120-second maximum execution timeout.
+- [x] Creates a disposable source snapshot; credential paths, symlinks and generated folders are excluded. Snapshot is capped at 2,000 files / 50 MiB / 2 MiB per file.
+- [x] Added a minimal pytest sandbox image at backend/sandbox/Dockerfile.
+- [ ] CI validation and integration testing against a real Docker Engine remain pending. Render currently has no configured Docker socket or sandbox image, so the capability is not active in the deployed API. Never expose the Docker socket publicly; use a trusted isolated host or restricted socket proxy.
