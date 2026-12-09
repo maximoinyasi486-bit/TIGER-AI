@@ -131,7 +131,7 @@
           "id": "mobile_dashboard",
           "name": "Mobile-first task dashboard",
           "status": "in_progress",
-          "note": "Responsive dashboard served at / supports account registration/login/logout, task creation/list/detail/events, model-backed plan generation, cancellation, checkpoint resume and approve/reject actions. Task detail now consumes authenticated Server-Sent Events (SSE) with cursor-based replay and reconnect, while retaining periodic summary refresh. UI uses textContent for untrusted API values and sessionStorage for the short-lived bearer token. Artifacts, accessibility/device testing and deployed worker integration remain outstanding."
+          "note": "Responsive dashboard served at / supports account registration/login/logout, task creation/list/detail/events, model-backed plan generation, cancellation, checkpoint resume and approve/reject actions. Authenticated SSE progress streaming uses durable event cursors, reconnects after interruption, renders untrusted values as text and rechecks session revocation while connected. CI run 48334926876 passed 109 tests. Artifacts, accessibility/device testing and deployed worker integration remain outstanding."
         },
         {
           "id": "identity",
@@ -142,7 +142,7 @@
           "id": "checkpoint_resume",
           "name": "Durable checkpoints, paginated events and safe resume contract",
           "status": "in_progress",
-          "note": "SQLite queue claims establish worker leases; heartbeats and fenced lifecycle/checkpoint writes prevent stale workers from committing after lease loss. Expired tasks resume from the latest durable checkpoint; tasks without a checkpoint fail closed. An opt-in same-process worker starts/stops with FastAPI and claims only tasks with persisted plans. Multi-process deployment and in-flight tool cancellation remain outstanding. Authenticated SSE endpoint streams durable events by cursor, emits terminal state and closes on terminal task or after a five-minute connection budget; dashboard reconnects using the last event ID."
+          "note": "SQLite queue claims establish worker leases; heartbeats and fenced lifecycle/checkpoint writes prevent stale workers from committing after lease loss. Expired tasks resume from the latest durable checkpoint; tasks without a checkpoint fail closed. Authenticated SSE streams durable events by cursor, emits terminal state and closes on disconnect or five-minute budget. Multi-process deployment and in-flight tool cancellation remain outstanding."
         },
         {
           "id": "in_process_worker",
@@ -184,7 +184,7 @@
           "id": "supervisor",
           "name": "Supervisor that tracks plan steps, dependencies, budgets and outcomes",
           "status": "in_progress",
-          "note": "Dependency-aware PlanTaskExecutor dispatches only registered typed tools, enforces dependencies/budgets, checkpoints step outcomes and pauses before approval-required actions. The canonical factory registers workspace file tools and wires exact one-time approval consumption. An opt-in FastAPI in-process worker executes only persisted plans. Durable approval APIs, redaction, rejection cancellation and resume are CI-tested; production process supervision, browser/research tools and live inference remain outstanding."
+          "note": "Dependency-aware PlanTaskExecutor dispatches only registered typed tools, enforces dependencies/budgets, checkpoints step outcomes and pauses before approval-required actions. The canonical factory registers workspace file tools and wires exact one-time approval consumption. An opt-in FastAPI in-process worker executes only persisted plans. Durable approval APIs, redaction, rejection cancellation and resume are CI-tested; production process supervision, browser automation, live inference and production worker supervision remain outstanding; allowlisted research fetch tools are available only with an explicit trusted egress proxy and domain allowlist."
         },
         {
           "id": "project_memory",

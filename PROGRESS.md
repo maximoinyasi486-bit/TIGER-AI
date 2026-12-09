@@ -292,4 +292,14 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Stream emits event IDs and JSON event payloads, periodic keepalives, terminal task state, and stops on disconnect or a five-minute connection budget.
 - [x] Dashboard consumes SSE with fetch streaming (so bearer authorization headers remain supported), resumes from the last event ID after reconnect, and renders event data through DOM text nodes.
 - [x] Added API tests for auth enforcement, terminal event replay and cross-workspace isolation.
-- [ ] CI validation pending; do not mark this increment verified until the full backend suite passes.
+- [x] GitHub Actions run [48334926876](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48334926876) passed: **109 passed, 9 warnings, 6.95 seconds**.
+
+
+### Live task progress stream — verified 2026-12-09
+- [x] Added authenticated `GET /tasks/{task_id}/events/stream` Server-Sent Events (SSE) endpoint with user/workspace scoping and durable event cursor replay.
+- [x] Events include monotonic IDs and JSON payloads; keepalives are sent every 15 seconds; terminal task state closes the stream; disconnect and a five-minute connection budget stop the generator.
+- [x] The dashboard consumes SSE with fetch streaming so bearer tokens remain in Authorization headers, renders events through DOM text nodes, and reconnects from the last received event ID.
+- [x] Session revocation is rechecked during the stream; dashboard handles unauthorized responses by clearing its session.
+- [x] Tests cover unauthenticated access, terminal event replay, proper SSE framing and cross-workspace isolation.
+- [x] GitHub Actions run [48334926876](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48334926876) passed: **109 passed, 9 warnings, 6.95 seconds**.
+- [ ] Live device/network testing, external process supervision, artifact delivery and in-flight tool interruption remain outstanding.
