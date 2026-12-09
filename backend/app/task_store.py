@@ -1,101 +1,61 @@
 from __future__ import annotations
-"""SQLite-backed task records and append-only lifecycle events.
-
-SQLite is suitable for the single-process foundation. Multi-worker deployments
-must move this interface to a shared database before being enabled.
-"""
-import json
+"""SQLite persistence for accounts, workspaces, tasks and task events."""
 import sqlite3
 from pathlib import Path
-from typing import Iterable
-from uuid import UUID
-
-from .tasking import TaskRecord, TaskStatus
-
-
-class TaskNotFoundError(LookupError):
-    pass
-
-
+from uuid import UUID,uuid4
+from .tasking import TaskRecord
+class TaskNotFoundError(LookupError): pass
+class UserAlreadyExistsError(LookupError): pass
 class SQLiteTaskStore:
-    def __init__(self, database_path: str | Path) -> None:
-        self.database_path = str(database_path)
-        Path(self.database_path).parent.mkdir(parents=True, exist_ok=True)
-        with self._connect() as connection:
-            connection.execute("""
-                CREATE TABLE IF NOT EXISTS tasks (
-                    task_id TEXT PRIMARY KEY,
-                    payload TEXT NOT NULL,
-                    created_at TEXT NOT NULL
-                )
-            """)
-            connection.execute("""
-                CREATE TABLE IF NOT EXISTS task_events (
-                    event_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    task_id TEXT NOT NULL,
-                    event_type TEXT NOT NULL,
-                    payload TEXT NOT NULL,
-                    created_at TEXT NOT NULL,
-                    FOREIGN KEY(task_id) REFERENCES tasks(task_id)
-                )
-            """)
-            connection.execute("CREATE INDEX IF NOT EXISTS idx_task_events_task ON task_events(task_id, event_id)")
-
-    def _connect(self) -> sqlite3.Connection:
-        connection = sqlite3.connect(self.database_path, timeout=10)
-        connection.row_factory = sqlite3.Row
-        connection.execute("PRAGMA foreign_keys = ON")
-        return connection
-
-    def create(self, task: TaskRecord) -> TaskRecord:
-        payload = task.model_dump_json()
-        with self._connect() as connection:
-            connection.execute(
-                "INSERT INTO tasks(task_id, payload, created_at) VALUES (?, ?, ?)",
-                (str(task.task_id), payload, task.created_at.isoformat()),
-            )
-            connection.execute(
-                "INSERT INTO task_events(task_id, event_type, payload, created_at) VALUES (?, ?, ?, ?)",
-                (str(task.task_id), "task.created", payload, task.created_at.isoformat()),
-            )
-        return task
-
-    def get(self, task_id: UUID) -> TaskRecord:
-        with self._connect() as connection:
-            row = connection.execute("SELECT payload FROM tasks WHERE task_id = ?", (str(task_id),)).fetchone()
-        if row is None:
-            raise TaskNotFoundError(str(task_id))
-        return TaskRecord.model_validate_json(row["payload"])
-
-    def list(self, limit: int = 50) -> list[TaskRecord]:
-        with self._connect() as connection:
-            rows = connection.execute(
-                "SELECT payload FROM tasks ORDER BY created_at DESC LIMIT ?", (limit,)
-            ).fetchall()
-        return [TaskRecord.model_validate_json(row["payload"]) for row in rows]
-
-    def update(self, task: TaskRecord, event_type: str) -> TaskRecord:
-        payload = task.model_dump_json()
-        with self._connect() as connection:
-            cursor = connection.execute(
-                "UPDATE tasks SET payload = ? WHERE task_id = ?",
-                (payload, str(task.task_id)),
-            )
-            if cursor.rowcount == 0:
-                raise TaskNotFoundError(str(task.task_id))
-            connection.execute(
-                "INSERT INTO task_events(task_id, event_type, payload, created_at) VALUES (?, ?, ?, ?)",
-                (str(task.task_id), event_type, payload, task.created_at.isoformat()),
-            )
-        return task
-
-    def events(self, task_id: UUID) -> list[dict]:
-        with self._connect() as connection:
-            exists = connection.execute("SELECT 1 FROM tasks WHERE task_id = ?", (str(task_id),)).fetchone()
-            if exists is None:
-                raise TaskNotFoundError(str(task_id))
-            rows = connection.execute(
-                "SELECT event_id, event_type, payload, created_at FROM task_events WHERE task_id = ? ORDER BY event_id",
-                (str(task_id),),
-            ).fetchall()
-        return [dict(row) for row in rows]
+ def __init__(self,database_path):
+  self.database_path=str(database_path);Path(self.database_path).parent.mkdir(parents=True,exist_ok=True)
+  with self._connect() as c:
+   c.execute("CREATE TABLE IF NOT EXISTS users(user_id TEXT PRIMARY KEY,email TEXT NOT NULL UNIQUE COLLATE NOCASE,password_hash TEXT NOT NULL,created_at TEXT NOT NULL)")
+   c.execute("CREATE TABLE IF NOT EXISTS workspaces(workspace_id TEXT PRIMARY KEY,owner_user_id TEXT NOT NULL UNIQUE,created_at TEXT NOT NULL,FOREIGN KEY(owner_user_id) REFERENCES users(user_id))")
+   c.execute("CREATE TABLE IF NOT EXISTS tasks(task_id TEXT PRIMARY KEY,payload TEXT NOT NULL,created_at TEXT NOT NULL,owner_user_id TEXT,workspace_id TEXT)")
+   cols={x["name"] for x in c.execute("PRAGMA table_info(tasks)")}
+   if "owner_user_id" not in cols:c.execute("ALTER TABLE tasks ADD COLUMN owner_user_id TEXT")
+   if "workspace_id" not in cols:c.execute("ALTER TABLE tasks ADD COLUMN workspace_id TEXT")
+   c.execute("CREATE TABLE IF NOT EXISTS task_events(event_id INTEGER PRIMARY KEY AUTOINCREMENT,task_id TEXT NOT NULL,event_type TEXT NOT NULL,payload TEXT NOT NULL,created_at TEXT NOT NULL,FOREIGN KEY(task_id) REFERENCES tasks(task_id))")
+   c.execute("CREATE INDEX IF NOT EXISTS idx_task_events_task ON task_events(task_id,event_id)")
+   c.execute("CREATE INDEX IF NOT EXISTS idx_tasks_owner_workspace ON tasks(owner_user_id,workspace_id,created_at)")
+ def _connect(self):
+  c=sqlite3.connect(self.database_path,timeout=10);c.row_factory=sqlite3.Row;c.execute("PRAGMA foreign_keys=ON");return c
+ def create_user(self,email,password_hash,created_at):
+  uid,wid=uuid4(),uuid4()
+  with self._connect() as c:
+   try:c.execute("INSERT INTO users VALUES(?,?,?,?)",(str(uid),email.strip().lower(),password_hash,created_at))
+   except sqlite3.IntegrityError as e:raise UserAlreadyExistsError(email) from e
+   c.execute("INSERT INTO workspaces VALUES(?,?,?)",(str(wid),str(uid),created_at))
+  return uid,wid
+ def get_user_by_email(self,email):
+  with self._connect() as c:r=c.execute("SELECT u.user_id,u.email,u.password_hash,w.workspace_id FROM users u JOIN workspaces w ON w.owner_user_id=u.user_id WHERE u.email=? COLLATE NOCASE",(email.strip(),)).fetchone()
+  return dict(r) if r else None
+ def user_exists(self,uid,wid):
+  with self._connect() as c:return c.execute("SELECT 1 FROM users u JOIN workspaces w ON w.owner_user_id=u.user_id WHERE u.user_id=? AND w.workspace_id=?",(str(uid),str(wid))).fetchone() is not None
+ def create(self,task,owner_id,workspace_id):
+  task=task.model_copy(update={"owner_id":owner_id,"workspace_id":workspace_id});p=task.model_dump_json()
+  with self._connect() as c:
+   c.execute("INSERT INTO tasks(task_id,payload,created_at,owner_user_id,workspace_id) VALUES(?,?,?,?,?)",(str(task.task_id),p,task.created_at.isoformat(),str(owner_id),str(workspace_id)))
+   c.execute("INSERT INTO task_events(task_id,event_type,payload,created_at) VALUES(?,?,?,?)",(str(task.task_id),"task.created",p,task.created_at.isoformat()))
+  return task
+ def get(self,tid,uid,wid):
+  with self._connect() as c:r=c.execute("SELECT payload FROM tasks WHERE task_id=? AND owner_user_id=? AND workspace_id=?",(str(tid),str(uid),str(wid))).fetchone()
+  if r is None:raise TaskNotFoundError(str(tid))
+  return TaskRecord.model_validate_json(r["payload"])
+ def list(self,uid,wid,limit=50):
+  with self._connect() as c:rows=c.execute("SELECT payload FROM tasks WHERE owner_user_id=? AND workspace_id=? ORDER BY created_at DESC LIMIT ?",(str(uid),str(wid),limit)).fetchall()
+  return [TaskRecord.model_validate_json(x["payload"]) for x in rows]
+ def update(self,task,event_type,uid,wid):
+  p=task.model_dump_json()
+  with self._connect() as c:
+   cur=c.execute("UPDATE tasks SET payload=? WHERE task_id=? AND owner_user_id=? AND workspace_id=?",(p,str(task.task_id),str(uid),str(wid)))
+   if cur.rowcount==0:raise TaskNotFoundError(str(task.task_id))
+   c.execute("INSERT INTO task_events(task_id,event_type,payload,created_at) VALUES(?,?,?,?)",(str(task.task_id),event_type,p,task.created_at.isoformat()))
+  return task
+ def events(self,tid,uid,wid):
+  with self._connect() as c:
+   exists=c.execute("SELECT 1 FROM tasks WHERE task_id=? AND owner_user_id=? AND workspace_id=?",(str(tid),str(uid),str(wid))).fetchone()
+   if exists is None:raise TaskNotFoundError(str(tid))
+   rows=c.execute("SELECT event_id,event_type,payload,created_at FROM task_events WHERE task_id=? ORDER BY event_id",(str(tid),)).fetchall()
+  return [dict(x) for x in rows]
