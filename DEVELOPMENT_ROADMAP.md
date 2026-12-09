@@ -117,3 +117,11 @@ Deployment requirement: configure `TIGER_AI_AUTH_SECRET` with a random secret of
 - [x] Backend CI run [48316327692](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48316327692) passed: **43 tests, 5 warnings**.
 - [ ] Production worker process supervision, leases/heartbeats, recovery of tasks stranded by process death, in-flight tool interruption, and automatic retry classification remain incomplete.
 - [ ] No real model inference or built-in planner/tool adapter is claimed; the worker accepts an injected executor.
+
+
+### Supervised polling loop — 2026-12-09
+- [x] Added `TaskWorker.serve(stop_event)` to poll durable queued tasks until graceful shutdown is requested.
+- [x] Poll interval is bounded (0.05–30 seconds); idle polling waits on the stop event rather than busy-spinning.
+- [x] Added tests for polling execution, graceful shutdown and invalid poll intervals.
+- [x] CI run [48316753254](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48316753254) passed: **45 tests, 5 warnings**.
+- [ ] A process supervisor, lease/heartbeat, stale-claim recovery and a production executor factory are still required before calling this an always-on deployed worker.
