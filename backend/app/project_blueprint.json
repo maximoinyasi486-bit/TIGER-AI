@@ -177,7 +177,7 @@
           "id": "supervisor",
           "name": "Supervisor that tracks plan steps, dependencies, budgets and outcomes",
           "status": "in_progress",
-          "note": "Dependency-aware PlanTaskExecutor loads workspace-scoped plans, dispatches only registered typed tools, enforces dependencies/budgets, checkpoints step outcomes, and pauses before approval-required actions. Durable approval requests, argument redaction, authenticated decision endpoints, rejection cancellation, and approved checkpoint resume are implemented and CI-tested. Production tool registrations, dashboard approval UI, live inference, and executor deployment remain outstanding."
+          "note": "Dependency-aware PlanTaskExecutor loads workspace-scoped plans, dispatches only registered typed tools, enforces dependencies/budgets, checkpoints step outcomes, and pauses before approval-required actions. Durable approval requests, argument redaction, authenticated decision endpoints, rejection cancellation, exact-argument one-time approval consumption, and approved checkpoint resume are implemented and CI-tested. A canonical executor factory wires plan loading and approval consumption; production worker process deployment, tool registrations, dashboard approval UI and live inference remain outstanding."
         },
         {
           "id": "project_memory",
@@ -375,7 +375,7 @@
   ],
   "next_required_work": [
     "Add classified transient/permanent failure handling and bounded persisted retry policy",
-    "Wire a production executor factory and process supervisor; move beyond single-process SQLite before multi-worker deployment",
+    "Build a supervised worker process entrypoint and move beyond single-process SQLite before multi-worker deployment",
     "Register real research/browser/file tools with domain permissions, safe schemas, evidence capture and independent tests",
     "Verify live model inference connectivity and quota behavior; no live endpoint is configured in this repository",
     "Complete production authentication hardening and build the mobile-first dashboard"
