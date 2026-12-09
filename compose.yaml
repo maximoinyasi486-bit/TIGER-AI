@@ -1,0 +1,48 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      TIGER_AI_DATABASE_PATH: /var/lib/tiger-ai/tiger_ai.sqlite3
+      TIGER_AI_ENABLE_WORKER: "true"
+      TIGER_AI_MODEL_BASE_URL: http://ollama:11434/v1
+      TIGER_AI_MODEL_NAME: ${TIGER_AI_MODEL_NAME:-qwen2.5:3b}
+    ports:
+      # Keep the API private; terminate HTTPS at a host reverse proxy.
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - tiger_ai_data:/var/lib/tiger-ai
+    depends_on:
+      ollama:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    security_opt:
+      - no-new-privileges:true
+
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    volumes:
+      - ollama_models:/root/.ollama
+    # Do not publish the model server to the public network.
+    expose:
+      - "11434"
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 20s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+volumes:
+  tiger_ai_data:
+  ollama_models:
