@@ -27,16 +27,16 @@ This matrix makes the product target explicit so the project can track what exis
 
 | ID | Capability | Planned phase | Current status |
 |---|---|---:|---|
-| C01 | Least-privilege GitHub authentication and repository connection | 4 | Planned |
-| C02 | Repository tree and AGENTS.md/README/instruction discovery | 4 | Planned |
+| C01 | Least-privilege GitHub authentication and repository connection | 4 | In progress (exact repository allowlist and optional server-side token are supported; GitHub App/OAuth installation and permission lifecycle remain pending) |
+| C02 | Repository tree and AGENTS.md/README/instruction discovery | 4 | In progress (allowlisted GitHub tree inspection discovers instruction files; automated tests and live repository validation pending) |
 | C03 | Code search, symbol navigation and architecture understanding | 4 | In progress (bounded `coding.code.search` searches source-like UTF-8 files already present in the authenticated workspace and returns file paths/line numbers; GitHub repository indexing and symbol navigation remain pending) |
 | C04 | Issue/bug diagnosis, root-cause analysis and implementation plan | 4 | Planned |
-| C05 | Multi-file edits on isolated task branches | 4 | Planned |
+| C05 | Multi-file edits on isolated task branches | 4 | In progress (approval-gated remote writes are restricted to a per-task `tiger-ai/<task UUID>` branch; multi-file patch orchestration and live validation pending) |
 | C06 | Terminal/command execution in disposable resource-limited sandbox | 4 | Planned |
 | C07 | Tests, lint, type checks, builds and static analysis | 4 | Planned |
 | C08 | Debugging from logs, stack traces and failing tests | 4 | Planned |
 | C09 | Diff review, code review and security review | 4 | Planned |
-| C10 | Git branches, commits and conflict handling | 4 | Planned |
+| C10 | Git branches, commits and conflict handling | 4 | In progress (task-scoped branch creation and file commits are implemented behind explicit approval; conflict recovery and PR lifecycle pending) |
 | C11 | Pull-request creation and iterative review fixes | 4 | Planned |
 | C12 | CI monitoring and evidence-backed completion reports | 4 | Planned |
 | C13 | Large task decomposition, checkpoints and safe resume | 5 | Planned |
