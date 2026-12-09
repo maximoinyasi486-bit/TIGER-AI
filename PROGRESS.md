@@ -120,3 +120,10 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [ ] Worker is an execution engine, not yet a deployed always-on service: no lease/heartbeat, stale-task reclamation, process supervisor, forced cancellation of a blocked tool, or automatic retry policy.
 - [ ] Planner/model and tool executor are injected interfaces; no real inference provider is connected yet.
 - [ ] Main remains unchanged; all changes are on `development/tiger-ai-foundation`.
+
+
+### Supervised worker polling — 2026-12-09
+- [x] Added a long-running `TaskWorker.serve(stop_event)` polling loop with graceful shutdown and bounded idle interval.
+- [x] Added regression tests for service polling, stop behavior and invalid polling bounds.
+- [x] Latest worker CI run `48316753254`: **45 passed, 5 warnings, 2.02 seconds**.
+- [ ] This code is not yet deployed as an always-on service. It still needs an executor factory, process supervisor, worker leases/heartbeats, stale-claim recovery, and production hosting.
