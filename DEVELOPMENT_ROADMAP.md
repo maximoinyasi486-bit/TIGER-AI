@@ -290,5 +290,5 @@ Deployment requirement: configure `TIGER_AI_AUTH_SECRET` with a random secret of
 
 
 ### Codex groundwork — 2026-12-09
-- [ ] Added a bounded `coding.code.search` tool for source files already present in the authenticated workspace. It returns paths and line numbers and skips credentials, symlinks, generated folders and oversized files.
+- [x] Added a bounded `coding.code.search` tool for source files already present in the authenticated workspace. It returns paths and line numbers and skips credentials, symlinks, generated folders and oversized files.
 - [ ] Existing `workspace.file.read`, `workspace.file.list` and approval-gated `workspace.file.write` provide the initial read/write primitives. This does **not** yet connect a GitHub repository, create remote branches, or run code in a sandbox; those remain required Phase 4 gates.
