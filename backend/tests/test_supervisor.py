@@ -2,21 +2,11 @@ from uuid import uuid4
 
 import pytest
 from pydantic import BaseModel, ConfigDict
-from pydantic import BaseModel, ConfigDict
 
 from backend.app.planning import PlanStep, TaskPlan
 from backend.app.supervisor import PlanTaskExecutor
 from backend.app.tasking import TaskRecord
 from backend.app.tool_gateway import ApprovalRequired, RiskLevel, ToolGateway, ToolSpec
-
-
-class SearchArguments(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    objective: str
-
-
-class EmptyArguments(BaseModel):
-    model_config = ConfigDict(extra="forbid")
 
 
 class SearchArguments(BaseModel):
@@ -83,9 +73,8 @@ async def test_plan_executor_obeys_dependencies_and_checkpoints_each_step():
     gateway.register(ToolSpec(name="search", description="Search", risk=RiskLevel.READ_ONLY), SearchArguments, search)
     gateway.register(ToolSpec(name="compare", description="Compare", risk=RiskLevel.REVERSIBLE), SearchArguments, compare)
     context = Context()
-    executor = PlanTaskExecutor(lambda *_: plan, gateway)
 
-    result = await executor.execute(task, None, context)
+    result = await PlanTaskExecutor(lambda *_: plan, gateway).execute(task, None, context)
 
     assert calls == ["search", "compare"]
     assert result["completed_steps"] == sorted([str(first_id), str(second_id)])
@@ -118,9 +107,8 @@ async def test_plan_executor_resumes_from_completed_checkpoint_steps():
     gateway.register(ToolSpec(name="first", description="First", risk=RiskLevel.READ_ONLY), EmptyArguments, await handler("first"))
     gateway.register(ToolSpec(name="second", description="Second", risk=RiskLevel.READ_ONLY), EmptyArguments, await handler("second"))
     context = Context()
-    executor = PlanTaskExecutor(lambda *_: plan, gateway)
 
-    result = await executor.execute(
+    result = await PlanTaskExecutor(lambda *_: plan, gateway).execute(
         task,
         {"completed_steps": [str(first_id)], "step_results": {str(first_id): {"tool": "first"}}},
         context,
@@ -162,6 +150,7 @@ async def test_plan_executor_rejects_unregistered_tool():
     )
     with pytest.raises(ValueError, match="unregistered tool"):
         await PlanTaskExecutor(lambda *_: plan, ToolGateway()).execute(task, None, Context())
+
 
 @pytest.mark.asyncio
 async def test_plan_executor_rejects_inconsistent_checkpoint_dependencies():
