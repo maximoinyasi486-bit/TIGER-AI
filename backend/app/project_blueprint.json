@@ -125,7 +125,7 @@
           "id": "budgets_and_cancel",
           "name": "Cancellation, retries and bounded execution budgets",
           "status": "in_progress",
-          "note": "Cancellation and budget contracts exist; a runtime tracker now enforces step, tool-call, retry and accumulated wall-clock limits when consumed by a worker. Worker integration and end-to-end execution remain."
+          "note": "Runtime budget tracker is integrated into the cooperative worker lifecycle: step and accumulated runtime checks are enforced, tool adapters can consume tool-call/retry counters, cancellation is checked between executor operations, and worker failures become durable failed states. No forced interruption of a blocked tool, automatic retry loop, or lease-based recovery of a crashed worker yet."
         },
         {
           "id": "mobile_dashboard",
@@ -141,7 +141,7 @@
           "id": "checkpoint_resume",
           "name": "Durable checkpoints, paginated events and safe resume contract",
           "status": "in_progress",
-          "note": "SQLite checkpoint persistence, bounded checkpoint payloads, cursor-paginated event history, updated_at and failed-task requeue contract passed CI; a budget tracker can snapshot/restore counters, but no background worker yet consumes checkpoints."
+          "note": "Worker claims queued tasks atomically, restores the exact resume_checkpoint_id, carries budget counters through checkpoints, and records lifecycle events. CI covers success, failure/resume, cancellation, budget exhaustion and duplicate claims. Worker deployment/supervision and recovery of tasks stranded by process death remain."
         }
       ],
       "exit_criteria": [
@@ -370,11 +370,11 @@
     }
   ],
   "next_required_work": [
-    "Wire the runtime budget tracker into a bounded task worker that consumes resume_checkpoint_id and persists progress/checkpoints",
-    "Add worker lifecycle, cancellation, idempotency and crash-recovery tests before exposing execution APIs",
-    "Complete production authentication hardening: rate limiting, email verification/recovery, refresh-token rotation, and security review",
-    "Build dependency-aware supervisor driven by the canonical project blueprint",
-    "Build mobile-first dashboard on top of authenticated task APIs"
+    "Add worker lease/heartbeat and safe reclamation of tasks stranded in planning/running after process death",
+    "Implement production worker process lifecycle and graceful shutdown; ensure multiple processes share a durable database",
+    "Add bounded retry policy with classified transient/permanent failures and persisted retry counters",
+    "Wire a real planner/provider adapter and typed tool execution; report no-provider state without fake inference",
+    "Complete production authentication hardening and build the mobile-first dashboard"
   ],
   "feature_coverage": {
     "policy": "This is a capability-completeness target, not a claim of feature parity with proprietary implementations. Every item is tracked as planned/in_progress/verified and must pass its own acceptance tests.",
