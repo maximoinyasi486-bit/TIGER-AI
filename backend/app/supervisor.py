@@ -13,6 +13,7 @@ from .planning import InvalidPlanError, PlanStep, TaskPlan
 from .tasking import TaskRecord
 from .tool_gateway import ApprovalRequired, RiskLevel, ToolGateway
 from .workspace_files import WorkspaceFileService, register_workspace_file_tools
+from .coding_tools import register_workspace_code_search_tool
 from .document_files import register_workspace_document_tool
 from .workspace_artifacts import WorkspaceArtifactStore, register_workspace_artifact_tools
 
@@ -192,6 +193,7 @@ def create_plan_task_executor(
         files = register_workspace_file_tools(gateway, workspace_root)
     else:
         files = WorkspaceFileService(workspace_root)
+    register_workspace_code_search_tool(gateway, files)
     artifacts = WorkspaceArtifactStore(files)
     register_workspace_document_tool(gateway, files, artifacts)
     register_workspace_artifact_tools(gateway, artifacts)
