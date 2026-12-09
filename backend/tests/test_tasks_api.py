@@ -98,8 +98,9 @@ def test_task_event_stream_replays_events_and_closes_for_terminal_task(client):
     response = client.get(f"/tasks/{task_id}/events/stream",headers=headers)
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/event-stream")
-    assert "event: task_event" in response.text
-    assert "event: task_state" in response.text
+    assert "id: " in response.text
+    assert "\nevent: task_event\ndata: " in response.text
+    assert "\nevent: task_state\ndata: " in response.text
     assert '"status":"cancelled"' in response.text
 
 

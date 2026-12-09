@@ -205,6 +205,10 @@
           const response = await fetch("/tasks/" + encodeURIComponent(id) + "/events/stream?after_event_id=" + cursor, {
             headers: {Authorization:"Bearer " + token}, signal:controller.signal
           });
+          if (response.status === 401) {
+            token = ""; sessionStorage.removeItem("tiger_ai_access_token"); showAuth(); break;
+          }
+          if (response.status === 404) { stopTaskEventStream(); break; }
           if (!response.ok || !response.body) throw new Error("Live progress stream unavailable (" + response.status + ")");
           const reader = response.body.getReader();
           const decoder = new TextDecoder();
@@ -228,6 +232,7 @@
               if (type === "task_state" && data) {
                 const state = JSON.parse(data);
                 $("detail-status").textContent = state.status.replaceAll("_"," ");
+                stopTaskEventStream();
                 await loadTaskDetail(id,false);
                 return;
               }

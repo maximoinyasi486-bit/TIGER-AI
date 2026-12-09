@@ -180,20 +180,22 @@ async def stream_task_events(
   while loop.time()-started<300:
    if await request.is_disconnected():break
    try:
+    try:verify_active_user(user,store)
+    except HTTPException:break
     page=store.events(task_id,user.user_id,user.workspace_id,cursor,100)
     for event in page["events"]:
      cursor=event["event_id"]
-     yield f"id: {cursor}\\nevent: task_event\\ndata: {json.dumps(event,separators=(',',':'),ensure_ascii=False)}\\n\\n"
+     yield f"id: {cursor}\nevent: task_event\ndata: {json.dumps(event,separators=(',',':'),ensure_ascii=False)}\n\n"
     task=store.get(task_id,user.user_id,user.workspace_id)
    except TaskNotFoundError:
     break
    if task.status in {TaskStatus.SUCCEEDED,TaskStatus.FAILED,TaskStatus.CANCELLED}:
     state=json.dumps({"task_id":str(task_id),"status":task.status.value},separators=(",",":"))
-    yield f"event: task_state\\ndata: {state}\\n\\n"
+    yield f"event: task_state\ndata: {state}\n\n"
     break
    now=loop.time()
    if now-last_keepalive>=15:
-    yield ": keep-alive\\n\\n"
+    yield ": keep-alive\n\n"
     last_keepalive=now
    await asyncio.sleep(1)
  return StreamingResponse(
