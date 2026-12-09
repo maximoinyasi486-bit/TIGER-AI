@@ -220,7 +220,7 @@
           "id": "file_tools",
           "name": "Document and file processing tools",
           "status": "in_progress",
-          "note": "Workspace-scoped UTF-8 text read/list/write tools are registered in the canonical executor factory. Trusted workspace identity is injected server-side; traversal, absolute paths, symlinks, credential files and oversized content are blocked. Writes require durable approval. End-to-end API + in-process worker test proves approved write resumes and reaches succeeded. Upload/download, parsing, artifact storage and browser/research remain outstanding."
+          "note": "Workspace-scoped UTF-8 text read/list/write tools are registered with traversal, absolute path, symlink, credential-file and size protections; writes require durable approval. Added typed read-only workspace.document.read for PDF, DOCX and XLSX extraction with bounded input/output/pages/paragraphs/sheets/rows/columns/cells and no macro or embedded-code execution. Extracted content is marked untrusted. Focused tests are added; latest GitHub Actions validation is pending. Upload/download, persistent artifact storage, conversion/export and OCR remain outstanding."
         },
         {
           "id": "tool_gateway",
