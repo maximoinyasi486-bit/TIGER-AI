@@ -176,7 +176,8 @@
         {
           "id": "supervisor",
           "name": "Supervisor that tracks plan steps, dependencies, budgets and outcomes",
-          "status": "not_started"
+          "status": "in_progress",
+          "note": "Added a dependency-aware PlanTaskExecutor that loads workspace-scoped persisted plans, dispatches only registered tools through ToolGateway, consumes step/tool budgets, checkpoints each completed step, resumes from validated completed-step state, and refuses approval-required actions. A user-visible approval queue and production executor/tool registrations are still absent."
         },
         {
           "id": "project_memory",
@@ -372,9 +373,10 @@
     }
   ],
   "next_required_work": [
-    "Implement production worker process lifecycle, health/metrics and graceful shutdown; ensure multiple processes share a supported durable database",
+    "Add persisted approval requests and a user decision API; keep approval-required tool calls undispatched until explicitly approved",
     "Add bounded retry policy with classified transient/permanent failures and persisted retry counters",
-    "Wire a real planner/provider adapter and typed tool execution; report no-provider state without fake inference",
+    "Wire a production executor factory and process supervisor; use a shared database suitable for multiple worker processes",
+    "Verify live model inference connectivity and quota behavior; no live endpoint is configured in this repository",
     "Complete production authentication hardening and build the mobile-first dashboard"
   ],
   "feature_coverage": {
