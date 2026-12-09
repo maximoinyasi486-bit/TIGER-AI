@@ -40,8 +40,9 @@ class InvalidPlanError(ValueError):
 class ModelBackedPlanner:
     """Turn a task goal into a strict JSON plan using a configured model router."""
 
-    def __init__(self, router: ModelRouter) -> None:
+    def __init__(self, router: ModelRouter, available_tools: tuple[dict[str, Any], ...] = ()) -> None:
         self._router = router
+        self._available_tools = tuple(dict(tool) for tool in available_tools)
 
     async def create_plan(self, task: TaskRecord) -> TaskPlan:
         system = (
@@ -50,7 +51,8 @@ class ModelBackedPlanner:
             "include markdown fences. Use unique step_id UUIDs. depends_on must reference "
             "other step_id values in this plan. Mark requires_approval true for destructive, "
             "financial, publishing, deployment, secret, or otherwise high-impact actions. "
-            "Prefer read-only and reversible steps."
+            "Prefer read-only and reversible steps. Use only tool_name values from the supplied "
+            "available_tools catalog; never invent tool names. If no tool is suitable, set tool_name to null."
         )
         schema = {
             "task_id": str(task.task_id),
@@ -69,6 +71,7 @@ class ModelBackedPlanner:
             "goal": task.goal,
             "task_id": str(task.task_id),
             "max_steps": task.budget.max_steps,
+            "available_tools": self._available_tools,
             "required_output_shape": schema,
         }, ensure_ascii=False)
         response = await self._router.generate(ModelRequest(
@@ -77,9 +80,14 @@ class ModelBackedPlanner:
             max_output_tokens=min(4096, max(512, task.budget.max_steps * 160)),
         ))
         try:
-            return TaskPlan.model_validate_json(response.text)
+            plan = TaskPlan.model_validate_json(response.text)
         except ValueError as error:
             raise InvalidPlanError("Model returned a plan that is not valid TIGER AI plan JSON") from error
+        if self._available_tools:
+            allowed = {tool.get("name") for tool in self._available_tools}
+            if any(step.tool_name is not None and step.tool_name not in allowed for step in plan.steps):
+                raise InvalidPlanError("Model selected a tool that is not in the available tool catalog")
+        return plan
 
 
 def _contains_secret_argument(value: Any) -> bool:
