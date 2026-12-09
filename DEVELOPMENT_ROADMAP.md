@@ -183,3 +183,11 @@ Deployment requirement: configure `TIGER_AI_AUTH_SECRET` with a random secret of
 - [x] Approval payload matching uses canonical JSON arguments; successful use transitions the request to `consumed`, preventing replay.
 - [x] CI run [48324415368](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48324415368) passed: **75 passed, 5 warnings, 3.94 seconds**.
 - [ ] A supervised process entrypoint, live model endpoint, real tool registrations and production dashboard remain open.
+
+
+### Bounded safe retries — 2026-12-09
+- [x] Worker retries only an explicitly classified failure guaranteed to occur before side effects.
+- [x] Retry attempts consume the configured budget and resume from a checkpoint containing the exact progress and budget counters.
+- [x] Budget exhaustion fails closed; unknown exceptions and ambiguous timeouts are not retried.
+- [x] Backend CI run [48325115757](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48325115757) passed: **78 tests, 5 warnings, 4.54 seconds**.
+- [ ] Production adapters must implement the safe classification and idempotency policy before relying on retries for external actions.
