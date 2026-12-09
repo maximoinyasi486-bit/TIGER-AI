@@ -37,6 +37,8 @@ class SQLiteTaskStore:
    c.execute("CREATE TABLE IF NOT EXISTS task_approvals(approval_id TEXT PRIMARY KEY,task_id TEXT NOT NULL,owner_user_id TEXT NOT NULL,workspace_id TEXT NOT NULL,step_id TEXT NOT NULL,tool_name TEXT NOT NULL,title TEXT NOT NULL,arguments_json TEXT NOT NULL,status TEXT NOT NULL,created_at TEXT NOT NULL,resolved_at TEXT,FOREIGN KEY(task_id) REFERENCES tasks(task_id))")
    c.execute("CREATE INDEX IF NOT EXISTS idx_approvals_owner_status ON task_approvals(owner_user_id,workspace_id,status,created_at)")
    c.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_approvals_one_pending_per_task ON task_approvals(task_id) WHERE status='pending'")
+   c.execute("CREATE TABLE IF NOT EXISTS project_memory(memory_id TEXT PRIMARY KEY,owner_user_id TEXT NOT NULL,workspace_id TEXT NOT NULL,memory_key TEXT NOT NULL,value TEXT NOT NULL,category TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,expires_at TEXT NOT NULL,UNIQUE(owner_user_id,workspace_id,memory_key),FOREIGN KEY(owner_user_id) REFERENCES users(user_id),FOREIGN KEY(workspace_id) REFERENCES workspaces(workspace_id))")
+   c.execute("CREATE INDEX IF NOT EXISTS idx_project_memory_expiry ON project_memory(owner_user_id,workspace_id,expires_at)")
  def _connect(self):
   c=sqlite3.connect(self.database_path,timeout=10);c.row_factory=sqlite3.Row;c.execute("PRAGMA foreign_keys=ON");return c
  def create_user(self,email,password_hash,created_at):
@@ -267,3 +269,34 @@ class SQLiteTaskStore:
    c.execute("INSERT INTO task_events(task_id,event_type,payload,created_at) VALUES(?,?,?,?)",(str(task.task_id),event,payload,now.isoformat()))
    if not approved:c.execute("INSERT INTO task_events(task_id,event_type,payload,created_at) VALUES(?,?,?,?)",(str(task.task_id),"task.cancelled",payload,now.isoformat()))
    return ApprovalRequest(approval_id=row["approval_id"],task_id=row["task_id"],step_id=row["step_id"],tool_name=row["tool_name"],title=row["title"],arguments=self._redact_approval_arguments(json.loads(row["arguments_json"])),status=status,created_at=row["created_at"],resolved_at=now)
+
+
+ def save_memory(self,memory,uid,wid):
+  """Upsert one user-confirmed memory without crossing workspace boundaries."""
+  from .memory import ProjectMemory
+  now=datetime.now(timezone.utc)
+  payload=memory.model_copy(update={"updated_at":now})
+  with self._connect() as c:
+   exists=c.execute("SELECT 1 FROM workspaces WHERE owner_user_id=? AND workspace_id=?",(str(uid),str(wid))).fetchone()
+   if exists is None:raise TaskNotFoundError("Workspace not found")
+   c.execute("INSERT INTO project_memory(memory_id,owner_user_id,workspace_id,memory_key,value,category,created_at,updated_at,expires_at) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(owner_user_id,workspace_id,memory_key) DO UPDATE SET value=excluded.value,category=excluded.category,updated_at=excluded.updated_at,expires_at=excluded.expires_at",(str(payload.memory_id),str(uid),str(wid),payload.key,payload.value,payload.category,payload.created_at.isoformat(),payload.updated_at.isoformat(),payload.expires_at.isoformat()))
+   row=c.execute("SELECT * FROM project_memory WHERE owner_user_id=? AND workspace_id=? AND memory_key=?",(str(uid),str(wid),payload.key)).fetchone()
+  return ProjectMemory(memory_id=row["memory_id"],key=row["memory_key"],value=row["value"],category=row["category"],created_at=row["created_at"],updated_at=row["updated_at"],expires_at=row["expires_at"])
+
+ def list_memory(self,uid,wid,limit=100):
+  now=datetime.now(timezone.utc).isoformat()
+  with self._connect() as c:
+   c.execute("DELETE FROM project_memory WHERE owner_user_id=? AND workspace_id=? AND expires_at<=?",(str(uid),str(wid),now))
+   rows=c.execute("SELECT * FROM project_memory WHERE owner_user_id=? AND workspace_id=? ORDER BY updated_at DESC LIMIT ?",(str(uid),str(wid),limit)).fetchall()
+  from .memory import ProjectMemory
+  return [ProjectMemory(memory_id=x["memory_id"],key=x["memory_key"],value=x["value"],category=x["category"],created_at=x["created_at"],updated_at=x["updated_at"],expires_at=x["expires_at"]) for x in rows]
+
+ def delete_memory(self,memory_id,uid,wid):
+  with self._connect() as c:
+   cur=c.execute("DELETE FROM project_memory WHERE memory_id=? AND owner_user_id=? AND workspace_id=?",(str(memory_id),str(uid),str(wid)))
+   return cur.rowcount==1
+
+ def clear_memory(self,uid,wid):
+  with self._connect() as c:
+   cur=c.execute("DELETE FROM project_memory WHERE owner_user_id=? AND workspace_id=?",(str(uid),str(wid)))
+   return cur.rowcount
