@@ -23,7 +23,7 @@ The target is Manus + Codex capability, delivered in verifiable stages. A roadma
 **Exit criteria:** a user can create, monitor, cancel, and retrieve a task safely.
 
 ## Phase 2 — Agent brain and model routing
-- [ ] Provider interface and capability registry.
+- [x] Provider interface and capability registry.
 - [ ] Model router supporting configurable local/self-hosted and free-tier endpoints.
 - [ ] Planner that emits structured plans and acceptance criteria.
 - [ ] Memory scoped by user/project with deletion and retention controls.
@@ -143,3 +143,11 @@ Deployment requirement: configure `TIGER_AI_AUTH_SECRET` with a random secret of
 - [x] Regression test confirms an expired worker cannot persist a checkpoint after recovery.
 - [x] Backend CI run [48318704764](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48318704764) passed: **49 passed, 5 warnings, 2.24 seconds**.
 - [ ] Lease safety remains cooperative; long-running executor adapters must heartbeat during tool calls and external side effects need idempotency controls.
+
+
+### OpenAI-compatible inference adapter — 2026-12-09
+- [x] Added an HTTPX-based chat-completions adapter with optional bearer token, bounded timeout, environment-based configuration and safe error redaction.
+- [x] Supports base URLs with or without the standard /v1 path, including Ollama's OpenAI-compatible API.
+- [x] Added tests for request payloads, model identity, token usage, unsupported capabilities, malformed responses, auth-header handling and missing configuration.
+- [x] Backend CI run [48319350638](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48319350638) passed: **55 passed, 5 warnings, 2.59 seconds**.
+- [ ] Live inference connectivity, real provider quota behavior and runtime planner integration are not yet verified. The adapter's mocked tests do not prove a remote model is reachable.
