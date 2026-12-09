@@ -1,8 +1,12 @@
-"""Policy boundary for tools; no tool is executed by this module."""
+"""Typed allowlisted tool dispatch with approval, timeout and size boundaries."""
+from __future__ import annotations
+
+import asyncio
+import json
 from enum import StrEnum
 from typing import Any, Awaitable, Callable, Mapping
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 
 class RiskLevel(StrEnum):
@@ -18,6 +22,8 @@ class ToolSpec(BaseModel):
     description: str = Field(min_length=1, max_length=500)
     risk: RiskLevel
     requires_approval: bool = False
+    timeout_seconds: int = Field(default=30, ge=1, le=300)
+    max_result_bytes: int = Field(default=65_536, ge=1, le=1_048_576)
 
 
 class ApprovalRequired(PermissionError):
@@ -28,22 +34,41 @@ class UnknownToolError(LookupError):
     pass
 
 
+class ToolArgumentError(ValueError):
+    pass
+
+
+class ToolExecutionTimeout(TimeoutError):
+    pass
+
+
+class ToolResultError(ValueError):
+    pass
+
+
 ToolHandler = Callable[[Mapping[str, Any]], Awaitable[dict[str, Any]]]
 
 
 class ToolGateway:
-    """Allowlisted dispatch with approval checks and bounded registration."""
+    """Allowlisted dispatch; each registered tool must declare a Pydantic input model."""
 
     def __init__(self) -> None:
-        self._tools: dict[str, tuple[ToolSpec, ToolHandler]] = {}
+        self._tools: dict[str, tuple[ToolSpec, type[BaseModel], ToolHandler]] = {}
 
-    def register(self, spec: ToolSpec, handler: ToolHandler) -> None:
+    def register(
+        self,
+        spec: ToolSpec,
+        arguments_model: type[BaseModel],
+        handler: ToolHandler,
+    ) -> None:
         if spec.name in self._tools:
             raise ValueError(f"Tool already registered: {spec.name}")
-        self._tools[spec.name] = (spec, handler)
+        if not issubclass(arguments_model, BaseModel):
+            raise TypeError("Tool arguments_model must be a Pydantic model")
+        self._tools[spec.name] = (spec, arguments_model, handler)
 
     def describe(self) -> tuple[ToolSpec, ...]:
-        return tuple(spec for spec, _ in self._tools.values())
+        return tuple(spec for spec, _, _ in self._tools.values())
 
     async def invoke(
         self,
@@ -51,12 +76,38 @@ class ToolGateway:
         arguments: Mapping[str, Any],
         *,
         approved: bool = False,
+        step_requires_approval: bool = False,
     ) -> dict[str, Any]:
         registered = self._tools.get(name)
         if registered is None:
             raise UnknownToolError(name)
-        spec, handler = registered
-        needs_approval = spec.requires_approval or spec.risk is RiskLevel.HIGH_IMPACT
+        spec, arguments_model, handler = registered
+        needs_approval = (
+            spec.requires_approval
+            or spec.risk is RiskLevel.HIGH_IMPACT
+            or step_requires_approval
+        )
         if needs_approval and not approved:
             raise ApprovalRequired(f"Explicit approval required for tool '{name}'")
-        return await handler(arguments)
+        if not isinstance(arguments, Mapping):
+            raise ToolArgumentError("Tool arguments must be an object")
+        try:
+            validated = arguments_model.model_validate(dict(arguments))
+        except ValidationError as error:
+            raise ToolArgumentError("Tool arguments failed schema validation") from error
+        safe_arguments = validated.model_dump(mode="json")
+        try:
+            result = await asyncio.wait_for(
+                handler(safe_arguments), timeout=spec.timeout_seconds,
+            )
+        except asyncio.TimeoutError as error:
+            raise ToolExecutionTimeout(f"Tool '{name}' exceeded its execution timeout") from error
+        if not isinstance(result, dict):
+            raise ToolResultError(f"Tool '{name}' must return a JSON object")
+        try:
+            encoded = json.dumps(result, ensure_ascii=False, allow_nan=False).encode("utf-8")
+        except (TypeError, ValueError) as error:
+            raise ToolResultError(f"Tool '{name}' returned a non-JSON result") from error
+        if len(encoded) > spec.max_result_bytes:
+            raise ToolResultError(f"Tool '{name}' result exceeded its size limit")
+        return result
