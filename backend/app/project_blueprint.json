@@ -135,7 +135,7 @@
         {
           "id": "identity",
           "name": "Authentication and user/workspace isolation",
-          "status": "in_progress"
+          "status": "completed"
         }
       ],
       "exit_criteria": [
@@ -364,11 +364,11 @@
     }
   ],
   "next_required_work": [
-    "Verify authentication and workspace isolation with CI; fix any failures before marking identity complete",
-    "Add event pagination, task updated_at and durable checkpoint/resume contracts",
-    "Implement runtime step/tool/retry/wall-clock budget enforcement",
+    "Complete production authentication hardening: rate limiting, email verification/recovery, token revocation/refresh, and security review",
+    "Add task updated_at, paginated event history, and durable checkpoint/resume contracts",
+    "Implement runtime enforcement for step, tool-call, retry and wall-clock budgets",
     "Build dependency-aware supervisor driven by the canonical project blueprint",
-    "Add mobile-first dashboard after stable authenticated task APIs"
+    "Build mobile-first dashboard on top of authenticated task APIs"
   ],
   "feature_coverage": {
     "policy": "This is a capability-completeness target, not a claim of feature parity with proprietary implementations. Every item is tracked as planned/in_progress/verified and must pass its own acceptance tests.",
