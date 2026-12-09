@@ -98,3 +98,13 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Added regression tests for pagination, timestamp ordering, checkpoint persistence, resume eligibility and checkpoint size limits.
 - [ ] GitHub Actions validation for this increment is pending. No background worker consumes the checkpoint yet; this is a persistence/API contract, not end-to-end execution resume.
 - [ ] Runtime budget enforcement, retry worker, provider inference, and dashboard remain outstanding.
+
+
+## Runtime budget foundation — 2026-12-09
+- [x] Added `backend/app/execution.py` with `ExecutionBudgetTracker` and `BudgetExceededError`.
+- [x] Step, tool-call, retry and accumulated wall-clock counters are checked before an operation can proceed.
+- [x] Budget counters and elapsed time can be serialized into checkpoint state and restored without resetting the accumulated runtime.
+- [x] Added six focused regression tests covering each limit, zero allowances, resume state, invalid counters and expired runtime.
+- [x] GitHub Actions Backend CI run `48315310656` passed: **38 passed, 5 warnings, 1.77 seconds**.
+- [ ] This is a reusable guard, not yet an active worker: no background execution, in-flight operation timeout, worker retry loop or end-to-end checkpoint resume is claimed.
+- [ ] Main remains unchanged; implementation is only on `development/tiger-ai-foundation`.
