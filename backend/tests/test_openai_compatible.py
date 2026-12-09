@@ -1,0 +1,109 @@
+import httpx
+import pytest
+
+from backend.app.openai_compatible import OpenAICompatibleProvider, ProviderRequestError
+from backend.app.providers import ModelCapability, ModelRequest
+
+
+@pytest.mark.asyncio
+async def test_openai_compatible_adapter_sends_chat_request_and_parses_usage():
+    seen = {}
+
+    def handler(request):
+        seen["url"] = str(request.url)
+        seen["authorization"] = request.headers.get("authorization")
+        seen["payload"] = __import__("json").loads(request.content)
+        return httpx.Response(200, json={
+            "choices": [{"message": {"content": "A real adapter response"}}],
+            "usage": {"prompt_tokens": 12, "completion_tokens": 7},
+        })
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    provider = OpenAICompatibleProvider(
+        "http://127.0.0.1:11434/v1", "qwen2.5:3b",
+        api_key="local-secret", provider_id="ollama", client=client,
+    )
+    try:
+        result = await provider.generate(ModelRequest(
+            prompt="Plan this task", system_instruction="Be precise", max_output_tokens=321,
+        ))
+    finally:
+        await client.aclose()
+
+    assert result.text == "A real adapter response"
+    assert result.provider_id == "ollama"
+    assert result.model_id == "qwen2.5:3b"
+    assert result.input_tokens == 12
+    assert result.output_tokens == 7
+    assert seen["url"] == "http://127.0.0.1:11434/v1/v1/chat/completions"
+    assert seen["authorization"] == "Bearer local-secret"
+    assert seen["payload"]["messages"] == [
+        {"role": "system", "content": "Be precise"},
+        {"role": "user", "content": "Plan this task"},
+    ]
+    assert seen["payload"]["max_tokens"] == 321
+
+
+def test_adapter_rejects_unsafe_or_invalid_configuration():
+    with pytest.raises(ValueError, match="HTTP"):
+        OpenAICompatibleProvider("file:///etc/passwd", "model")
+    with pytest.raises(ValueError, match="credentials"):
+        OpenAICompatibleProvider("https://user:pass@example.com", "model")
+    with pytest.raises(ValueError, match="model"):
+        OpenAICompatibleProvider("http://localhost:11434/v1", " ")
+
+
+@pytest.mark.asyncio
+async def test_adapter_rejects_unsupported_capability_without_network():
+    provider = OpenAICompatibleProvider("http://localhost:11434/v1", "model")
+    assert provider.supports(ModelCapability.TEXT_GENERATION)
+    assert not provider.supports(ModelCapability.VISION)
+    with pytest.raises(ProviderRequestError, match="does not support"):
+        await provider.generate(ModelRequest(
+            prompt="Describe this image", capability=ModelCapability.VISION,
+        ))
+
+
+@pytest.mark.asyncio
+async def test_adapter_redacts_transport_errors():
+    def handler(request):
+        return httpx.Response(401, json={"error": {"message": "invalid token"}})
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    provider = OpenAICompatibleProvider(
+        "https://provider.example/v1", "model", api_key="do-not-leak", client=client,
+    )
+    try:
+        with pytest.raises(ProviderRequestError) as error:
+            await provider.generate(ModelRequest(prompt="hello"))
+    finally:
+        await client.aclose()
+    assert "do-not-leak" not in str(error.value)
+    assert "401" not in str(error.value)
+
+
+@pytest.mark.asyncio
+async def test_adapter_rejects_malformed_provider_payload():
+    client = httpx.AsyncClient(transport=httpx.MockTransport(
+        lambda request: httpx.Response(200, json={"choices": []})
+    ))
+    provider = OpenAICompatibleProvider("https://provider.example", "model", client=client)
+    try:
+        with pytest.raises(ProviderRequestError, match="invalid chat-completions"):
+            await provider.generate(ModelRequest(prompt="hello"))
+    finally:
+        await client.aclose()
+
+
+def test_adapter_from_env_requires_explicit_endpoint_and_model(monkeypatch):
+    monkeypatch.delenv("TIGER_AI_MODEL_BASE_URL", raising=False)
+    monkeypatch.delenv("TIGER_AI_MODEL_NAME", raising=False)
+    assert OpenAICompatibleProvider.from_env() is None
+
+    monkeypatch.setenv("TIGER_AI_MODEL_BASE_URL", "http://localhost:11434/v1")
+    monkeypatch.setenv("TIGER_AI_MODEL_NAME", "qwen2.5:3b")
+    monkeypatch.delenv("TIGER_AI_MODEL_API_KEY", raising=False)
+    provider = OpenAICompatibleProvider.from_env()
+    assert provider is not None
+    assert provider.model_id == "qwen2.5:3b"
+    assert provider.api_key is None
