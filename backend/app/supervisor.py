@@ -11,6 +11,7 @@ from uuid import UUID
 from .planning import InvalidPlanError, PlanStep, TaskPlan
 from .tasking import TaskRecord
 from .tool_gateway import ApprovalRequired, RiskLevel, ToolGateway
+from .workspace_files import register_workspace_file_tools
 
 
 PlanLoader = Callable[[UUID, UUID, UUID], TaskPlan]
@@ -127,8 +128,22 @@ class PlanTaskExecutor:
 
 
 
-def create_plan_task_executor(store: Any, gateway: ToolGateway) -> PlanTaskExecutor:
-    """Build the workspace-scoped executor with one-time approval consumption wired."""
+def create_plan_task_executor(
+    store: Any,
+    gateway: ToolGateway,
+    workspace_root: str | None = None,
+) -> PlanTaskExecutor:
+    """Build the executor with workspace file tools and one-time approvals wired."""
+    file_tool_names = {
+        "workspace.file.read",
+        "workspace.file.list",
+        "workspace.file.write",
+    }
+    registered_names = {spec.name for spec in gateway.describe()}
+    if not file_tool_names.issubset(registered_names):
+        if file_tool_names.intersection(registered_names):
+            raise ValueError("Workspace file tools must be registered as a complete set")
+        register_workspace_file_tools(gateway, workspace_root)
     return PlanTaskExecutor(
         lambda task_id, owner_id, workspace_id: store.get_plan(task_id, owner_id, workspace_id),
         gateway,
