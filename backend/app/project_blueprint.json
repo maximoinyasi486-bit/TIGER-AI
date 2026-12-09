@@ -306,6 +306,12 @@
           "name": "Approval-gated task draft pull request creation",
           "status": "completed",
           "note": "Verified by Backend CI run 48391685039: 189 passed, 9 warnings, 6.34 seconds. Tests prove task-scoped head, default-branch-only base, draft-only creation, approval required before any API call, allowlist enforcement, and no registration without a server token. Live GitHub PR creation remains unverified until the server-side token is configured."
+        },
+        {
+          "id": "atomic_multi_file_patches",
+          "name": "Approval-gated atomic multi-file repository patches",
+          "status": "in_progress",
+          "note": "Added github.repo.patch.apply using Git Trees/Commits APIs: bounded UTF-8 changes are committed together on the trusted task branch, with force=false ref update to reject concurrent branch movement. CI validation pending; no live token-backed write configured."
         }
       ],
       "exit_criteria": [
