@@ -216,8 +216,9 @@ class SQLiteTaskStore:
  def create_approval_request(self,task,approval,worker_id,created_at):
   """Atomically pause a leased task and create a redacted pending approval."""
   if not approval.step_id or not approval.tool_name:raise ValueError("Approval request is missing its plan step or tool")
-  arguments=self._redact_approval_arguments(approval.arguments)
-  arguments_json=json.dumps(arguments,separators=(",",":"),sort_keys=True,ensure_ascii=False)
+  raw_arguments=approval.arguments
+  arguments=self._redact_approval_arguments(raw_arguments)
+  arguments_json=json.dumps(raw_arguments,separators=(",",":"),sort_keys=True,ensure_ascii=False)
   if len(arguments_json.encode("utf-8"))>65536:raise ValueError("Approval arguments exceed 64 KiB")
   request=ApprovalRequest(task_id=task.task_id,step_id=approval.step_id,tool_name=approval.tool_name,title=approval.title or approval.tool_name,arguments=arguments,status=ApprovalStatus.PENDING,created_at=created_at)
   payload=task.model_dump_json()
@@ -238,7 +239,7 @@ class SQLiteTaskStore:
     rows=c.execute("SELECT * FROM task_approvals WHERE owner_user_id=? AND workspace_id=? AND status=? ORDER BY created_at DESC LIMIT ?",(str(uid),str(wid),ApprovalStatus.PENDING.value,limit)).fetchall()
    else:
     rows=c.execute("SELECT * FROM task_approvals WHERE owner_user_id=? AND workspace_id=? ORDER BY created_at DESC LIMIT ?",(str(uid),str(wid),limit)).fetchall()
-  return [ApprovalRequest(approval_id=row["approval_id"],task_id=row["task_id"],step_id=row["step_id"],tool_name=row["tool_name"],title=row["title"],arguments=json.loads(row["arguments_json"]),status=row["status"],created_at=row["created_at"],resolved_at=row["resolved_at"]) for row in rows]
+  return [ApprovalRequest(approval_id=row["approval_id"],task_id=row["task_id"],step_id=row["step_id"],tool_name=row["tool_name"],title=row["title"],arguments=self._redact_approval_arguments(json.loads(row["arguments_json"])),status=row["status"],created_at=row["created_at"],resolved_at=row["resolved_at"]) for row in rows]
  def resolve_approval(self,approval_id,uid,wid,approved,now=None):
   """Resolve one pending approval and safely requeue or cancel its waiting task."""
   now=now or datetime.now(timezone.utc)
@@ -265,4 +266,4 @@ class SQLiteTaskStore:
    c.execute("UPDATE task_approvals SET status=?,resolved_at=? WHERE approval_id=?",(status.value,now.isoformat(),str(approval_id)))
    c.execute("INSERT INTO task_events(task_id,event_type,payload,created_at) VALUES(?,?,?,?)",(str(task.task_id),event,payload,now.isoformat()))
    if not approved:c.execute("INSERT INTO task_events(task_id,event_type,payload,created_at) VALUES(?,?,?,?)",(str(task.task_id),"task.cancelled",payload,now.isoformat()))
-   return ApprovalRequest(approval_id=row["approval_id"],task_id=row["task_id"],step_id=row["step_id"],tool_name=row["tool_name"],title=row["title"],arguments=json.loads(row["arguments_json"]),status=status,created_at=row["created_at"],resolved_at=now)
+   return ApprovalRequest(approval_id=row["approval_id"],task_id=row["task_id"],step_id=row["step_id"],tool_name=row["tool_name"],title=row["title"],arguments=self._redact_approval_arguments(json.loads(row["arguments_json"])),status=status,created_at=row["created_at"],resolved_at=now)
