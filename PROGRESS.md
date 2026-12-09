@@ -460,3 +460,11 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Registered the search tool in API startup and the supervised task executor. Existing `workspace.file.read/list` plus approval-gated `workspace.file.write` are available as read/write primitives.
 - [x] GitHub Actions Backend CI run [48387805299](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48387805299) passed **171 tests, 9 warnings, 7.04 seconds**. This verifies the bounded workspace search and existing backend suite; it does not validate live model inference or remote GitHub coding.
 - [ ] This is not yet a full Codex agent: GitHub OAuth/repository checkout, remote branch-scoped edits, isolated command/test sandbox, diff review and PR creation remain outstanding. The current workspace SQLite path is also ephemeral on Render Free.
+
+
+## GitHub repository coding integration — 2026-12-09
+- [x] Added exact-repository allowlist support through `TIGER_AI_GITHUB_ALLOWED_REPOS`.
+- [x] Implemented read-only `github.repo.inspect` and `github.repo.read_file` tools for repository tree/instruction discovery and bounded UTF-8 file reads.
+- [x] Implemented optional token-backed `github.repo.branch.create` and `github.repo.file.write`; both require explicit approval and remote writes are restricted to `tiger-ai/<current task UUID>` branches. Sensitive paths and arbitrary/main branches are rejected.
+- [ ] Automated tests/CI for these GitHub tools are pending. No GitHub token has been configured in Render, so remote writes are not yet enabled or live-verified.
+- [ ] Full GitHub OAuth/App installation, multi-file patching, diff/PR review, terminal execution sandbox and test runner remain incomplete.
