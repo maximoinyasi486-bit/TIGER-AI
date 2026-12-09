@@ -195,7 +195,7 @@
     {
       "id": "phase_3",
       "name": "Manus-like task execution",
-      "status": "not_started",
+      "status": "in_progress",
       "goal": "Perform bounded research, browser, file and data tasks with evidence.",
       "deliverables": [
         {
@@ -211,13 +211,14 @@
         {
           "id": "file_tools",
           "name": "Document and file processing tools",
-          "status": "not_started"
+          "status": "in_progress",
+          "note": "Added workspace-scoped UTF-8 text read/list/write tools. Trusted workspace identity is injected by the supervisor, not model-controlled; traversal, absolute paths, symlinks, credential files and oversized content are blocked. Writes require the durable approval workflow. Upload/download, parsing, artifact storage and broader document formats remain outstanding."
         },
         {
           "id": "tool_gateway",
           "name": "Typed tool gateway, policy checks and approval queue",
           "status": "in_progress",
-          "note": "Typed allowlisted tool gateway validates Pydantic arguments, bounds execution time and result size, and enforces explicit approval. SQLite-backed workspace-scoped approval queue exposes authenticated list/decision APIs; sensitive argument keys are redacted, approval decisions are checkpointed, and rejected actions cancel tasks. Browser/research/file tool implementations and dashboard UI remain outstanding."
+          "note": "Typed allowlisted gateway validates Pydantic arguments, bounds time/results and passes trusted context only to explicitly contextual tools. SQLite approval queue, redaction, exact-argument one-time decisions and approve/reject APIs are tested. Workspace file tools are registered by the canonical executor factory; browser/research adapters and dashboard streaming remain outstanding."
         },
         {
           "id": "progress_evidence",
@@ -376,8 +377,9 @@
     }
   ],
   "next_required_work": [
+    "Implement a restricted web research/fetch tool with explicit domain policy, SSRF defenses, source capture and evidence records",
+    "Add upload/download, document parsing and artifact storage to the workspace file tools",
     "Build a supervised worker process entrypoint and move beyond single-process SQLite before multi-worker deployment",
-    "Register real research/browser/file tools with domain permissions, safe schemas, evidence capture and independent tests",
     "Verify live model inference connectivity and quota behavior; no live endpoint is configured in this repository",
     "Complete production authentication hardening, dashboard live progress/artifacts and accessibility/device testing",
     "Add independent security review, dependency scanning, audit retention and task-success evaluations"
