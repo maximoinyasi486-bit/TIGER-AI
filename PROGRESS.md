@@ -241,3 +241,12 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Verified the approval becomes `consumed` after the file write and the task reaches `succeeded`.
 - [x] GitHub Actions run [48328361786](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48328361786) passed: **91 passed, 9 warnings, 4.43 seconds**.
 - [ ] This verifies the workspace file workflow only; browser/research, uploads, artifact handling and live model connectivity remain outstanding.
+
+
+### User-controlled project memory — 2026-12-09 (validation pending)
+- [x] Added typed memory contracts with bounded key/value/category/retention fields.
+- [x] Added authenticated workspace-scoped create/upsert, list, single-item delete and clear-all endpoints.
+- [x] Added SQLite tenant-scoped persistence, expiry cleanup during reads and unique keys per workspace.
+- [x] Reject credential-like memory keys and common bearer/private-key/API-key value patterns.
+- [ ] GitHub Actions run [48329624887](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48329624887) is running; do not mark verified until it completes.
+- [ ] Memory retrieval in planner context, dashboard controls, audit/privacy review and deletion-retention policy tests remain.
