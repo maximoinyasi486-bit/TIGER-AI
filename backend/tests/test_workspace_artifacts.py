@@ -5,7 +5,12 @@ from fastapi.testclient import TestClient
 
 from backend.app.main import app
 from backend.app.task_store import SQLiteTaskStore
-from backend.app.workspace_artifacts import MAX_ARTIFACT_BYTES, WorkspaceArtifactStore
+from backend.app.tool_gateway import ApprovalRequired, ToolGateway
+from backend.app.workspace_artifacts import (
+    MAX_ARTIFACT_BYTES,
+    WorkspaceArtifactStore,
+    register_workspace_artifact_tools,
+)
 from backend.app.workspace_files import WorkspaceFileService
 
 
@@ -107,3 +112,27 @@ def test_artifact_download_rejects_modified_blob(tmp_path):
     blob.write_bytes(b"tampered content")
     with pytest.raises(PermissionError, match="integrity"):
         artifacts.get_download(owner, uuid.UUID(saved["artifact_id"]))
+
+
+@pytest.mark.asyncio
+async def test_generated_text_artifact_tool_requires_approval_and_is_downloadable(tmp_path):
+    files = WorkspaceFileService(tmp_path)
+    artifacts = WorkspaceArtifactStore(files)
+    gateway = ToolGateway()
+    register_workspace_artifact_tools(gateway, artifacts)
+    owner = {"task_id": str(uuid.uuid4()), **context()}
+    arguments = {"filename": "final-report.md", "content": "# TIGER AI report\\nVerified output."}
+
+    with pytest.raises(ApprovalRequired):
+        await gateway.invoke("workspace.artifact.create_text", arguments, context=owner)
+
+    created = await gateway.invoke(
+        "workspace.artifact.create_text",
+        arguments,
+        approved=True,
+        context=owner,
+    )
+    assert created["filename"] == "final-report.md"
+    path, metadata = artifacts.get_download(owner, uuid.UUID(created["artifact_id"]))
+    assert path.read_text(encoding="utf-8") == arguments["content"]
+    assert metadata["sha256"] == created["sha256"]
