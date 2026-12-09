@@ -178,7 +178,7 @@
           "id": "planner",
           "name": "Structured planner and acceptance-criteria generator",
           "status": "in_progress",
-          "note": "ModelBackedPlanner requests strict JSON plans from ModelRouter, includes the registered ToolGateway catalog in its prompt, and rejects invented tool names. PlanningEngine validates task identity, step budget, unique IDs, acyclic known dependencies and secret-free arguments. Authenticated plan APIs persist plans per workspace. CI uses mocked providers; live model planning remains unverified."
+          "note": "ModelBackedPlanner requests strict JSON plans from ModelRouter, includes the registered ToolGateway catalog in its prompt, and rejects invented tool names. PlanningEngine validates task identity, step budget, unique IDs, acyclic known dependencies and secret-free arguments. Authenticated plan APIs persist plans per workspace. CI uses mocked providers; live model planning remains unverified. Planner receives bounded project memory from the authenticated user's workspace only; context is capped at 20 entries and 1,000 characters per value."
         },
         {
           "id": "supervisor",
@@ -190,7 +190,7 @@
           "id": "project_memory",
           "name": "User/project-scoped memory with retention and deletion controls",
           "status": "in_progress",
-          "note": "User-controlled project memory contracts and authenticated workspace-scoped create/list/upsert/delete/clear APIs implemented. Entries have bounded retention (1–365 days), expire on read cleanup, and reject credential-like keys/values. CI validation is running; planner context injection, UI and deeper privacy review remain."
+          "note": "User-controlled authenticated workspace-scoped create/list/upsert/delete/clear APIs, bounded retention (1–365 days), expiry cleanup, credential-like value rejection and planner context injection are implemented. Planner receives only the authenticated user's latest 20 memories, each value capped at 1,000 characters; context is explicitly marked as user data, not system instructions. CI for planner injection is pending; dashboard controls and independent privacy review remain."
         }
       ],
       "exit_criteria": [
