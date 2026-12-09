@@ -37,7 +37,7 @@ class TaskEventPage(BaseModel):
  events:list[dict[str,Any]]
  next_cursor:int|None=None
  has_more:bool
-_ALLOWED={TaskStatus.QUEUED:{TaskStatus.PLANNING,TaskStatus.CANCELLED},TaskStatus.PLANNING:{TaskStatus.RUNNING,TaskStatus.WAITING_APPROVAL,TaskStatus.FAILED,TaskStatus.CANCELLED},TaskStatus.RUNNING:{TaskStatus.WAITING_APPROVAL,TaskStatus.SUCCEEDED,TaskStatus.FAILED,TaskStatus.CANCELLED},TaskStatus.WAITING_APPROVAL:{TaskStatus.RUNNING,TaskStatus.CANCELLED},TaskStatus.FAILED:{TaskStatus.QUEUED},TaskStatus.SUCCEEDED:set(),TaskStatus.CANCELLED:set()}
+_ALLOWED={TaskStatus.QUEUED:{TaskStatus.PLANNING,TaskStatus.CANCELLED},TaskStatus.PLANNING:{TaskStatus.RUNNING,TaskStatus.WAITING_APPROVAL,TaskStatus.FAILED,TaskStatus.CANCELLED},TaskStatus.RUNNING:{TaskStatus.WAITING_APPROVAL,TaskStatus.SUCCEEDED,TaskStatus.FAILED,TaskStatus.CANCELLED},TaskStatus.WAITING_APPROVAL:{TaskStatus.RUNNING,TaskStatus.QUEUED,TaskStatus.CANCELLED},TaskStatus.FAILED:{TaskStatus.QUEUED},TaskStatus.SUCCEEDED:set(),TaskStatus.CANCELLED:set()}
 def transition_task(task,next_status):
  if next_status not in _ALLOWED[task.status]:raise ValueError(f"Invalid task transition: {task.status} -> {next_status}")
  return task.model_copy(update={"status":next_status,"updated_at":datetime.now(timezone.utc)})
