@@ -141,7 +141,7 @@
           "id": "checkpoint_resume",
           "name": "Durable checkpoints, paginated events and safe resume contract",
           "status": "in_progress",
-          "note": "Worker claims queued tasks atomically, restores the exact resume_checkpoint_id, carries budget counters through checkpoints, and records lifecycle events. CI covers success, failure/resume, cancellation, budget exhaustion and duplicate claims. Worker deployment/supervision and recovery of tasks stranded by process death remain."
+          "note": "Atomic SQLite queue claims, a cooperative worker with a bounded polling/serve loop, graceful stop, exact checkpoint restore, budget snapshots, cancellation checks and lifecycle events are covered by CI. Process deployment/supervision, leases/heartbeats and stale-task recovery remain."
         }
       ],
       "exit_criteria": [
