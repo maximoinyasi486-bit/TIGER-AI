@@ -288,6 +288,12 @@
           "name": "Allowlisted GitHub repository inspection, file reads and task-branch writes",
           "status": "in_progress",
           "note": "Added allowlist-scoped GitHub tree/file reads and optional token-backed task-branch create/write tools. CI run 48388890093 passed 178 tests including allowlist/path protections, bounded UTF-8 reads, approval-gated writes, per-task branch enforcement and credential transport. No Render GitHub token is configured, so live remote writes remain disabled and unverified; GitHub App/OAuth and PR lifecycle remain pending."
+        },
+        {
+          "id": "static_code_validation",
+          "name": "Non-executing syntax and configuration validation",
+          "status": "in_progress",
+          "note": "Added coding.code.validate for bounded Python, JSON, TOML and XML parsing inside the authenticated workspace. It does not import or execute project code. CI validation pending. This is a safe static validation step, not a process/network-isolated test sandbox."
         }
       ],
       "exit_criteria": [
