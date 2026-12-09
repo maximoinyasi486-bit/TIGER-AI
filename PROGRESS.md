@@ -250,3 +250,11 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Reject credential-like memory keys and common bearer/private-key/API-key value patterns.
 - [ ] GitHub Actions run [48329624887](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48329624887) is running; do not mark verified until it completes.
 - [ ] Memory retrieval in planner context, dashboard controls, audit/privacy review and deletion-retention policy tests remain.
+
+
+### Project memory → planner context — 2026-12-09 (validation pending)
+- [x] Planning dependency loads memory only from the authenticated user's workspace after token revocation checks.
+- [x] Planner receives at most 20 entries, with each value truncated to 1,000 characters.
+- [x] Prompt explicitly treats memory as user-provided context rather than system instructions and tells the model not to reveal unrelated private context.
+- [ ] CI run [48329903808](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48329903808) is running; verify before marking this integration complete.
+- [ ] Dashboard memory management UI and independent privacy/security review remain.
