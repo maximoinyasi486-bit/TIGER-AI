@@ -50,7 +50,7 @@ This matrix makes the product target explicit so the project can track what exis
 - Durable task/event persistence, audit history and resumable checkpoints.
 - Authentication, workspace boundaries and multi-tenant data isolation.
 - Disposable sandbox for untrusted repository code; secret redaction.
-- Mobile-first dashboard for chat, tasks, approvals, logs and generated artifacts.
+- Mobile-first dashboard for task creation, plans, events, cancellation/resume and approval decisions; live streaming, full logs and artifact workspace remain pending.
 - Evaluation suite for task success, tool correctness, security and recovery.
 
 ## Release gates
