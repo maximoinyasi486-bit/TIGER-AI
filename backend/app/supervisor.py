@@ -106,6 +106,11 @@ class PlanTaskExecutor:
                 step.tool_arguments,
                 approved=is_approved,
                 step_requires_approval=step.requires_approval,
+                context={
+                    "task_id": str(task.task_id),
+                    "owner_id": str(task.owner_id),
+                    "workspace_id": str(task.workspace_id),
+                },
             )
             if not isinstance(result, dict):
                 raise InvalidPlanError(f"Tool '{step.tool_name}' returned a non-object result")
