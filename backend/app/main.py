@@ -50,7 +50,8 @@ def get_store(request):
  if store is None:
   store=SQLiteTaskStore(os.getenv("TIGER_AI_DATABASE_PATH","data/tiger_ai.sqlite3"));request.app.state.task_store=store
  return store
-def get_planning_engine():
+def get_planning_engine(request:Request,user:UserRecord=Depends(require_user)):
+ store=get_store(request);verify_active_user(user,store)
  try:provider=OpenAICompatibleProvider.from_env()
  except ValueError as e:raise HTTPException(status_code=503,detail="Model provider configuration is invalid") from e
  gateway=getattr(app.state,"tool_gateway",None)
@@ -58,7 +59,9 @@ def get_planning_engine():
   {"name":spec.name,"description":spec.description,"risk":spec.risk.value,"requires_approval":spec.requires_approval}
   for spec in gateway.describe()
  ) if gateway is not None else ()
- return PlanningEngine(ModelBackedPlanner(ModelRouter([provider] if provider else []),available_tools=available_tools))
+ memory=store.list_memory(user.user_id,user.workspace_id,limit=20)
+ memory_context=tuple({"key":item.key,"value":item.value,"category":item.category} for item in memory)
+ return PlanningEngine(ModelBackedPlanner(ModelRouter([provider] if provider else []),available_tools=available_tools,project_memory=memory_context))
 def verify_active_user(user,store):
  version=store.get_token_version(user.user_id,user.workspace_id)
  if version is None:raise HTTPException(status_code=401,detail="Account no longer exists")
