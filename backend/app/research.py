@@ -585,10 +585,10 @@ def register_research_tool(
                     "citation IDs. Do not claim independent verification."
                 ),
                 prompt=prompt,
-                max_output_tokens=2000,
+                max_output_tokens=1500,
             ))
             report = response.text.strip()
-            if not report or len(report) > 8000:
+            if not report or len(report) > 5000:
                 raise ResearchFetchError("Model returned an empty or oversized research synthesis")
             cited = re.findall(r"\[[0-9a-f]{16}\]", report)
             if not cited or any(citation not in allowed_citations for citation in cited):
@@ -612,7 +612,7 @@ def register_research_tool(
                 description="Use the configured model provider to synthesize a completed research.build_evidence_dossier dependency into a cited report. The tool is available only when TIGER_AI_MODEL_BASE_URL and TIGER_AI_MODEL_NAME configure an OpenAI-compatible provider. It is not independent fact verification.",
                 risk=RiskLevel.READ_ONLY,
                 timeout_seconds=90,
-                max_result_bytes=16_000,
+                max_result_bytes=24_000,
             ),
             ResearchSynthesisArguments,
             synthesize_dossier,
