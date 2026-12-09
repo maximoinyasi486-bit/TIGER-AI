@@ -91,10 +91,12 @@ class WorkspacePythonSymbols:
                         continue
                     if candidate.suffix.lower() in {".py", ".pyi"}:
                         candidates.append(candidate)
-                        if len(candidates) >= MAX_SYMBOL_FILES:
+                        if len(candidates) > MAX_SYMBOL_FILES:
+                            candidate_truncated = True
                             break
-                if len(candidates) >= MAX_SYMBOL_FILES:
+                if candidate_truncated:
                     break
+            candidates = candidates[:MAX_SYMBOL_FILES]
         else:
             raise ValueError("Symbol path must be a file or directory")
 
