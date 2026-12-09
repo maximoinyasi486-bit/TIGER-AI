@@ -504,4 +504,5 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Container configuration disables networking, uses non-root UID 65534, read-only root filesystem and source mount, drops all Linux capabilities, enables no-new-privileges, and limits memory/CPU/PIDs/time.
 - [x] A disposable workspace snapshot excludes credentials, symlinks and generated directories; it has strict file-count and size bounds. Container output is bounded and the container is removed after execution.
 - [x] Added backend/sandbox/Dockerfile for a minimal pytest-only image.
-- [ ] CI and real Docker Engine integration validation pending. Render does not currently have the Docker socket or image configured, so the capability is not active there. Do not expose a Docker socket over public networking.
+- [x] Backend CI run [48394448158](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48394448158) passed **197 tests, 9 warnings, 8.19 seconds**, including timeout termination and cleanup coverage.
+- [ ] Real Docker Engine integration validation remains pending. Render does not currently have the Docker socket or image configured, so the capability is not active there. Do not expose a Docker socket over public networking.
