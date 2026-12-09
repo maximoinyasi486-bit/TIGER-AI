@@ -189,8 +189,10 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Worker pauses a running task in `waiting_approval` and releases its lease when a plan step requires approval; the tool handler is not dispatched.
 - [x] Sensitive approval argument keys (password, secret, token, authorization, API key and private key) are redacted before the request is persisted or shown to the user.
 - [x] Authenticated APIs list pending approvals and accept an explicit approve/reject decision; decisions cannot be replayed.
-- [x] Approval is recorded in a durable checkpoint; approval re-queues the task from that checkpoint, while rejection cancels the task.
-- [x] End-to-end tests verify pause-before-dispatch, approved resume, rejection, secret redaction and replay protection.
+- [x] Approval is matched against the exact task, plan step, tool name and canonicalized argument payload; the decision is consumed once before tool dispatch. Approval re-queues from a durable checkpoint, while rejection cancels the task.
+- [x] Added `create_plan_task_executor` to wire workspace-scoped plan loading and one-time approval consumption into the worker executor.
+- [x] End-to-end tests verify pause-before-dispatch, approved resume, rejection, secret redaction, exact-argument matching and replay protection.
 - [x] GitHub Actions run [48323377847](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48323377847) passed: **75 passed, 5 warnings, 3.95 seconds**.
+- [x] Follow-up CI run [48324415368](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48324415368) passed: **75 passed, 5 warnings, 3.94 seconds**, including one-time approval consumption through the canonical executor factory.
 - [ ] Approval UI in the mobile dashboard, external side-effect idempotency, and an independent security review remain outstanding.
 - [ ] Live model inference and real browser/research/file tool registrations remain unverified; the queue is a backend capability, not a full Manus deployment.
