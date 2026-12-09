@@ -411,7 +411,8 @@
         "id": "M03",
         "feature": "Browser automation and isolated sessions",
         "phase": "phase_3",
-        "status": "planned"
+        "status": "in_progress",
+        "note": "A read-only browser.open_page tool uses the mandatory HTTPS research proxy and exact-host allowlist, with per-task bounded in-memory session history. No JavaScript, cookies, downloads or persistent profiles; full interactive automation and live proxy validation remain pending. CI run 48343720356 passed 131 tests."
       },
       {
         "id": "M04",
