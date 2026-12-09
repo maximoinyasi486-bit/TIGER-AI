@@ -37,7 +37,7 @@ The target is Manus + Codex capability, delivered in verifiable stages. A roadma
 - [ ] Research and source-verification agent (implemented increments: optional allowlisted DuckDuckGo search, bounded fetch/collect, dependency-scoped evidence dossier and optional model-backed cited synthesis; live proxy/model validation and independent source verification pending).
 - [x] Read-only browser navigation foundation: `browser.open_page` uses the mandatory HTTPS research proxy and exact-host allowlist, with per-task bounded in-memory session history; no cookies, JavaScript, downloads or persistent profiles.
 - [ ] Full interactive browser agent (JavaScript, click/form interaction, downloads, durable profile isolation, and live proxy validation) remains pending.
-- [ ] File/document processing tools.
+- [x] Bounded read-only document extraction foundation for workspace PDF, DOCX and XLSX files (CI validation pending for this increment); upload/download and artifact packaging remain pending.
 - [x] Typed allowlisted tool gateway with Pydantic argument validation, bounded time/results, approval queue, redaction and authenticated decision API.
 - [ ] Progress streaming, checkpoints, and evidence report.
 
