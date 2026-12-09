@@ -1,0 +1,93 @@
+"""Dependency-aware plan execution through the typed tool gateway.
+
+This adapter deliberately executes only registered tools. It does not grant
+approval based on model output; approval-required steps stop before dispatch.
+"""
+from __future__ import annotations
+
+from typing import Any, Callable
+from uuid import UUID
+
+from .planning import InvalidPlanError, TaskPlan
+from .tasking import TaskRecord
+from .tool_gateway import ApprovalRequired, ToolGateway
+
+
+PlanLoader = Callable[[UUID, UUID, UUID], TaskPlan]
+
+
+class PlanTaskExecutor:
+    """Execute a persisted plan as a bounded TaskExecutor implementation."""
+
+    def __init__(self, load_plan: PlanLoader, gateway: ToolGateway) -> None:
+        self._load_plan = load_plan
+        self._gateway = gateway
+
+    async def execute(
+        self,
+        task: TaskRecord,
+        checkpoint_state: dict[str, Any] | None,
+        context: Any,
+    ) -> dict[str, Any]:
+        if task.owner_id is None or task.workspace_id is None:
+            raise InvalidPlanError("Task must have an authenticated workspace owner")
+        plan = self._load_plan(task.task_id, task.owner_id, task.workspace_id)
+        if plan.task_id != task.task_id:
+            raise InvalidPlanError("Persisted plan belongs to a different task")
+
+        state = checkpoint_state or {}
+        completed_raw = state.get("completed_steps", [])
+        results_raw = state.get("step_results", {})
+        if (
+            not isinstance(completed_raw, list)
+            or any(not isinstance(item, str) for item in completed_raw)
+            or not isinstance(results_raw, dict)
+        ):
+            raise InvalidPlanError("Checkpoint contains invalid supervisor state")
+
+        known = {str(step.step_id) for step in plan.steps}
+        completed = set(completed_raw)
+        if not completed.issubset(known) or not set(results_raw).issubset(known):
+            raise InvalidPlanError("Checkpoint references steps outside the persisted plan")
+
+        specs = {spec.name: spec for spec in self._gateway.describe()}
+        pending = {step.step_id: step for step in plan.steps if str(step.step_id) not in completed}
+        while pending:
+            context.check_cancelled()
+            ready = [
+                step for step in pending.values()
+                if all(str(dep) in completed for dep in step.depends_on)
+            ]
+            if not ready:
+                raise InvalidPlanError("Plan cannot progress: dependencies are incomplete or cyclic")
+
+            # Keep deterministic plan order among steps that are ready.
+            step = next(candidate for candidate in plan.steps if candidate in ready)
+            if not step.tool_name:
+                raise InvalidPlanError(f"Plan step '{step.title}' does not name a registered tool")
+            spec = specs.get(step.tool_name)
+            if spec is None:
+                raise InvalidPlanError(f"Plan requested unregistered tool '{step.tool_name}'")
+            if step.requires_approval:
+                raise ApprovalRequired(f"Plan step '{step.title}' requires explicit user approval")
+            if spec.requires_approval:
+                raise ApprovalRequired(f"Tool '{step.tool_name}' requires explicit user approval")
+
+            context.tracker.consume_step()
+            context.tracker.consume_tool_call()
+            result = await self._gateway.invoke(
+                step.tool_name,
+                {"objective": step.objective, "task_goal": task.goal},
+                approved=False,
+            )
+            if not isinstance(result, dict):
+                raise InvalidPlanError(f"Tool '{step.tool_name}' returned a non-object result")
+            completed.add(str(step.step_id))
+            results_raw[str(step.step_id)] = result
+            pending.pop(step.step_id)
+            context.checkpoint({
+                "completed_steps": sorted(completed),
+                "step_results": results_raw,
+            })
+
+        return {"summary": plan.summary, "completed_steps": sorted(completed), "step_results": results_raw}
