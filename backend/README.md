@@ -77,6 +77,8 @@ The `research.synthesize_dossier` tool is registered only when both `TIGER_AI_MO
 
 ## Implemented backend capabilities
 
+- Optional `browser.open_page` read-only navigation tool, registered only alongside configured strict research egress; each task has an isolated bounded in-memory navigation history, page text is untrusted, and scripts/cookies/downloads/persistent profiles are not supported.
+
 - Authenticated `GET /system/providers/status` reports configured provider/model identity, registered research capabilities and worker state without exposing secrets; connectivity is explicitly reported as untested and no network probe is performed.
 
 - Registration, login, logout and account-wide bearer-token revocation.
