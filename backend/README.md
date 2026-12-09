@@ -77,6 +77,8 @@ The `research.synthesize_dossier` tool is registered only when both `TIGER_AI_MO
 
 ## Implemented backend capabilities
 
+- Authenticated `GET /system/providers/status` reports configured provider/model identity, registered research capabilities and worker state without exposing secrets; connectivity is explicitly reported as untested and no network probe is performed.
+
 - Registration, login, logout and account-wide bearer-token revocation.
 - Authenticated task create/list/detail, cancellation, paginated event history, checkpoint creation/listing and failed-task resume.
 - Workspace-scoped plan persistence and model-backed planning endpoint.
