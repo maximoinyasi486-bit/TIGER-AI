@@ -118,6 +118,8 @@
           <section class="panel detail">
             <div class="section-title"><h2>Task details</h2><span class="muted" id="detail-status">Select a task</span></div>
             <div id="task-detail" class="empty">Choose a task to inspect its progress and event history.</div>
+            <div id="plan-detail"></div>
+            <div class="actions" id="task-actions"></div>
             <ul class="event-list" id="event-list"></ul>
           </section>
         </div>
@@ -265,6 +267,56 @@
         const detail = $("task-detail"); detail.replaceChildren();
         addText(detail,"div","task-goal",task.goal);
         addText(detail,"div","muted","Task ID: " + task.task_id);
+        const actions = $("task-actions"); actions.replaceChildren();
+        if (task.status === "queued") {
+          const planButton = document.createElement("button");
+          planButton.textContent = "Generate plan";
+          planButton.addEventListener("click", async () => {
+            planButton.disabled = true;
+            try { await api("/tasks/" + encodeURIComponent(id) + "/plan", {method:"POST"}); await loadTaskDetail(id); }
+            catch (error) { setError("workspace-error",error.message); }
+            finally { planButton.disabled = false; }
+          });
+          actions.appendChild(planButton);
+        }
+        if (!["succeeded","failed","cancelled"].includes(task.status)) {
+          const cancelButton = document.createElement("button");
+          cancelButton.className = "danger"; cancelButton.textContent = "Cancel task";
+          cancelButton.addEventListener("click", async () => {
+            cancelButton.disabled = true;
+            try { await api("/tasks/" + encodeURIComponent(id) + "/cancel", {method:"POST"}); await loadDashboard(); }
+            catch (error) { setError("workspace-error",error.message); }
+            finally { cancelButton.disabled = false; }
+          });
+          actions.appendChild(cancelButton);
+        }
+        if (task.status === "failed") {
+          const resumeButton = document.createElement("button");
+          resumeButton.textContent = "Resume from checkpoint";
+          resumeButton.addEventListener("click", async () => {
+            resumeButton.disabled = true;
+            try { await api("/tasks/" + encodeURIComponent(id) + "/resume", {method:"POST"}); await loadDashboard(); }
+            catch (error) { setError("workspace-error",error.message); }
+            finally { resumeButton.disabled = false; }
+          });
+          actions.appendChild(resumeButton);
+        }
+        const planBox = $("plan-detail"); planBox.replaceChildren();
+        try {
+          const plan = await api("/tasks/" + encodeURIComponent(id) + "/plan");
+          addText(planBox,"h3","", "Plan: " + plan.summary);
+          for (const step of plan.steps) {
+            const item = document.createElement("div"); item.className = "approval-card";
+            addText(item,"div","task-goal",step.title);
+            addText(item,"div","muted",step.tool_name || "No tool assigned");
+            addText(item,"p","",step.objective);
+            planBox.appendChild(item);
+          }
+        } catch (error) {
+          if (task.status === "queued" && !String(error.message).includes("not found")) {
+            setError("workspace-error",error.message);
+          }
+        }
         const events = $("event-list"); events.replaceChildren();
         for (const event of page.events) {
           const li = document.createElement("li");
