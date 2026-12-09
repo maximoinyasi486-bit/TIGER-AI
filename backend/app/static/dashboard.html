@@ -12,6 +12,8 @@
     button,input,textarea,select { font:inherit; }
     button { border:0; border-radius:12px; padding:12px 16px; color:#fff; background:#2463eb; font-weight:650; cursor:pointer; }
     button:disabled { opacity:.55; cursor:wait; }
+    button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible { outline:3px solid #a8c7ff; outline-offset:3px; }
+    @media (prefers-reduced-motion: reduce) { *,*::before,*::after { scroll-behavior:auto !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; } }
     button.secondary { background:#26364e; color:#dce8fa; }
     button.danger { background:#9f343b; }
     input,textarea,select { width:100%; padding:13px 14px; border:1px solid #34445e; border-radius:12px; background:#0c1627; color:#f3f6fc; outline:none; }
@@ -105,18 +107,18 @@
           </section>
 
           <section class="panel">
-            <div class="section-title"><h2>Your tasks</h2><span class="muted" id="task-count">0 tasks</span></div>
+            <div class="section-title"><h2>Your tasks</h2><span class="muted" id="task-count" aria-live="polite">0 tasks</span></div>
             <div class="task-list" id="task-list"><div class="empty">Sign in to load tasks.</div></div>
           </section>
         </div>
 
         <div class="right-stack">
           <section class="panel">
-            <div class="section-title"><h2>Approvals</h2><span class="status waiting_approval" id="approval-count">0 pending</span></div>
+            <div class="section-title"><h2>Approvals</h2><span class="status waiting_approval" id="approval-count" aria-live="polite">0 pending</span></div>
             <div class="approval-list" id="approval-list"><div class="empty">No approval requests.</div></div>
           </section>
           <section class="panel">
-            <div class="section-title"><h2>Project memory</h2><span class="muted" id="memory-count">0 saved</span></div>
+            <div class="section-title"><h2>Project memory</h2><span class="muted" id="memory-count" aria-live="polite">0 saved</span></div>
             <p class="muted">Save useful project context for future planning. Do not store passwords, API keys or secrets.</p>
             <form id="memory-form">
               <label for="memory-key">Memory key</label>
@@ -143,7 +145,7 @@
             <div class="approval-list" id="memory-list"><div class="empty">No saved project memory.</div></div>
           </section>
           <section class="panel">
-            <div class="section-title"><h2>Files & artifacts</h2><span class="muted" id="artifact-count">0 files</span></div>
+            <div class="section-title"><h2>Files & artifacts</h2><span class="muted" id="artifact-count" aria-live="polite">0 files</span></div>
             <p class="muted">Upload PDF, DOCX, XLSX, TXT, Markdown, CSV or common image files. Maximum 10 MiB per file.</p>
             <form id="artifact-form">
               <label for="artifact-file">Choose a file</label>
@@ -154,7 +156,7 @@
             <div class="approval-list" id="artifact-list"><div class="empty">No uploaded files yet.</div></div>
           </section>
           <section class="panel detail">
-            <div class="section-title"><h2>Task details</h2><span class="muted" id="detail-status">Select a task</span></div>
+            <div class="section-title"><h2>Task details</h2><span class="muted" id="detail-status" aria-live="polite">Select a task</span></div>
             <div id="task-detail" class="empty">Choose a task to inspect its progress and event history.</div>
             <div id="plan-detail"></div>
             <div class="actions" id="task-actions"></div>
