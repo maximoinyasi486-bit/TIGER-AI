@@ -144,3 +144,40 @@ def test_runner_is_disabled_without_explicit_docker_socket_and_image(tmp_path, m
     monkeypatch.delenv("TIGER_AI_SANDBOX_DOCKER_SOCKET", raising=False)
     monkeypatch.delenv("TIGER_AI_SANDBOX_IMAGE", raising=False)
     assert DockerSandboxRunner.from_env(WorkspaceFileService(tmp_path)) is None
+
+
+@pytest.mark.asyncio
+async def test_test_runner_kills_and_removes_container_after_timeout(tmp_path):
+    import asyncio
+
+    files = WorkspaceFileService(tmp_path)
+    context = workspace_context()
+    files.write_text(context, "tests/test_slow.py", "def test_slow(): pass\\n")
+    calls = []
+
+    async def handler(request):
+        calls.append((request.method, request.url.path))
+        if request.url.path.endswith("/containers/create"):
+            return docker_response(request, status=201, payload={"Id": "slow-container"})
+        if request.url.path.endswith("/start"):
+            return docker_response(request, status=204)
+        if request.url.path.endswith("/wait"):
+            await asyncio.sleep(2)
+            return docker_response(request, payload={"StatusCode": 0})
+        if request.url.path.endswith("/kill"):
+            return docker_response(request, status=204)
+        if request.method == "DELETE":
+            return docker_response(request, status=204)
+        raise AssertionError(request.url)
+
+    async with httpx.AsyncClient(
+        base_url="http://docker",
+        transport=httpx.MockTransport(handler),
+        timeout=5,
+    ) as client:
+        runner = DockerSandboxRunner(files, socket_path="/var/run/docker.sock", image="sandbox:1", client=client)
+        result = await runner.run(context, "tests/test_slow.py", timeout_seconds=1)
+
+    assert result["status"] == "timeout"
+    assert ("POST", "/v1.45/containers/slow-container/kill") in calls
+    assert ("DELETE", "/v1.45/containers/slow-container") in calls
