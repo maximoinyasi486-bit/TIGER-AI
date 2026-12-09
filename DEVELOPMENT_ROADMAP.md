@@ -17,7 +17,7 @@ The target is Manus + Codex capability, delivered in verifiable stages. A roadma
 - [x] Task create/list/detail APIs.
 - [x] Persistent task state and event history (SQLite single-process foundation).
 - [x] Task lifecycle updated_at, cursor-paginated event history, durable checkpoint storage, failed-task resume and authenticated SSE event replay.
-- [x] Cancellation endpoint, bounded runtime budgets, cooperative worker execution, lease heartbeats/fencing, expired-worker recovery, safe classified retries and checkpoint resume (in-flight tool interruption remains).
+- [x] Cancellation endpoint, bounded runtime budgets, cooperative worker execution, lease heartbeats/fencing, expired-worker recovery, safe classified retries, checkpoint resume and cooperative cancellation of active tool coroutines (forceful termination of non-cooperative external processes remains a later sandbox gate).
 - [x] Authentication and user/workspace isolation (development foundation; production hardening remains).
 - [x] Opt-in same-process background worker for tasks with persisted plans (SQLite single-process only; external process supervision/shared DB pending).
 

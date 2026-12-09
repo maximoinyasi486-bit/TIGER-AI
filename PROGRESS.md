@@ -309,4 +309,4 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] PlanTaskExecutor now checks persisted task cancellation while each registered tool coroutine is running.
 - [x] Owner cancellation propagates to the in-flight tool coroutine via asyncio task cancellation; registered adapters must cooperate and must not suppress `CancelledError`.
 - [x] Added a regression test that blocks inside a tool, cancels the owner task, and verifies the tool's cancellation cleanup runs.
-- [ ] CI validation pending. This cooperative mechanism does not forcibly terminate a non-cooperative native thread or external process; isolated process supervision remains a later safety gate.
+- [x] GitHub Actions run [48335487720](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48335487720) passed: **110 passed, 9 warnings, 7.87 seconds**. The cancellation contract is cooperative; isolated process supervision is still required to terminate non-cooperative external processes.

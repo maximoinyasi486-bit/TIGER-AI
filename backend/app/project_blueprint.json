@@ -125,7 +125,7 @@
           "id": "budgets_and_cancel",
           "name": "Cancellation, retries and bounded execution budgets",
           "status": "in_progress",
-          "note": "The cooperative worker enforces step/runtime/tool budgets, cancellation, lease heartbeats and stale-worker fencing. The supervisor now polls task cancellation while each tool coroutine is active and propagates cancellation into the registered tool; adapters must cooperate with asyncio cancellation. Safe retries remain restricted to explicitly classified pre-side-effect failures. Process-level termination of non-cooperative tools and production adapters remain outstanding."
+          "note": "The cooperative worker enforces step/runtime/tool budgets, cancellation, lease heartbeats and stale-worker fencing. The supervisor now polls task cancellation while each tool coroutine is active and propagates cancellation into the registered tool; adapters must cooperate with asyncio cancellation. Safe retries remain restricted to explicitly classified pre-side-effect failures. Process-level termination of non-cooperative tools and production adapters remain outstanding. Cooperative in-flight tool cancellation is verified by CI run 48335487720 (110 tests passed); this cancels asyncio tool coroutines but cannot forcibly terminate non-cooperative external processes."
         },
         {
           "id": "mobile_dashboard",
