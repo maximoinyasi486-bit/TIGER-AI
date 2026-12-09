@@ -571,20 +571,21 @@
   },
   "last_verified_milestone": {
     "date": "2026-12-09",
-    "area": "model_endpoint_credential_transport",
-    "commit": "85ba723101c1b112ef73f2381b001b2881e29782",
-    "ci_run": 48356115495,
-    "ci_result": "160 passed, 9 warnings, 6.85 seconds",
+    "area": "live_model_endpoint_connectivity_diagnostics",
+    "commit": "441bf01e72569071fb92dd7e569a19915379900e",
+    "ci_run": 48357520262,
+    "ci_result": "161 passed, 9 warnings, 6.15 seconds",
     "completed": [
-      "reject malformed model endpoint ports",
-      "require HTTPS when API-key credentials are sent to non-loopback model endpoints",
-      "preserve keyless HTTP for local/self-hosted inference such as Ollama",
-      "regression tests for transport policy and local/keyless compatibility"
+      "probe configured OpenAI-compatible model-list endpoint with a five-second maximum timeout and redirects disabled",
+      "report only reachable or unreachable without exposing endpoint URLs, response bodies or API keys",
+      "keep missing provider configuration as not_checked",
+      "correct stale provider-status test expectation and verify full backend suite"
     ],
     "remaining": [
-      "live model endpoint connectivity, inference quality and quota behavior",
-      "independent verification of deployed research proxy DNS/IP restrictions and DNS-rebinding resistance",
-      "live allowlisted HTTPS connectivity and end-to-end research task"
+      "live chat-completions inference smoke test against a real configured provider",
+      "verify model quality, quotas and operational behavior with a real endpoint",
+      "independently verify deployed research proxy DNS/IP destination restrictions and DNS-rebinding resistance",
+      "perform live allowlisted HTTPS research and end-to-end task"
     ]
   }
 }
