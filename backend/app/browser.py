@@ -25,7 +25,7 @@ class BrowserOpenArguments(BaseModel):
 class BrowserSessionRegistry:
     """Task-isolated navigation metadata; page content is never retained."""
 
-    def __init__(self, *, max_history: int = 20) -> None:
+    def __init__(self, *, max_history: int = 5) -> None:
         if not 1 <= max_history <= 100:
             raise ValueError("max_history must be between 1 and 100")
         self.max_history = max_history
@@ -82,7 +82,7 @@ def register_browser_tool(
             description="Open an allowlisted HTTPS page in an isolated read-only task session; scripts, cookies and downloads are disabled",
             risk=RiskLevel.READ_ONLY,
             timeout_seconds=20,
-            max_result_bytes=12_000,
+            max_result_bytes=24_000,
         ),
         BrowserOpenArguments,
         open_page,
