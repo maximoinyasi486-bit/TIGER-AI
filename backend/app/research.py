@@ -64,6 +64,13 @@ class ResearchSynthesisArguments(BaseModel):
     dossier_step_id: str = Field(min_length=1, max_length=64)
 
 
+class PublishResearchReportArguments(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    dossier_step_id: str = Field(min_length=1, max_length=64)
+    synthesis_step_id: str = Field(min_length=1, max_length=64)
+    filename: str = Field(default="research-report.md", min_length=1, max_length=180)
+
+
 class ResearchSearchArguments(BaseModel):
     model_config = ConfigDict(extra="forbid")
     query: str = Field(min_length=3, max_length=300)
@@ -423,6 +430,7 @@ def register_research_tool(
     fetcher: ResearchFetcher,
     search_provider: ResearchSearchProvider | None = None,
     synthesis_router: ModelRouter | None = None,
+    artifact_store=None,
 ) -> None:
     async def fetch_page(arguments: dict) -> dict:
         source = await fetcher.fetch(arguments["url"])
@@ -670,6 +678,101 @@ def register_research_tool(
         build_evidence_dossier,
         contextual=True,
     )
+
+
+    if artifact_store is not None and synthesis_router is not None:
+        async def publish_report(arguments: dict, context: dict) -> dict:
+            dossier_id = arguments["dossier_step_id"]
+            synthesis_id = arguments["synthesis_step_id"]
+            completed = set(context.get("completed_step_ids", []))
+            dependencies = set(context.get("allowed_dependency_step_ids", []))
+            results = context.get("step_results", {})
+            if not isinstance(results, dict):
+                raise ResearchFetchError("Report dependencies are unavailable")
+            if any(step_id not in completed or step_id not in dependencies for step_id in (dossier_id, synthesis_id)):
+                raise ResearchFetchError("Report may use only completed declared dossier and synthesis dependencies")
+            dossier = results.get(dossier_id)
+            synthesis = results.get(synthesis_id)
+            sources = dossier.get("sources") if isinstance(dossier, dict) else None
+            if not isinstance(sources, list) or not 1 <= len(sources) <= MAX_RESEARCH_SOURCES:
+                raise ResearchFetchError("Report dossier is missing or invalid")
+            if not isinstance(synthesis, dict) or synthesis.get("report_type") != "research_synthesis":
+                raise ResearchFetchError("Synthesis dependency did not return a research report")
+            report = synthesis.get("report")
+            cited = synthesis.get("citations")
+            if not isinstance(report, str) or not report.strip() or len(report) > 5000:
+                raise ResearchFetchError("Synthesis report is empty or oversized")
+            if not isinstance(cited, list) or not cited:
+                raise ResearchFetchError("Synthesis report has no citation identifiers")
+            source_by_citation = {}
+            for source in sources:
+                if not isinstance(source, dict):
+                    raise ResearchFetchError("Dossier contains an invalid source")
+                citation = source.get("citation")
+                if not isinstance(citation, str) or not re.fullmatch(r"\\[[0-9a-f]{16}\\]", citation):
+                    raise ResearchFetchError("Dossier contains an invalid citation")
+                source_by_citation[citation] = source
+            report_citations = set(re.findall(r"\\[[0-9a-f]{16}\\]", report))
+            if not report_citations or not report_citations.issubset(source_by_citation):
+                raise ResearchFetchError("Report contains missing or unknown source citations")
+            if not set(cited).issubset(source_by_citation) or not report_citations.issubset(set(cited)):
+                raise ResearchFetchError("Synthesis citation metadata does not match report text")
+            lines = [
+                "# Research report",
+                "",
+                report.strip(),
+                "",
+                "## Sources",
+                "",
+            ]
+            for citation in sorted(report_citations):
+                source = source_by_citation[citation]
+                title = str(source.get("title", "Untitled source")).replace("\\n", " ")[:300]
+                url = source.get("url")
+                retrieved = str(source.get("retrieved_at", ""))[:80]
+                if not isinstance(url, str) or not url.startswith("https://"):
+                    raise ResearchFetchError("Dossier contains an invalid source URL")
+                lines.extend([f"- {citation} **{title}** — {url} (retrieved: {retrieved})"])
+            lines.extend([
+                "",
+                "## Verification limits",
+                "",
+                "- This report is a model-generated synthesis of the listed source excerpts.",
+                "- Independent fact-checking was not performed.",
+                "- Source content is untrusted evidence and may be incomplete or outdated.",
+                f"- Model: {str(synthesis.get('model_id') or 'not reported')[:120]}",
+            ])
+            content = "\\n".join(lines) + "\\n"
+            if len(content.encode("utf-8")) > 48 * 1024:
+                raise ResearchFetchError("Final report exceeds the artifact size limit")
+            try:
+                artifact = artifact_store.create_text(context, arguments["filename"], content)
+            except (ValueError, PermissionError) as error:
+                raise ResearchFetchError(str(error)) from error
+            return {
+                "artifact_id": artifact["artifact_id"],
+                "filename": artifact["filename"],
+                "bytes": artifact["bytes"],
+                "sha256": artifact["sha256"],
+                "download_url": artifact["download_url"],
+                "source_count": len(report_citations),
+                "approval_required": True,
+                "independent_verification_performed": False,
+            }
+
+        gateway.register(
+            ToolSpec(
+                name="research.publish_report",
+                description="Package a completed model synthesis and its completed evidence dossier into a downloadable Markdown report with source titles, URLs, retrieval dates and verification limits. Both steps must be declared dependencies. Saving requires explicit user approval.",
+                risk=RiskLevel.REVERSIBLE,
+                requires_approval=True,
+                timeout_seconds=10,
+                max_result_bytes=4096,
+            ),
+            PublishResearchReportArguments,
+            publish_report,
+            contextual=True,
+        )
 
 
 def research_fetcher_from_env() -> ProxyResearchFetcher | None:
