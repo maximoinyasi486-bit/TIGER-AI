@@ -29,7 +29,7 @@ This matrix makes the product target explicit so the project can track what exis
 |---|---|---:|---|
 | C01 | Least-privilege GitHub authentication and repository connection | 4 | Planned |
 | C02 | Repository tree and AGENTS.md/README/instruction discovery | 4 | Planned |
-| C03 | Code search, symbol navigation and architecture understanding | 4 | Planned |
+| C03 | Code search, symbol navigation and architecture understanding | 4 | In progress (bounded `coding.code.search` searches source-like UTF-8 files already present in the authenticated workspace and returns file paths/line numbers; GitHub repository indexing and symbol navigation remain pending) |
 | C04 | Issue/bug diagnosis, root-cause analysis and implementation plan | 4 | Planned |
 | C05 | Multi-file edits on isolated task branches | 4 | Planned |
 | C06 | Terminal/command execution in disposable resource-limited sandbox | 4 | Planned |
