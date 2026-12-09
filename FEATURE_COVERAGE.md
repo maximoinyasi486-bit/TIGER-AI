@@ -44,7 +44,7 @@ This matrix makes the product target explicit so the project can track what exis
 ## Shared platform foundations
 
 - Model/provider registry, capability-aware routing, fallback and quota/error reporting.
-- Task state machine, cancellation, bounded retries and execution budgets.
+- Task state machine, cancellation, bounded execution budgets and opt-in safe retries for failures guaranteed to precede side effects.
 - Supervisor/planner separated from a typed, allowlisted tool gateway.
 - Explicit approval for destructive, financial, publishing, deployment and secret operations, backed by persisted workspace-scoped requests, redacted arguments and checkpointed decisions.
 - Durable task/event persistence, audit history and resumable checkpoints.
