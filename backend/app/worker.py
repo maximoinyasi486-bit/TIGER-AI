@@ -80,7 +80,10 @@ class TaskWorker:
                     pass
 
     async def run_once(self) -> bool:
-        task = self.store.claim_next_task(self.worker_id)
+        task = self.store.claim_next_task(
+            self.worker_id,
+            require_plan=getattr(self.executor, "requires_persisted_plan", False),
+        )
         if task is None:
             return False
         owner_id, workspace_id = task.owner_id, task.workspace_id
