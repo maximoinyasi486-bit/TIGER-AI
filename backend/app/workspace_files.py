@@ -17,7 +17,7 @@ MAX_LIST_ENTRIES = 100
 _SENSITIVE_PARTS = {
     ".env", ".ssh", ".aws", ".azure", ".kube", ".gnupg", ".git",
     ".config", ".npmrc", ".pypirc", ".netrc", "secrets", "credentials",
-    "authorized_keys", "known_hosts", "credentials.json", "secrets.json",
+    "authorized_keys", "known_hosts", "credentials.json", "secrets.json", "artifacts",
 }
 _SENSITIVE_PREFIXES = (".env.", "id_rsa", "id_ed25519", "service-account")
 _SENSITIVE_SUFFIXES = {".pem", ".key", ".p12", ".pfx", ".p7b", ".p7c", ".crt", ".cer", ".der"}
