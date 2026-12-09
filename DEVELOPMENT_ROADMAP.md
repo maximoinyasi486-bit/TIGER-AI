@@ -16,6 +16,7 @@ The target is Manus + Codex capability, delivered in verifiable stages. A roadma
 - [ ] Mobile-first dashboard shell.
 - [x] Task create/list/detail APIs.
 - [x] Persistent task state and event history (SQLite single-process foundation).
+- [x] Task lifecycle updated_at, cursor-paginated event history, durable checkpoint storage, and failed-task resume contract (worker consumption pending).
 - [ ] Cancellation endpoint and bounded lifecycle contracts (implemented); runtime retries, enforcement, and resumability remain.
 - [x] Authentication and user/workspace isolation (development foundation; production hardening remains).
 
