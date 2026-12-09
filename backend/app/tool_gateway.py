@@ -29,6 +29,21 @@ class ToolSpec(BaseModel):
 class ApprovalRequired(PermissionError):
     """Raised when a tool requires explicit approval before execution."""
 
+    def __init__(
+        self,
+        message: str,
+        *,
+        tool_name: str | None = None,
+        step_id: str | None = None,
+        title: str | None = None,
+        arguments: Mapping[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.tool_name = tool_name
+        self.step_id = step_id
+        self.title = title
+        self.arguments = dict(arguments or {})
+
 
 class UnknownToolError(LookupError):
     pass
