@@ -158,10 +158,9 @@ class PlanTaskExecutor:
                 for pending_step in pending.values()
                 for dependency in pending_step.depends_on
             }
-            if pending:
-                for completed_step_id in list(results_raw):
-                    if completed_step_id not in required_results:
-                        results_raw.pop(completed_step_id, None)
+            for completed_step_id in list(results_raw):
+                if completed_step_id not in required_results and completed_step_id != str(step.step_id):
+                    results_raw.pop(completed_step_id, None)
             context.checkpoint({
                 "completed_steps": sorted(completed),
                 "step_results": results_raw,
