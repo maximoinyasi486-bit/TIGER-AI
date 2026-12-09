@@ -317,4 +317,5 @@ Deployment requirement: configure `TIGER_AI_AUTH_SECRET` with a random secret of
 - [x] Added `github.repo.pull_request.create` for token-enabled installations. The source is fixed to the trusted task's `tiger-ai/<task UUID>` branch; the target is fixed to the repository default branch.
 - [x] PR creation is classified high-impact and requires explicit user approval. It creates **draft** PRs only; no merge, publish or main-branch write is performed.
 - [x] API capability status exposes whether draft PR creation is registered.
-- [ ] CI validation and live GitHub API validation pending. Live creation requires the server-side GitHub token and repository permissions.
+- [x] Backend CI run [48391685039](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48391685039) passed **189 tests, 9 warnings, 6.34 seconds**, including task-branch/base/draft enforcement and approval-before-network tests.
+- [ ] Live GitHub API creation requires the server-side GitHub token and repository permissions.
