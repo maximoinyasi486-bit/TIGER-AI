@@ -98,3 +98,5 @@ At the start of each work session, the agent must read `backend/app/project_blue
 | C13 | Python symbol navigation (classes/functions/methods) | 4 | Verified in CI (186 tests passed; AST-only, non-executing Python symbol navigation) |
 
 | C14 | Approval-gated draft pull request creation | 4 | Verified in CI (189 tests passed; approval-gated, task-scoped, default-base draft PR; live token-backed API not enabled) |
+
+| C15 | Approval-gated atomic multi-file repository patch | 4 | In progress (single-commit Git Trees API implementation; CI pending; no live token) |
