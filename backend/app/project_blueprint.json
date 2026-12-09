@@ -571,15 +571,16 @@
   },
   "last_verified_milestone": {
     "date": "2026-12-09",
-    "area": "live_model_endpoint_connectivity_diagnostics",
-    "commit": "441bf01e72569071fb92dd7e569a19915379900e",
-    "ci_run": 48357520262,
-    "ci_result": "161 passed, 9 warnings, 6.15 seconds",
+    "area": "provider_connectivity_probe_regression_coverage",
+    "commit": "1e02510154d1f27d6508890bcd850fb2a0380e83",
+    "ci_run": 48358307515,
+    "ci_result": "164 passed, 9 warnings, 6.83 seconds",
     "completed": [
       "probe configured OpenAI-compatible model-list endpoint with a five-second maximum timeout and redirects disabled",
       "report only reachable or unreachable without exposing endpoint URLs, response bodies or API keys",
-      "keep missing provider configuration as not_checked",
-      "correct stale provider-status test expectation and verify full backend suite"
+      "test model-list URL and bearer header using a deterministic injected HTTP transport",
+      "verify redirects are not followed and transport errors map to unreachable",
+      "verify complete backend CI suite"
     ],
     "remaining": [
       "live chat-completions inference smoke test against a real configured provider",
