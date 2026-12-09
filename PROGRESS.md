@@ -66,3 +66,16 @@ The feature matrix is a target inventory, not a claim that these features alread
 2. Add task lifecycle timestamps, event pagination, and checkpoint/resume.
 3. Implement runtime budget enforcement and worker execution.
 4. Upgrade the planner/supervisor to dependency-aware orchestration driven by the canonical project blueprint.
+
+
+## Authentication and workspace isolation — 2026-12-09
+- [x] Added account registration and login endpoints.
+- [x] Passwords are stored as salted PBKDF2-HMAC-SHA256 hashes; plaintext passwords are never persisted.
+- [x] Added signed, expiring bearer tokens. API startup does not use an insecure built-in signing key; set `TIGER_AI_AUTH_SECRET` to a random value of at least 32 bytes.
+- [x] Added per-user workspace records and scoped task queries/mutations/events by both authenticated user and workspace.
+- [x] Protected task create/list/detail/events/cancel routes and added `/auth/me`.
+- [x] Added tests for unauthenticated access, registration/login, duplicate accounts, password rejection, and cross-user task isolation.
+- [x] Task API suite passed CI run `48312934865`; authentication/workspace suite passed CI run `48312941154`.
+- [ ] Production hardening remains: rate limiting, email verification/account recovery, token revocation/refresh, shared database for multi-worker deployment, and security review.
+- [ ] Existing pre-authentication task rows are retained but are unowned and therefore not visible through authenticated APIs; migrate or explicitly archive them before a production rollout.
+- [ ] Background execution, runtime budget enforcement, checkpoint/resume, real model inference, and mobile dashboard remain unimplemented.
