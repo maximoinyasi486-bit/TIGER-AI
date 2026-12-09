@@ -1,14 +1,12 @@
-"""Validated plans and a provider-independent supervisor boundary.
-
-The planning engine validates plans returned by a future planner/model adapter.
-It deliberately does not invent model output or execute steps itself.
-"""
+"""Validated task plans and a model-backed planning boundary."""
+import json
 from typing import Protocol
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .tasking import ExecutionBudget, TaskRecord
+from .providers import ModelRequest, ModelRouter
+from .tasking import TaskRecord
 
 
 class PlanStep(BaseModel):
@@ -19,6 +17,7 @@ class PlanStep(BaseModel):
     objective: str = Field(min_length=1, max_length=2_000)
     tool_name: str | None = Field(default=None, min_length=1, max_length=100)
     requires_approval: bool = False
+    depends_on: tuple[UUID, ...] = ()
 
 
 class TaskPlan(BaseModel):
@@ -37,6 +36,50 @@ class InvalidPlanError(ValueError):
     """Raised when a planner returns a plan that violates task constraints."""
 
 
+class ModelBackedPlanner:
+    """Turn a task goal into a strict JSON plan using a configured model router."""
+
+    def __init__(self, router: ModelRouter) -> None:
+        self._router = router
+
+    async def create_plan(self, task: TaskRecord) -> TaskPlan:
+        system = (
+            "You are TIGER AI's planning component. Return only one JSON object matching "
+            "the requested schema. Do not execute tools, claim actions were performed, or "
+            "include markdown fences. Use unique step_id UUIDs. depends_on must reference "
+            "other step_id values in this plan. Mark requires_approval true for destructive, "
+            "financial, publishing, deployment, secret, or otherwise high-impact actions. "
+            "Prefer read-only and reversible steps."
+        )
+        schema = {
+            "task_id": str(task.task_id),
+            "summary": "short plan summary",
+            "steps": [{
+                "step_id": "UUID",
+                "title": "short title",
+                "objective": "specific measurable objective",
+                "tool_name": None,
+                "requires_approval": False,
+                "depends_on": [],
+            }],
+        }
+        prompt = json.dumps({
+            "goal": task.goal,
+            "task_id": str(task.task_id),
+            "max_steps": task.budget.max_steps,
+            "required_output_shape": schema,
+        }, ensure_ascii=False)
+        response = await self._router.generate(ModelRequest(
+            system_instruction=system,
+            prompt=prompt,
+            max_output_tokens=min(4096, max(512, task.budget.max_steps * 160)),
+        ))
+        try:
+            return TaskPlan.model_validate_json(response.text)
+        except ValueError as error:
+            raise InvalidPlanError("Model returned a plan that is not valid TIGER AI plan JSON") from error
+
+
 class PlanningEngine:
     def __init__(self, planner: Planner) -> None:
         self._planner = planner
@@ -47,6 +90,32 @@ class PlanningEngine:
             raise InvalidPlanError("Planner returned a plan for a different task")
         if len(plan.steps) > task.budget.max_steps:
             raise InvalidPlanError("Plan exceeds the task step budget")
+
+        step_ids = [step.step_id for step in plan.steps]
+        if len(step_ids) != len(set(step_ids)):
+            raise InvalidPlanError("Plan contains duplicate step IDs")
+        known = set(step_ids)
+        dependencies = {step.step_id: set(step.depends_on) for step in plan.steps}
+        for step_id, required in dependencies.items():
+            if step_id in required or not required.issubset(known):
+                raise InvalidPlanError("Plan contains a self or unknown dependency")
+
+        visiting: set[UUID] = set()
+        visited: set[UUID] = set()
+
+        def visit(step_id: UUID) -> None:
+            if step_id in visiting:
+                raise InvalidPlanError("Plan dependencies contain a cycle")
+            if step_id in visited:
+                return
+            visiting.add(step_id)
+            for dependency in dependencies[step_id]:
+                visit(dependency)
+            visiting.remove(step_id)
+            visited.add(step_id)
+
+        for step_id in step_ids:
+            visit(step_id)
         return plan
 
 
