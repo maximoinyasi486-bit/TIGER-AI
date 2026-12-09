@@ -292,8 +292,8 @@
         {
           "id": "static_code_validation",
           "name": "Non-executing syntax and configuration validation",
-          "status": "in_progress",
-          "note": "Added coding.code.validate for bounded Python, JSON, TOML and XML parsing inside the authenticated workspace. It does not import or execute project code. CI validation pending. This is a safe static validation step, not a process/network-isolated test sandbox."
+          "status": "completed",
+          "note": "Verified by Backend CI run 48389846289: 182 passed, 9 warnings, 6.02 seconds. The tool statically parses bounded Python, JSON, TOML and XML files, skips sensitive/generated/symlinked paths and explicitly does not execute project code. A process/network-isolated test sandbox remains a separate pending milestone."
         }
       ],
       "exit_criteria": [
