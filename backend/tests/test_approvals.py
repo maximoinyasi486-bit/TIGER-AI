@@ -15,7 +15,6 @@ from backend.app.worker import TaskWorker
 class PublishArguments(BaseModel):
     model_config = ConfigDict(extra="forbid")
     content: str
-    api_key: str
 
 
 def setup_task(store):
@@ -32,15 +31,26 @@ def setup_task(store):
             objective="Publish the approved announcement",
             tool_name="publish",
             requires_approval=True,
-            tool_arguments={"content": "Hello users", "api_key": "sensitive-value"},
+            tool_arguments={"content": "Hello users"},
         ),),
     )
     store.save_plan(plan, owner, workspace, datetime.now(timezone.utc))
     return task, owner, workspace, step_id
 
 
+def make_executor(store, gateway):
+    return PlanTaskExecutor(
+        lambda task_id, user_id, workspace_id: store.get_plan(task_id, user_id, workspace_id),
+        gateway,
+        lambda task, step: store.consume_approval(
+            task.task_id, task.owner_id, task.workspace_id,
+            step.step_id, step.tool_name, step.tool_arguments,
+        ),
+    )
+
+
 @pytest.mark.asyncio
-async def test_approval_pauses_worker_then_approved_resume_executes_once(tmp_path):
+async def test_approval_pauses_worker_then_one_time_approval_resumes_execution(tmp_path):
     store = SQLiteTaskStore(tmp_path / "approval-resume.sqlite3")
     task, owner, workspace, step_id = setup_task(store)
     calls = []
@@ -55,10 +65,7 @@ async def test_approval_pauses_worker_then_approved_resume_executes_once(tmp_pat
         PublishArguments,
         publish,
     )
-    executor = PlanTaskExecutor(
-        lambda task_id, user_id, workspace_id: store.get_plan(task_id, user_id, workspace_id),
-        gateway,
-    )
+    executor = make_executor(store, gateway)
 
     assert await TaskWorker(store, executor).run_once() is True
     waiting = store.get(task.task_id, owner, workspace)
@@ -68,22 +75,24 @@ async def test_approval_pauses_worker_then_approved_resume_executes_once(tmp_pat
     requests = store.list_approvals(owner, workspace)
     assert len(requests) == 1
     approval = requests[0]
-    assert approval.step_id == step_id
-    assert approval.arguments["api_key"] == "[REDACTED]"
-    assert approval.arguments["content"] == "Hello users"
+    assert approval.step_id == str(step_id)
+    assert approval.arguments == {"content": "Hello users"}
+    assert store._redact_approval_arguments({
+        "api_key": "sensitive-value", "nested": {"password": "hidden"},
+    }) == {"api_key": "[REDACTED]", "nested": {"password": "[REDACTED]"}}
 
     resolved = store.resolve_approval(approval.approval_id, owner, workspace, True)
     assert resolved.status.value == "approved"
     queued = store.get(task.task_id, owner, workspace)
     assert queued.status == TaskStatus.QUEUED
-    checkpoint = store.get_checkpoint(queued.resume_checkpoint_id, task.task_id, owner, workspace)
-    assert checkpoint.state["approved_steps"] == [str(step_id)]
+    assert queued.resume_checkpoint_id is not None
 
     assert await TaskWorker(store, executor).run_once() is True
     completed = store.get(task.task_id, owner, workspace)
     assert completed.status == TaskStatus.SUCCEEDED
     assert calls == ["Hello users"]
-    assert store.list_approvals(owner, workspace) == []
+    history = store.list_approvals(owner, workspace, pending_only=False)
+    assert history[0].status.value == "consumed"
 
 
 @pytest.mark.asyncio
@@ -102,10 +111,7 @@ async def test_rejecting_approval_cancels_task_without_running_tool(tmp_path):
         PublishArguments,
         publish,
     )
-    executor = PlanTaskExecutor(
-        lambda task_id, user_id, workspace_id: store.get_plan(task_id, user_id, workspace_id),
-        gateway,
-    )
+    executor = make_executor(store, gateway)
     await TaskWorker(store, executor).run_once()
     approval = store.list_approvals(owner, workspace)[0]
 
@@ -115,18 +121,22 @@ async def test_rejecting_approval_cancels_task_without_running_tool(tmp_path):
     assert calls == []
 
 
-def test_approval_decision_cannot_be_replayed(tmp_path):
+@pytest.mark.asyncio
+async def test_approval_decision_cannot_be_replayed(tmp_path):
     store = SQLiteTaskStore(tmp_path / "approval-replay.sqlite3")
     task, owner, workspace, _ = setup_task(store)
-    # A pending approval must be associated with a waiting task; create the durable
-    # request using a real worker execution in the async end-to-end tests above.
-    from backend.app.tasking import transition_task
-    waiting = transition_task(
-        transition_task(task, TaskStatus.PLANNING),
-        TaskStatus.RUNNING,
+    gateway = ToolGateway()
+
+    async def publish(args):
+        return {"published": True}
+
+    gateway.register(
+        ToolSpec(name="publish", description="Publish content", risk=RiskLevel.REVERSIBLE),
+        PublishArguments,
+        publish,
     )
-    store.claim_next_task(UUID(int=99))
-    # The queued task was claimed; this test focuses on invalid decisions for unknown IDs.
-    from backend.app.task_store import ApprovalNotFoundError
-    with pytest.raises(ApprovalNotFoundError):
-        store.resolve_approval(UUID(int=100), owner, workspace, True)
+    await TaskWorker(store, make_executor(store, gateway)).run_once()
+    approval = store.list_approvals(owner, workspace)[0]
+    store.resolve_approval(approval.approval_id, owner, workspace, True)
+    with pytest.raises(ValueError, match="already been resolved"):
+        store.resolve_approval(approval.approval_id, owner, workspace, True)
