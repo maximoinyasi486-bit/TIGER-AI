@@ -125,3 +125,14 @@ Deployment requirement: configure `TIGER_AI_AUTH_SECRET` with a random secret of
 - [x] Added tests for polling execution, graceful shutdown and invalid poll intervals.
 - [x] CI run [48316753254](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48316753254) passed: **45 tests, 5 warnings**.
 - [ ] A process supervisor, lease/heartbeat, stale-claim recovery and a production executor factory are still required before calling this an always-on deployed worker.
+
+
+### Worker leases and crash recovery — 2026-12-09
+- [x] Added migration-safe lease owner, expiry and attempt-count columns to SQLite task records.
+- [x] Queue claims now atomically assign a worker lease; active workers renew leases through heartbeat calls.
+- [x] Worker lifecycle writes are fenced by lease ownership and expiry, preventing an expired worker from committing stale state.
+- [x] Expired tasks with a durable checkpoint are re-queued against the exact latest checkpoint; expired tasks without a checkpoint fail closed instead of silently replaying unknown side effects.
+- [x] Added regression tests for lease renewal, checkpoint-based stale recovery, no-checkpoint failure and stale-worker fencing.
+- [x] Backend CI run [48318277339](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48318277339) passed: **48 passed, 5 warnings, 2.28 seconds**.
+- [ ] Long-running executors must heartbeat during tool operations; a blocked external call cannot be forcibly stopped by this cooperative worker.
+- [ ] Process supervision, production executor factory, shared multi-process database, classified retries and always-on deployment remain incomplete.
