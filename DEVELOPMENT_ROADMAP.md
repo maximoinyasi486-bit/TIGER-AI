@@ -1,0 +1,79 @@
+# TIGER AI Development Roadmap
+
+The target is Manus + Codex capability, delivered in verifiable stages. A roadmap item is not complete merely because it is documented.
+
+## Phase 0 — Foundation (current)
+- [x] Create isolated development branch.
+- [x] Establish agent safety and repository rules.
+- [x] Document target architecture and roadmap.
+- [ ] Add runnable API health endpoint and tests.
+- [ ] Add CI workflow and verify it runs.
+- [ ] Record actual repository state and setup instructions.
+
+**Exit criteria:** clean install, API starts, health test passes, CI is green.
+
+## Phase 1 — Working task workspace
+- [ ] Mobile-first dashboard shell.
+- [ ] Task create/list/detail APIs.
+- [ ] Persistent task state and event history.
+- [ ] Cancellation, retries, and bounded execution budgets.
+- [ ] Authentication and user/workspace isolation.
+
+**Exit criteria:** a user can create, monitor, cancel, and retrieve a task safely.
+
+## Phase 2 — Agent brain and model routing
+- [ ] Provider interface and capability registry.
+- [ ] Model router supporting configurable local/self-hosted and free-tier endpoints.
+- [ ] Planner that emits structured plans and acceptance criteria.
+- [ ] Memory scoped by user/project with deletion and retention controls.
+- [ ] Graceful behavior when no model provider is configured.
+
+**Exit criteria:** a task can be planned through a configured model adapter, with provider failures handled honestly.
+
+## Phase 3 — Manus-like execution
+- [ ] Research and source-verification agent.
+- [ ] Browser agent with isolated sessions and domain allowlists.
+- [ ] File/document processing tools.
+- [ ] Typed tool gateway and approval policy.
+- [ ] Progress streaming, checkpoints, and evidence report.
+
+**Exit criteria:** complete a bounded research/browser task and provide verifiable artifacts and citations.
+
+## Phase 4 — Codex-like engineering
+- [ ] GitHub OAuth/app integration with least-privilege scopes.
+- [ ] Repository tree and instruction-file inspection.
+- [ ] Issue/task analysis and implementation planning.
+- [ ] Branch-scoped code editing.
+- [ ] Sandboxed tests, linting, and static analysis.
+- [ ] Diff review and pull-request creation.
+
+**Exit criteria:** implement a small real issue on a branch, run tests, and open a reviewable PR without touching main.
+
+## Phase 5 — Reliability and safety
+- [ ] Multi-agent delegation with explicit roles and budgets.
+- [ ] Retry policy, failure classification, resumable checkpoints.
+- [ ] Security review, dependency scanning, and secret redaction.
+- [ ] Evaluation suite for task success and tool correctness.
+- [ ] Audit trail and user-visible approval queue.
+
+**Exit criteria:** recover safely from representative tool/model/test failures and demonstrate tenant isolation.
+
+## Phase 6 — Multi-user beta
+- [ ] User accounts, workspace membership, quotas, and billing-ready usage accounting (no paid billing dependency initially).
+- [ ] Background workers and durable queue.
+- [ ] Backups, retention, monitoring, and incident procedures.
+- [ ] Deployment documentation and reproducible environment.
+
+**Exit criteria:** isolated beta users can run bounded tasks with observability and documented service limits.
+
+## Phase 7 — Advanced capabilities
+- [ ] Spreadsheet/data-analysis agent.
+- [ ] Long-running project workflows.
+- [ ] Scheduled tasks and notifications.
+- [ ] Optional voice and image workflows.
+- [ ] Plugin/tool marketplace with permission review.
+
+**Exit criteria:** each advanced capability has independent tests, permissions, and resource budgets.
+
+## Resource policy
+Prioritize small models and remote inference where free access is available. Keep the Android 4GB device as a dashboard/control client. Do not promise unlimited free compute, permanent free hosting, or fully autonomous 24/7 operation.
