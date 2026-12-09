@@ -1,4 +1,5 @@
 import asyncio
+import copy
 from uuid import uuid4
 
 import pytest
@@ -42,7 +43,7 @@ class Context:
         self.cancelled_checks += 1
 
     def checkpoint(self, state):
-        self.checkpoints.append(state)
+        self.checkpoints.append(copy.deepcopy(state))
 
 
 def make_task():
