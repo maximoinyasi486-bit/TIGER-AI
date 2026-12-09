@@ -74,21 +74,58 @@ async def test_adapter_rejects_unsupported_capability_without_network():
 
 
 @pytest.mark.asyncio
-async def test_adapter_redacts_transport_errors():
+async def test_adapter_reports_status_but_redacts_provider_message_and_credentials():
     def handler(request):
-        return httpx.Response(401, json={"error": {"message": "invalid token"}})
+        return httpx.Response(401, json={"error": {
+            "message": "invalid token do-not-leak",
+            "code": "invalid_api_key",
+            "type": "authentication_error",
+        }})
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     provider = OpenAICompatibleProvider(
-        "https://provider.example/v1", "model", api_key="do-not-leak", client=client,
+        "https://provider.example/v1", "test-model",
+        api_key="do-not-leak", client=client,
     )
     try:
         with pytest.raises(ProviderRequestError) as error:
             await provider.generate(ModelRequest(prompt="hello"))
     finally:
         await client.aclose()
-    assert "do-not-leak" not in str(error.value)
-    assert "401" not in str(error.value)
+    message = str(error.value)
+    assert "HTTP 401" in message
+    assert "model test-model" in message
+    assert "code=invalid_api_key" in message
+    assert "type=authentication_error" in message
+    assert "do-not-leak" not in message
+    assert "invalid token" not in message
+
+
+@pytest.mark.asyncio
+async def test_adapter_ignores_untrusted_provider_error_fields():
+    def handler(request):
+        return httpx.Response(400, json={"error": {
+            "message": "private prompt echoed by provider",
+            "code": "model_not_supported",
+            "param": "model",
+            "debug": "secret-value",
+        }})
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    provider = OpenAICompatibleProvider(
+        "https://provider.example/v1", "private-model", client=client,
+    )
+    try:
+        with pytest.raises(ProviderRequestError) as error:
+            await provider.generate(ModelRequest(prompt="private prompt"))
+    finally:
+        await client.aclose()
+    message = str(error.value)
+    assert "HTTP 400" in message
+    assert "code=model_not_supported" in message
+    assert "param=model" in message
+    assert "private prompt" not in message
+    assert "secret-value" not in message
 
 
 @pytest.mark.asyncio
