@@ -215,3 +215,12 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Added a route test for dashboard availability and core workspace controls.
 - [x] GitHub Actions run [48325908493](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48325908493) passed: **80 passed, 5 warnings, 6.67 seconds**.
 - [ ] Live streaming, artifact/file workspace, richer task logs, accessibility/device testing and a deployed worker remain outstanding.
+
+
+### Workspace-scoped file tools — 2026-12-09
+- [x] Added read, list and write text-file tools scoped to the authenticated task workspace; tool handlers receive trusted server-side task/workspace context, never model-supplied workspace IDs.
+- [x] Enforced path traversal, absolute path, symlink and credential-file protections; text operations are bounded to 48 KiB and directory listings to 100 entries.
+- [x] File writes require explicit user approval through the durable approval workflow; read/list are read-only.
+- [x] Added tests for workspace isolation, traversal, symlink rejection, sensitive-file blocking, size limits, contextual tool access and approval gating.
+- [x] GitHub Actions run [48326652572](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48326652572) passed: **85 passed, 5 warnings, 3.49 seconds**.
+- [ ] Upload/download, document parsing, artifact management, browser automation and web research remain outstanding.
