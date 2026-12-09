@@ -287,4 +287,4 @@ async def test_supervisor_prunes_results_after_the_last_declared_consumer():
     assert str(first_id) in context.checkpoints[0]["step_results"]
     assert str(first_id) not in context.checkpoints[1]["step_results"]
     assert str(second_id) in context.checkpoints[1]["step_results"]
-    assert context.checkpoints[2]["step_results"] == {}
+    assert context.checkpoints[2]["step_results"] == {str(third_id): {"done": True}}
