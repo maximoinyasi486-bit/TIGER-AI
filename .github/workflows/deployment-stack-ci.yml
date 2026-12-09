@@ -1,0 +1,27 @@
+name: Deployment Stack CI
+
+on:
+  push:
+    branches:
+      - "feature/backend-ollama-deployment"
+  pull_request:
+    branches:
+      - "development/**"
+      - "main"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-compose-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Prepare non-secret environment template
+        run: cp .env.example .env
+      - name: Validate Docker Compose configuration
+        run: docker compose config --quiet
+      - name: Build backend container
+        run: docker build --tag tiger-ai-backend:ci .
