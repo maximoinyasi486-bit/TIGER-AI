@@ -116,7 +116,7 @@ class SQLiteTaskStore:
     cp=c.execute("SELECT checkpoint_id FROM task_checkpoints WHERE task_id=? ORDER BY sequence DESC LIMIT 1",(row["task_id"],)).fetchone()
     if cp:
      recovered_task=transition_task(task,TaskStatus.FAILED)
-     recovered_task=transition_task(recovered_task,TaskStatus.QUEUED).model_copy(update={"resume_checkpoint_id":cp["checkpoint_id"]})
+     recovered_task=transition_task(recovered_task,TaskStatus.QUEUED).model_copy(update={"resume_checkpoint_id":UUID(cp["checkpoint_id"])})
      event="task.lease_expired_requeued"
     else:
      recovered_task=transition_task(task,TaskStatus.FAILED)
