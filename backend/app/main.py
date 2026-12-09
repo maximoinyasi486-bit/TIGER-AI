@@ -104,6 +104,7 @@ async def provider_status(request:Request,user:UserRecord=Depends(require_user))
    "research_fetch":"research.fetch_page" in tool_names,
    "research_search":"research.search_web" in tool_names,
    "research_synthesis":"research.synthesize_dossier" in tool_names,
+   "browser_navigation":"browser.open_page" in tool_names,
   },
   "worker":{
    "enabled":os.getenv("TIGER_AI_ENABLE_WORKER","").strip().lower()=="true",
