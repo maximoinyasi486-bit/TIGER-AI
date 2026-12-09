@@ -14,6 +14,7 @@ from .providers import ModelRouter,NoModelProviderError
 from .openai_compatible import OpenAICompatibleProvider,ProviderRequestError
 from .tool_gateway import ToolGateway
 from .workspace_files import register_workspace_file_tools
+from .coding_tools import register_workspace_code_search_tool
 from .document_files import register_workspace_document_tool
 from .workspace_artifacts import WorkspaceArtifactStore,MAX_ARTIFACT_BYTES,register_workspace_artifact_tools
 from .worker import TaskWorker
@@ -29,6 +30,7 @@ async def initialize_task_store():
  if getattr(app.state,"tool_gateway",None) is None:
   gateway=ToolGateway()
   workspace_files=register_workspace_file_tools(gateway,os.getenv("TIGER_AI_WORKSPACE_ROOT"))
+  register_workspace_code_search_tool(gateway,workspace_files)
   artifact_store=WorkspaceArtifactStore(workspace_files)
   register_workspace_document_tool(gateway,workspace_files,artifact_store)
   register_workspace_artifact_tools(gateway,artifact_store)
