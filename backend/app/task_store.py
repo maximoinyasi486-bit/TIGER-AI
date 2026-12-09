@@ -19,6 +19,10 @@ class SQLiteTaskStore:
    cols={x["name"] for x in c.execute("PRAGMA table_info(tasks)")}
    if "owner_user_id" not in cols:c.execute("ALTER TABLE tasks ADD COLUMN owner_user_id TEXT")
    if "workspace_id" not in cols:c.execute("ALTER TABLE tasks ADD COLUMN workspace_id TEXT")
+   if "lease_owner" not in cols:c.execute("ALTER TABLE tasks ADD COLUMN lease_owner TEXT")
+   if "lease_expires_at" not in cols:c.execute("ALTER TABLE tasks ADD COLUMN lease_expires_at TEXT")
+   if "attempt_count" not in cols:c.execute("ALTER TABLE tasks ADD COLUMN attempt_count INTEGER NOT NULL DEFAULT 0")
+   c.execute("CREATE INDEX IF NOT EXISTS idx_tasks_lease_expiry ON tasks(lease_expires_at)")
    c.execute("CREATE TABLE IF NOT EXISTS task_events(event_id INTEGER PRIMARY KEY AUTOINCREMENT,task_id TEXT NOT NULL,event_type TEXT NOT NULL,payload TEXT NOT NULL,created_at TEXT NOT NULL,FOREIGN KEY(task_id) REFERENCES tasks(task_id))")
    c.execute("CREATE INDEX IF NOT EXISTS idx_task_events_task ON task_events(task_id,event_id)")
    c.execute("CREATE INDEX IF NOT EXISTS idx_tasks_owner_workspace ON tasks(owner_user_id,workspace_id,created_at)")
@@ -66,8 +70,10 @@ class SQLiteTaskStore:
    if cur.rowcount==0:raise TaskNotFoundError(str(task.task_id))
    c.execute("INSERT INTO task_events(task_id,event_type,payload,created_at) VALUES(?,?,?,?)",(str(task.task_id),event_type,p,task.updated_at.isoformat()))
   return task
- def claim_next_task(self):
-  """Atomically claim one queued task; concurrent workers cannot claim the same row."""
+ def claim_next_task(self,worker_id,lease_seconds=60):
+  """Atomically claim a queued task and establish a time-limited worker lease."""
+  from datetime import datetime,timedelta,timezone
+  now=datetime.now(timezone.utc);expires=(now+timedelta(seconds=lease_seconds)).isoformat()
   with self._connect() as c:
    c.execute("BEGIN IMMEDIATE")
    row=c.execute("SELECT payload FROM tasks WHERE json_extract(payload,'$.status')=? ORDER BY created_at,task_id LIMIT 1",(TaskStatus.QUEUED.value,)).fetchone()
@@ -75,10 +81,51 @@ class SQLiteTaskStore:
    task=TaskRecord.model_validate_json(row["payload"])
    claimed=transition_task(task,TaskStatus.PLANNING)
    payload=claimed.model_dump_json()
-   cur=c.execute("UPDATE tasks SET payload=? WHERE task_id=? AND json_extract(payload,'$.status')=?",(payload,str(task.task_id),TaskStatus.QUEUED.value))
+   cur=c.execute("UPDATE tasks SET payload=?,lease_owner=?,lease_expires_at=?,attempt_count=attempt_count+1 WHERE task_id=? AND json_extract(payload,'$.status')=?",(payload,str(worker_id),expires,str(task.task_id),TaskStatus.QUEUED.value))
    if cur.rowcount!=1:return None
    c.execute("INSERT INTO task_events(task_id,event_type,payload,created_at) VALUES(?,?,?,?)",(str(task.task_id),"task.claimed",payload,claimed.updated_at.isoformat()))
    return claimed
+ def heartbeat_task(self,task_id,worker_id,lease_seconds=60):
+  """Extend only a still-live lease owned by this worker (fencing expired workers)."""
+  from datetime import datetime,timedelta,timezone
+  now=datetime.now(timezone.utc);expires=(now+timedelta(seconds=lease_seconds)).isoformat()
+  with self._connect() as c:
+   cur=c.execute("UPDATE tasks SET lease_expires_at=? WHERE task_id=? AND lease_owner=? AND lease_expires_at>? AND json_extract(payload,'$.status') IN (?,?)",(expires,str(task_id),str(worker_id),now.isoformat(),TaskStatus.PLANNING.value,TaskStatus.RUNNING.value))
+   return cur.rowcount==1
+ def update_leased(self,task,event_type,uid,wid,worker_id):
+  """Persist a worker transition only while its unexpired lease is still owned."""
+  from datetime import datetime,timezone
+  now=datetime.now(timezone.utc).isoformat();p=task.model_dump_json()
+  terminal=task.status in {TaskStatus.SUCCEEDED,TaskStatus.FAILED,TaskStatus.CANCELLED}
+  with self._connect() as c:
+   c.execute("BEGIN IMMEDIATE")
+   cur=c.execute("UPDATE tasks SET payload=?,lease_owner=?,lease_expires_at=? WHERE task_id=? AND owner_user_id=? AND workspace_id=? AND lease_owner=? AND lease_expires_at>? AND json_extract(payload,'$.status') IN (?,?)",(p,None if terminal else str(worker_id),None if terminal else now,str(task.task_id),str(uid),str(wid),str(worker_id),now,TaskStatus.PLANNING.value,TaskStatus.RUNNING.value))
+   if cur.rowcount!=1:raise TaskNotFoundError("Worker lease lost; stale worker is fenced")
+   c.execute("INSERT INTO task_events(task_id,event_type,payload,created_at) VALUES(?,?,?,?)",(str(task.task_id),event_type,p,task.updated_at.isoformat()))
+  return task
+ def recover_expired_tasks(self,now=None):
+  """Requeue expired work only when a durable checkpoint exists; otherwise fail safely."""
+  from datetime import datetime,timezone
+  now=now or datetime.now(timezone.utc)
+  recovered=[]
+  with self._connect() as c:
+   c.execute("BEGIN IMMEDIATE")
+   rows=c.execute("SELECT task_id,payload FROM tasks WHERE lease_owner IS NOT NULL AND lease_expires_at<=? AND json_extract(payload,'$.status') IN (?,?) ORDER BY lease_expires_at",(now.isoformat(),TaskStatus.PLANNING.value,TaskStatus.RUNNING.value)).fetchall()
+   for row in rows:
+    task=TaskRecord.model_validate_json(row["payload"])
+    cp=c.execute("SELECT checkpoint_id FROM task_checkpoints WHERE task_id=? ORDER BY sequence DESC LIMIT 1",(row["task_id"],)).fetchone()
+    if cp:
+     recovered_task=transition_task(task,TaskStatus.FAILED)
+     recovered_task=transition_task(recovered_task,TaskStatus.QUEUED).model_copy(update={"resume_checkpoint_id":cp["checkpoint_id"]})
+     event="task.lease_expired_requeued"
+    else:
+     recovered_task=transition_task(task,TaskStatus.FAILED)
+     event="task.lease_expired_failed_no_checkpoint"
+    payload=recovered_task.model_dump_json()
+    c.execute("UPDATE tasks SET payload=?,lease_owner=NULL,lease_expires_at=NULL WHERE task_id=? AND lease_expires_at<=?",(payload,row["task_id"],now.isoformat()))
+    c.execute("INSERT INTO task_events(task_id,event_type,payload,created_at) VALUES(?,?,?,?)",(row["task_id"],event,payload,recovered_task.updated_at.isoformat()))
+    recovered.append(recovered_task)
+  return recovered
  def events(self,tid,uid,wid,after_event_id=0,limit=50):
   with self._connect() as c:
    exists=c.execute("SELECT 1 FROM tasks WHERE task_id=? AND owner_user_id=? AND workspace_id=?",(str(tid),str(uid),str(wid))).fetchone()
