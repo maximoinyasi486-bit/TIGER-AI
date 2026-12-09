@@ -125,7 +125,7 @@
           "id": "budgets_and_cancel",
           "name": "Cancellation, retries and bounded execution budgets",
           "status": "in_progress",
-          "note": "Runtime budget tracker is integrated into the cooperative worker lifecycle: step and accumulated runtime checks are enforced, tool adapters can consume tool-call/retry counters, cancellation is checked between executor operations, and worker failures become durable failed states. No forced interruption of a blocked tool, automatic retry loop, or lease-based recovery of a crashed worker yet."
+          "note": "The cooperative worker enforces step and accumulated runtime checks, allows tool adapters to consume tool-call/retry counters, checks cancellation between executor operations, and persists failures. Lease heartbeats and stale-worker fencing are implemented. No forced interruption of a blocked external tool or automatic classified retry loop yet."
         },
         {
           "id": "mobile_dashboard",
@@ -141,7 +141,7 @@
           "id": "checkpoint_resume",
           "name": "Durable checkpoints, paginated events and safe resume contract",
           "status": "in_progress",
-          "note": "Atomic SQLite queue claims, a cooperative worker with a bounded polling/serve loop, graceful stop, exact checkpoint restore, budget snapshots, cancellation checks and lifecycle events are covered by CI. Process deployment/supervision, leases/heartbeats and stale-task recovery remain."
+          "note": "SQLite queue claims now establish worker leases; heartbeat and fencing prevent stale workers from committing after lease loss. Expired tasks resume from the latest durable checkpoint; tasks without a checkpoint fail closed. CI verifies lease renewal, expiry recovery and stale-worker fencing. Process supervision/deployment, in-flight tool cancellation and a production executor remain outstanding."
         }
       ],
       "exit_criteria": [
@@ -370,8 +370,7 @@
     }
   ],
   "next_required_work": [
-    "Add worker lease/heartbeat and safe reclamation of tasks stranded in planning/running after process death",
-    "Implement production worker process lifecycle and graceful shutdown; ensure multiple processes share a durable database",
+    "Implement production worker process lifecycle, health/metrics and graceful shutdown; ensure multiple processes share a supported durable database",
     "Add bounded retry policy with classified transient/permanent failures and persisted retry counters",
     "Wire a real planner/provider adapter and typed tool execution; report no-provider state without fake inference",
     "Complete production authentication hardening and build the mobile-first dashboard"
