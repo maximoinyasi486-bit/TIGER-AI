@@ -16,6 +16,7 @@ class UserRecord(BaseModel):
     user_id: UUID
     workspace_id: UUID
     email: str
+    token_version: int = 0
 def _secret() -> bytes:
     value = os.getenv("TIGER_AI_AUTH_SECRET", "")
     if len(value.encode()) < 32:
@@ -37,21 +38,21 @@ def verify_password(password: str, encoded: str) -> bool:
     except (ValueError, TypeError): return False
 def issue_token(user: UserRecord) -> str:
     header = _enc(b'{"alg":"HS256","typ":"JWT"}')
-    payload = _enc(json.dumps({"sub":str(user.user_id),"workspace":str(user.workspace_id),"exp":int(time.time())+43200},separators=(",",":")).encode())
+    payload = _enc(json.dumps({"sub":str(user.user_id),"workspace":str(user.workspace_id),"ver":user.token_version,"exp":int(time.time())+43200},separators=(",",":")).encode())
     body = (header+"."+payload).encode()
     return header+"."+payload+"."+_enc(hmac.new(_secret(),body,hashlib.sha256).digest())
-def decode_token(token: str) -> tuple[UUID,UUID]:
+def decode_token(token: str) -> tuple[UUID,UUID,int]:
     try:
         header,payload,signature=token.split("."); body=(header+"."+payload).encode()
         expected=hmac.new(_secret(),body,hashlib.sha256).digest()
         if not hmac.compare_digest(expected,_dec(signature)): raise ValueError()
         claims=json.loads(_dec(payload))
         if claims.get("exp",0)<=int(time.time()): raise ValueError()
-        return UUID(claims["sub"]),UUID(claims["workspace"])
+        return UUID(claims["sub"]),UUID(claims["workspace"]),int(claims["ver"])
     except HTTPException: raise
     except (ValueError,KeyError,TypeError): raise HTTPException(status_code=401,detail="Invalid or expired bearer token")
 async def require_user(credentials: HTTPAuthorizationCredentials|None=Depends(_bearer))->UserRecord:
     if credentials is None or credentials.scheme.lower()!="bearer":
         raise HTTPException(status_code=401,detail="Bearer authentication required",headers={"WWW-Authenticate":"Bearer"})
-    uid,wid=decode_token(credentials.credentials)
-    return UserRecord(user_id=uid,workspace_id=wid,email="")
+    uid,wid,version=decode_token(credentials.credentials)
+    return UserRecord(user_id=uid,workspace_id=wid,email="",token_version=version)
