@@ -25,6 +25,8 @@ async def test_docker_test_runner_uses_fixed_hardened_container_and_cleans_up(tm
     files = WorkspaceFileService(tmp_path)
     context = workspace_context()
     files.write_text(context, "tests/test_demo.py", "def test_ok(): assert True\n")
+    workspace_root = files.root / context["workspace_id"]
+    (workspace_root / ".env").write_text("MODEL_API_KEY=must-not-enter-sandbox", encoding="utf-8")
     requests = []
 
     def handler(request):
