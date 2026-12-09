@@ -159,3 +159,11 @@ Deployment requirement: configure `TIGER_AI_AUTH_SECRET` with a random secret of
 - [x] Added tests for valid model output, malformed output and dependency graph failures.
 - [x] Backend CI run [48319996956](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48319996956) passed: **59 passed, 5 warnings, 1.75 seconds**.
 - [ ] Live model-generated planning, persisted plan state, step execution, approval queue integration and supervisor recovery remain incomplete.
+
+
+### Persisted task planning API — 2026-12-09
+- [x] Added workspace-scoped plan persistence and retrieval in SQLite, including task-plan lifecycle events.
+- [x] Added authenticated POST and GET task-plan endpoints. Planning is allowed only while a task is queued; the task is not falsely marked executed.
+- [x] No-provider configuration returns HTTP 503 rather than creating a fabricated plan; provider failures and invalid plans are mapped to explicit errors.
+- [x] Backend CI run [48320551212](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48320551212) passed: **62 passed, 5 warnings, 2.73 seconds**.
+- [ ] Live provider connectivity, planner output quality evaluation, supervisor step execution, approval queue and resume of partially executed plans remain incomplete.
