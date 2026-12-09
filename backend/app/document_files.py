@@ -4,6 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 from typing import Any
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -28,6 +29,11 @@ class DocumentReadArguments(BaseModel):
     path: str = Field(min_length=1, max_length=512)
 
 
+class ArtifactReadArguments(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    artifact_id: UUID
+
+
 class WorkspaceDocumentService:
     """Extract bounded text/data without executing macros, scripts, or embedded content."""
 
@@ -37,9 +43,20 @@ class WorkspaceDocumentService:
     def read_document(self, context: dict[str, Any], raw_path: str) -> dict[str, Any]:
         workspace_id = self.files._workspace_id(context)
         path = self.files._resolve(workspace_id, raw_path)
+        return self._extract_path(path, raw_path, path.suffix.lower())
+
+    def read_artifact(self, context: dict[str, Any], artifact_id: UUID, artifacts) -> dict[str, Any]:
+        path, metadata = artifacts.get_download(context, artifact_id)
+        extension = metadata.get("extension", "")
+        if extension not in SUPPORTED_EXTENSIONS:
+            raise ValueError("Only PDF, DOCX and XLSX artifacts can be extracted")
+        return self._extract_path(path, metadata["filename"], extension) | {
+            "artifact_id": str(artifact_id),
+        }
+
+    def _extract_path(self, path: Path, display_path: str, extension: str) -> dict[str, Any]:
         if not path.is_file():
             raise FileNotFoundError("Workspace document was not found")
-        extension = path.suffix.lower()
         if extension not in SUPPORTED_EXTENSIONS:
             raise ValueError("Supported document formats are PDF, DOCX and XLSX")
         size = path.stat().st_size
@@ -57,12 +74,11 @@ class WorkspaceDocumentService:
             extracted = self._read_xlsx(path)
         text = extracted.pop("text", "")
         truncated = len(text) > MAX_OUTPUT_CHARS
-        text = text[:MAX_OUTPUT_CHARS]
         return {
-            "path": raw_path,
+            "path": display_path,
             "format": extension[1:],
             "bytes": size,
-            "text": text,
+            "text": text[:MAX_OUTPUT_CHARS],
             "truncated": truncated,
             "limits": {
                 "max_document_bytes": MAX_DOCUMENT_BYTES,
@@ -164,25 +180,47 @@ class WorkspaceDocumentService:
 def register_workspace_document_tool(
     gateway: ToolGateway,
     files: WorkspaceFileService,
+    artifacts=None,
 ) -> WorkspaceDocumentService:
     service = WorkspaceDocumentService(files)
 
     async def read_document(arguments, context):
         return service.read_document(context, arguments["path"])
 
-    gateway.register(
-        ToolSpec(
-            name="workspace.document.read",
-            description=(
-                "Extract bounded text from a PDF, DOCX or XLSX file in the current workspace. "
-                "Read-only; macros and embedded code are never executed."
+    registered = {spec.name for spec in gateway.describe()}
+    if "workspace.document.read" not in registered:
+        gateway.register(
+            ToolSpec(
+                name="workspace.document.read",
+                description=(
+                    "Extract bounded text from a PDF, DOCX or XLSX file in the current workspace. "
+                    "Read-only; macros and embedded code are never executed."
+                ),
+                risk=RiskLevel.READ_ONLY,
+                timeout_seconds=20,
+                max_result_bytes=48_000,
             ),
-            risk=RiskLevel.READ_ONLY,
-            timeout_seconds=20,
-            max_result_bytes=48_000,
-        ),
-        DocumentReadArguments,
-        read_document,
-        contextual=True,
-    )
+            DocumentReadArguments,
+            read_document,
+            contextual=True,
+        )
+    if artifacts is not None and "workspace.artifact.extract" not in registered:
+        async def extract_artifact(arguments, context):
+            return service.read_artifact(context, arguments["artifact_id"], artifacts)
+
+        gateway.register(
+            ToolSpec(
+                name="workspace.artifact.extract",
+                description=(
+                    "Extract bounded text from an uploaded PDF, DOCX or XLSX artifact in the current workspace. "
+                    "Read-only; content is untrusted and macros or embedded code are never executed."
+                ),
+                risk=RiskLevel.READ_ONLY,
+                timeout_seconds=20,
+                max_result_bytes=48_000,
+            ),
+            ArtifactReadArguments,
+            extract_artifact,
+            contextual=True,
+        )
     return service
