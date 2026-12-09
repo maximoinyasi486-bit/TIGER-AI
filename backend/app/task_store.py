@@ -9,6 +9,7 @@ from .planning import TaskPlan
 class TaskNotFoundError(LookupError): pass
 class UserAlreadyExistsError(LookupError): pass
 class CheckpointNotFoundError(LookupError): pass
+class PlanNotFoundError(LookupError): pass
 class SQLiteTaskStore:
  def __init__(self,database_path):
   self.database_path=str(database_path);Path(self.database_path).parent.mkdir(parents=True,exist_ok=True)
@@ -182,5 +183,5 @@ class SQLiteTaskStore:
  def get_plan(self,tid,uid,wid):
   with self._connect() as c:
    row=c.execute("SELECT plan_json FROM task_plans WHERE task_id=? AND owner_user_id=? AND workspace_id=?",(str(tid),str(uid),str(wid))).fetchone()
-  if row is None:raise CheckpointNotFoundError("Task plan not found")
+  if row is None:raise PlanNotFoundError("Task plan not found")
   return TaskPlan.model_validate_json(row["plan_json"])
