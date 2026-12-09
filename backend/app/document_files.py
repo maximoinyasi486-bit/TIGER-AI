@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from zipfile import BadZipFile, ZipFile
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -10,6 +11,8 @@ from .tool_gateway import RiskLevel, ToolGateway, ToolSpec
 from .workspace_files import WorkspaceFileService
 
 MAX_DOCUMENT_BYTES = 10 * 1024 * 1024
+MAX_OFFICE_UNCOMPRESSED_BYTES = 50 * 1024 * 1024
+MAX_OFFICE_ARCHIVE_MEMBERS = 2_000
 MAX_OUTPUT_CHARS = 40_000
 MAX_PDF_PAGES = 20
 MAX_DOCX_PARAGRAPHS = 2_000
@@ -44,6 +47,8 @@ class WorkspaceDocumentService:
             raise ValueError(f"Documents are limited to {MAX_DOCUMENT_BYTES} bytes")
         if size == 0:
             raise ValueError("Document is empty")
+        if extension in {".docx", ".xlsx"}:
+            self._validate_office_archive(path)
         if extension == ".pdf":
             extracted = self._read_pdf(path)
         elif extension == ".docx":
@@ -67,6 +72,23 @@ class WorkspaceDocumentService:
             "content_is_untrusted": True,
             "execution": "read_only_no_macros_no_embedded_code",
         }
+
+    @staticmethod
+    def _validate_office_archive(path: Path) -> None:
+        try:
+            with ZipFile(path) as archive:
+                members = archive.infolist()
+                if len(members) > MAX_OFFICE_ARCHIVE_MEMBERS:
+                    raise ValueError("Office document contains too many archive entries")
+                total_size = sum(item.file_size for item in members)
+                if total_size > MAX_OFFICE_UNCOMPRESSED_BYTES:
+                    raise ValueError("Office document expands beyond the extraction limit")
+                if any(item.file_size > 0 and item.compress_size == 0 for item in members):
+                    raise ValueError("Office document archive is malformed")
+                if any(item.compress_size and item.file_size / item.compress_size > 200 for item in members):
+                    raise ValueError("Office document compression ratio exceeds the safety limit")
+        except BadZipFile as error:
+            raise ValueError("Office document archive is invalid") from error
 
     @staticmethod
     def _read_pdf(path: Path) -> dict[str, Any]:
