@@ -1,0 +1,67 @@
+# TIGER AI — Manus + Codex Capability Coverage
+
+## Purpose
+This matrix makes the product target explicit so the project can track what exists, what is next, and what remains. It targets the *functional categories* of Manus-style general agents and Codex-style software engineering; it does not claim access to proprietary internals or exact product parity.
+
+**Status rule:** Planned → In progress → Implemented → Verified. A feature is only Verified after implementation, automated tests, security/permission checks where relevant, and recorded evidence. Documentation alone never counts as implementation.
+
+## Manus-style general task execution
+
+| ID | Capability | Planned phase | Current status |
+|---|---|---:|---|
+| M01 | Natural-language goal intake and clarification | 1 | Planned |
+| M02 | Structured plans, subtasks, dependencies and acceptance criteria | 2 | Planned |
+| M03 | Browser automation with isolated sessions and domain permissions | 3 | Planned |
+| M04 | Web research, citations and source verification | 3 | Planned |
+| M05 | File upload/download, parsing, transformation and artifact generation | 3 | Planned |
+| M06 | Spreadsheet, data analysis, charts and reports | 7 | Planned |
+| M07 | External app connectors/plugins with scoped permissions | 7 | Planned |
+| M08 | Live progress, task events, checkpoints, cancellation and resume | 1 | Planned |
+| M09 | Long-running workflows, schedules and notifications | 7 | Planned |
+| M10 | Workspaces, collaboration and task handoff | 6 | Planned |
+| M11 | Human approval queue for sensitive actions | 3 | Planned |
+| M12 | User/project memory, retention and deletion controls | 2 | Planned |
+| M13 | Evidence-backed deliverables, citations, logs and limitations | 3 | Planned |
+
+## Codex-style software engineering
+
+| ID | Capability | Planned phase | Current status |
+|---|---|---:|---|
+| C01 | Least-privilege GitHub authentication and repository connection | 4 | Planned |
+| C02 | Repository tree and AGENTS.md/README/instruction discovery | 4 | Planned |
+| C03 | Code search, symbol navigation and architecture understanding | 4 | Planned |
+| C04 | Issue/bug diagnosis, root-cause analysis and implementation plan | 4 | Planned |
+| C05 | Multi-file edits on isolated task branches | 4 | Planned |
+| C06 | Terminal/command execution in disposable resource-limited sandbox | 4 | Planned |
+| C07 | Tests, lint, type checks, builds and static analysis | 4 | Planned |
+| C08 | Debugging from logs, stack traces and failing tests | 4 | Planned |
+| C09 | Diff review, code review and security review | 4 | Planned |
+| C10 | Git branches, commits and conflict handling | 4 | Planned |
+| C11 | Pull-request creation and iterative review fixes | 4 | Planned |
+| C12 | CI monitoring and evidence-backed completion reports | 4 | Planned |
+| C13 | Large task decomposition, checkpoints and safe resume | 5 | Planned |
+
+## Shared platform foundations
+
+- Model/provider registry, capability-aware routing, fallback and quota/error reporting.
+- Task state machine, cancellation, bounded retries and execution budgets.
+- Supervisor/planner separated from a typed, allowlisted tool gateway.
+- Explicit approval for destructive, financial, publishing, deployment and secret operations.
+- Durable task/event persistence, audit history and resumable checkpoints.
+- Authentication, workspace boundaries and multi-tenant data isolation.
+- Disposable sandbox for untrusted repository code; secret redaction.
+- Mobile-first dashboard for chat, tasks, approvals, logs and generated artifacts.
+- Evaluation suite for task success, tool correctness, security and recovery.
+
+## Release gates
+
+1. **Foundation:** API, task contracts, provider contracts and CI are green.
+2. **Workspace + brain:** create/monitor/cancel/resume tasks; planner and supervisor produce and track plans.
+3. **Manus workflow:** research + browser + files complete a bounded real task with citations and artifacts.
+4. **Codex workflow:** inspect a real repository, implement a small issue on a branch, run checks and prepare a PR without touching main.
+5. **Safety/reliability:** approvals, sandboxing, tenant isolation, audit trail and failure recovery pass tests.
+6. **Beta:** multi-user quotas, durable workers, monitoring, backups and reproducible deployment.
+7. **Advanced:** data, schedules, collaboration and plugins each pass separate permission and evaluation gates.
+
+## Operating rule
+At the start of each work session, the agent must read `backend/app/project_blueprint.json`, `DEVELOPMENT_ROADMAP.md`, and `PROGRESS.md`; compare actual code/tests/CI to the checklist; select the earliest incomplete prerequisite; implement one bounded increment; run checks; then update statuses only from evidence. If blocked, record the blocker and stop that dependency chain rather than marking it complete.
