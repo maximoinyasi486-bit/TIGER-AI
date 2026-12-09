@@ -94,12 +94,12 @@ class SQLiteTaskStore:
    return cur.rowcount==1
  def update_leased(self,task,event_type,uid,wid,worker_id):
   """Persist a worker transition only while its unexpired lease is still owned."""
-  from datetime import datetime,timezone
-  now=datetime.now(timezone.utc).isoformat();p=task.model_dump_json()
+  from datetime import datetime,timedelta,timezone
+  now=datetime.now(timezone.utc);p=task.model_dump_json()
   terminal=task.status in {TaskStatus.SUCCEEDED,TaskStatus.FAILED,TaskStatus.CANCELLED}
   with self._connect() as c:
    c.execute("BEGIN IMMEDIATE")
-   cur=c.execute("UPDATE tasks SET payload=?,lease_owner=?,lease_expires_at=? WHERE task_id=? AND owner_user_id=? AND workspace_id=? AND lease_owner=? AND lease_expires_at>? AND json_extract(payload,'$.status') IN (?,?)",(p,None if terminal else str(worker_id),None if terminal else now,str(task.task_id),str(uid),str(wid),str(worker_id),now,TaskStatus.PLANNING.value,TaskStatus.RUNNING.value))
+   cur=c.execute("UPDATE tasks SET payload=?,lease_owner=?,lease_expires_at=? WHERE task_id=? AND owner_user_id=? AND workspace_id=? AND lease_owner=? AND lease_expires_at>? AND json_extract(payload,'$.status') IN (?,?)",(p,None if terminal else str(worker_id),None if terminal else (now+timedelta(seconds=60)).isoformat(),str(task.task_id),str(uid),str(wid),str(worker_id),now,TaskStatus.PLANNING.value,TaskStatus.RUNNING.value))
    if cur.rowcount!=1:raise TaskNotFoundError("Worker lease lost; stale worker is fenced")
    c.execute("INSERT INTO task_events(task_id,event_type,payload,created_at) VALUES(?,?,?,?)",(str(task.task_id),event_type,p,task.updated_at.isoformat()))
   return task
