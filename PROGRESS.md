@@ -302,7 +302,7 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Session revocation is rechecked during the stream; dashboard handles unauthorized responses by clearing its session.
 - [x] Tests cover unauthenticated access, terminal event replay, proper SSE framing and cross-workspace isolation.
 - [x] GitHub Actions run [48334926876](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48334926876) passed: **109 passed, 9 warnings, 6.95 seconds**.
-- [ ] Live device/network testing, external process supervision, artifact delivery and in-flight tool interruption remain outstanding.
+- [ ] Live device/network testing, external process supervision and artifact delivery remain outstanding; forceful termination of non-cooperative external processes requires the future isolated sandbox.
 
 
 ### Cooperative in-flight tool cancellation — validation pending

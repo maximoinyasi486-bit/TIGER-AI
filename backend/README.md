@@ -29,7 +29,7 @@ uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 - Health check: `http://127.0.0.1:8000/health`
 - Interactive API docs: `http://127.0.0.1:8000/docs`
 
-Set `TIGER_AI_AUTH_SECRET` to a random value of at least 32 bytes. Do not commit it or expose it in logs. The dashboard keeps the short-lived bearer token in browser session storage and supports sign-in, account creation, task creation/listing, task details/events, plan generation, cancellation, checkpoint resume, and approval decisions.
+Set `TIGER_AI_AUTH_SECRET` to a random value of at least 32 bytes. Do not commit it or expose it in logs. The dashboard keeps the short-lived bearer token in browser session storage and supports sign-in, account creation, task creation/listing, task details/events, plan generation, cancellation, checkpoint resume, approval decisions and authenticated live SSE task progress with automatic cursor-based reconnect.
 
 Optional database location:
 
@@ -79,7 +79,7 @@ The fetcher accepts only HTML and UTF-8 plain text, rejects redirects, applies a
 - Sensitive argument names are rejected from model-generated plans and redacted in approval views.
 - Cooperative SQLite worker with atomic claims, leases, heartbeats, stale-worker fencing and checkpoint recovery.
 - Bounded retries only for `RetryableExecutionError`, which tool adapters may raise only when failure is guaranteed to precede external side effects. Ambiguous timeouts and unclassified exceptions are not retried.
-- Mobile-first dashboard for tasks, plans, events and approvals.
+- Mobile-first dashboard for tasks, plans, approvals and authenticated Server-Sent Events (SSE) progress streaming with cursor-based reconnect.
 - Workspace file tools for bounded UTF-8 text read/list/write; writes require explicit approval.
 - Optional same-process background worker, enabled with `TIGER_AI_ENABLE_WORKER=true`; planner prompts include the registered tool catalog and reject invented tools.
 
