@@ -31,7 +31,7 @@ class OpenAICompatibleProvider:
     ) -> None:
         try:
             parsed = urlsplit(base_url.strip())
-            port = parsed.port
+            parsed.port
         except ValueError as error:
             raise ValueError("Provider base_url contains an invalid port or hostname") from error
         if parsed.scheme not in {"http", "https"} or not parsed.hostname:
@@ -85,11 +85,7 @@ class OpenAICompatibleProvider:
         return capability == ModelCapability.TEXT_GENERATION
 
     async def check_connectivity(self) -> str:
-        """Probe the provider's model-list endpoint without exposing credentials.
-
-        A successful response proves endpoint reachability only; it does not
-        prove that the configured model can generate a completion.
-        """
+        """Probe endpoint reachability without exposing credentials or response bodies."""
         endpoint = (
             f"{self.base_url}/models"
             if urlsplit(self.base_url).path.rstrip("/").endswith("/v1")
@@ -104,13 +100,13 @@ class OpenAICompatibleProvider:
                     timeout=min(self.timeout_seconds, 5.0),
                     follow_redirects=False,
                 )
-                return "reachable" if 200 <= response.status_code < 300 else "unreachable"
-            async with httpx.AsyncClient(
-                timeout=min(self.timeout_seconds, 5.0),
-                follow_redirects=False,
-            ) as client:
-                response = await client.get(endpoint, headers=headers)
-                return "reachable" if 200 <= response.status_code < 300 else "unreachable"
+            else:
+                async with httpx.AsyncClient(
+                    timeout=min(self.timeout_seconds, 5.0),
+                    follow_redirects=False,
+                ) as client:
+                    response = await client.get(endpoint, headers=headers)
+            return "reachable" if 200 <= response.status_code < 300 else "unreachable"
         except httpx.HTTPError:
             return "unreachable"
 
@@ -134,21 +130,24 @@ class OpenAICompatibleProvider:
         }
 
         async def send(client: httpx.AsyncClient) -> httpx.Response:
+            endpoint = (
+                f"{self.base_url}/chat/completions"
+                if urlsplit(self.base_url).path.rstrip("/").endswith("/v1")
+                else f"{self.base_url}/v1/chat/completions"
+            )
             try:
-                endpoint = (
-                    f"{self.base_url}/chat/completions"
-                    if urlsplit(self.base_url).path.rstrip("/").endswith("/v1")
-                    else f"{self.base_url}/v1/chat/completions"
-                )
-                response = await client.post(
-                    endpoint,
-                    headers=headers,
-                    json=payload,
-                )
+                response = await client.post(endpoint, headers=headers, json=payload)
                 response.raise_for_status()
                 return response
+            except httpx.HTTPStatusError as error:
+                # Report only status metadata. Never log provider response bodies,
+                # request headers, prompts, or credentials.
+                status = error.response.status_code
+                reason = error.response.reason_phrase or "Unknown"
+                raise ProviderRequestError(
+                    f"Inference request to {self.provider_id} failed: HTTP {status} {reason}"
+                ) from error
             except httpx.HTTPError as error:
-                # Never include request headers or credentials in the error.
                 raise ProviderRequestError(
                     f"Inference request to {self.provider_id} failed: {type(error).__name__}"
                 ) from error
@@ -172,4 +171,6 @@ class OpenAICompatibleProvider:
                 output_tokens=usage.get("completion_tokens"),
             )
         except (ValueError, KeyError, IndexError, TypeError) as error:
-            raise ProviderRequestError("Inference provider returned an invalid chat-completions payload") from error
+            raise ProviderRequestError(
+                "Inference provider returned an invalid chat-completions payload"
+            ) from error
