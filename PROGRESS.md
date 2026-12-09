@@ -214,7 +214,8 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Dashboard renders API data with DOM text nodes rather than injecting untrusted HTML; bearer token is held in session storage.
 - [x] Added a route test for dashboard availability and core workspace controls.
 - [x] GitHub Actions run [48325908493](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48325908493) passed: **80 passed, 5 warnings, 6.67 seconds**.
-- [ ] Live streaming, artifact/file workspace, richer task logs, accessibility/device testing and a deployed worker remain outstanding.
+- [x] Authenticated SSE progress streaming and workspace artifact upload/list/download are now implemented and CI-verified (run 48348463964, 151 tests).
+- [ ] Richer task logs, accessibility/device testing and a deployed worker remain outstanding.
 
 
 ### Workspace-scoped file tools — 2026-12-09
@@ -223,7 +224,8 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] File writes require explicit user approval through the durable approval workflow; read/list are read-only.
 - [x] Added tests for workspace isolation, traversal, symlink rejection, sensitive-file blocking, size limits, contextual tool access and approval gating.
 - [x] GitHub Actions run [48326652572](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48326652572) passed: **85 passed, 5 warnings, 3.49 seconds**.
-- [ ] Upload/download, document parsing, artifact management, browser automation and web research remain outstanding.
+- [x] Authenticated artifact upload/list/download and bounded PDF/DOCX/XLSX parsing are implemented; CI run 48348463964 passed 151 tests.
+- [ ] Generated artifact packaging/conversion/export, OCR, browser automation and web research remain outstanding.
 
 
 ### Opt-in same-process background worker — 2026-12-09
@@ -370,4 +372,14 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Extracted content is explicitly marked untrusted; unsupported formats, encrypted PDFs, missing files, traversal and oversized inputs fail closed.
 - [x] Added focused tests for PDF/DOCX/XLSX extraction, workspace isolation boundaries, typed tool arguments and read-only risk classification.
 - [x] GitHub Actions Backend CI run `48346227985` passed: **138 passed, 9 warnings, 5.94 seconds**. Logs confirm dependency installation and the full backend test suite succeeded.
-- [ ] Upload/download, persistent artifact storage, conversion/export, OCR for scanned PDFs and artifact delivery remain open.
+- [x] Workspace artifact storage and authenticated upload/list/download are implemented; CI run 48348463964 passed 151 tests.
+- [ ] Generated report packaging, conversion/export, OCR for scanned PDFs and full task-to-artifact delivery remain open.
+
+
+### Workspace artifact upload/download — verified 2026-12-09
+- [x] Added workspace-isolated immutable artifact storage with generated UUID names, metadata, SHA-256, timestamps and safe filename handling.
+- [x] Added authenticated upload, list and attachment-download endpoints; upload streams are bounded at 10 MiB and workspace storage is capped at 100 artifacts.
+- [x] Allowed only PDF, DOCX, XLSX, TXT, Markdown, CSV, PNG, JPEG and WebP extensions; HTML, SVG, scripts, executables and macro-enabled Office formats are rejected. Files are never executed.
+- [x] Dashboard now supports file selection, upload, artifact listing and authenticated download.
+- [x] GitHub Actions run `48348463964` passed **151 tests, 9 warnings, 6.95 seconds**.
+- [ ] Generated artifact packaging, conversion/export, OCR, accessibility/device testing and deployed worker integration remain open.
