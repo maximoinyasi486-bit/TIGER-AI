@@ -136,4 +136,12 @@ class WorkspaceArtifactStore:
             raise FileNotFoundError("Artifact was not found") from error
         if metadata.get("artifact_id") != str(artifact_id) or not blob_path.is_file():
             raise FileNotFoundError("Artifact was not found")
+        digest = hashlib.sha256()
+        size = 0
+        with blob_path.open("rb") as handle:
+            for chunk in iter(lambda: handle.read(64 * 1024), b""):
+                size += len(chunk)
+                digest.update(chunk)
+        if size != metadata.get("bytes") or digest.hexdigest() != metadata.get("sha256"):
+            raise PermissionError("Artifact integrity verification failed")
         return blob_path, metadata
