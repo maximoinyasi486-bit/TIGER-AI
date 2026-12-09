@@ -116,3 +116,27 @@ def test_atomic_claim_does_not_claim_same_task_twice(tmp_path):
     second = store.claim_next_task()
     assert first.task_id == task.task_id
     assert second is None
+
+
+@pytest.mark.asyncio
+async def test_worker_serve_polls_and_stops_gracefully(tmp_path):
+    store = SQLiteTaskStore(tmp_path / "serve.sqlite3")
+    task = make_task(store)
+    stop = __import__("asyncio").Event()
+
+    class StopAfterExecution:
+        async def execute(self, task, checkpoint_state, context):
+            stop.set()
+            return {"ok": True}
+
+    worker = TaskWorker(store, StopAfterExecution())
+    await worker.serve(stop, idle_sleep_seconds=0.05)
+    assert store.get(task.task_id, task.owner_id, task.workspace_id).status == TaskStatus.SUCCEEDED
+
+
+@pytest.mark.asyncio
+async def test_worker_rejects_unbounded_poll_interval(tmp_path):
+    store = SQLiteTaskStore(tmp_path / "serve-bound.sqlite3")
+    worker = TaskWorker(store, CheckpointingExecutor())
+    with pytest.raises(ValueError, match="between 0.05 and 30"):
+        await worker.serve(__import__("asyncio").Event(), idle_sleep_seconds=100)
