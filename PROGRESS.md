@@ -452,3 +452,15 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Corrected the canonical project blueprint to match the implemented authenticated live model-list reachability probe (five-second cap, no redirects, secret-safe `reachable`/`unreachable` result).
 - [x] Re-ran Backend CI for the blueprint change: [48359069394](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48359069394) passed **164 tests, 9 warnings, 6.84 seconds**.
 - [ ] This is still endpoint-reachability validation only. A real successful chat-completions inference smoke test, model quality/quota checks and live research-proxy DNS/IP enforcement remain blocked on an actual configured provider/proxy environment.
+
+## Android dashboard APK shell — 2026-12-09
+- [x] Added a lightweight Android WebView client that opens the existing FastAPI dashboard from a user-supplied HTTPS backend origin.
+- [x] The app persists the selected origin, rejects non-HTTPS URLs, credentials, query strings, fragments and custom paths, and restricts WebView navigation to the configured origin.
+- [x] Disabled mixed content and local file access; enabled Android Safe Browsing where supported; added the system document picker for dashboard artifact uploads.
+- [x] Added four JVM URL-policy tests and Android CI workflow.
+- [x] GitHub Actions run [48361819101](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48361819101) passed: `testDebugUnitTest` and `assembleDebug`; Gradle reported **BUILD SUCCESSFUL**.
+- [x] Debug APK artifact `tiger-ai-android-debug` was uploaded; artifact expires 2026-12-23.
+- [ ] Physical-device installation, Android lifecycle/accessibility checks and real backend connection remain pending.
+- [ ] The APK is a dashboard client only; it does not host the backend or an LLM. A deployed HTTPS backend is required for sign-in and task workflows.
+- [ ] No model provider is configured; live inference remains unverified.
+- [ ] Draft PR #1 targets `development/tiger-ai-foundation`; no changes are intended for `main`.
