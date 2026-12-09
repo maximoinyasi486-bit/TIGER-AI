@@ -108,7 +108,7 @@ class SQLiteTaskStore:
   """Persist a worker transition only while its unexpired lease is still owned."""
   from datetime import datetime,timedelta,timezone
   now=datetime.now(timezone.utc);p=task.model_dump_json()
-  terminal=task.status in {TaskStatus.SUCCEEDED,TaskStatus.FAILED,TaskStatus.CANCELLED}
+  terminal=task.status in {TaskStatus.QUEUED,TaskStatus.SUCCEEDED,TaskStatus.FAILED,TaskStatus.CANCELLED}
   with self._connect() as c:
    c.execute("BEGIN IMMEDIATE")
    cur=c.execute("UPDATE tasks SET payload=?,lease_owner=?,lease_expires_at=? WHERE task_id=? AND owner_user_id=? AND workspace_id=? AND lease_owner=? AND lease_expires_at>? AND json_extract(payload,'$.status') IN (?,?)",(p,None if terminal else str(worker_id),None if terminal else (now+timedelta(seconds=60)).isoformat(),str(task.task_id),str(uid),str(wid),str(worker_id),now.isoformat(),TaskStatus.PLANNING.value,TaskStatus.RUNNING.value))
