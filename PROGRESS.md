@@ -340,3 +340,12 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] No model endpoint means no synthesis tool is registered; no fake report is generated. A local Ollama-compatible endpoint can be used without a paid API key; hosted providers may incur charges and free quotas are not guaranteed.
 - [x] GitHub Actions run [48340380377](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48340380377) passed: **123 passed, 9 warnings, 5.22 seconds**.
 - [ ] Live model connectivity, model quality evaluation, cross-source fact-checking and browser research remain outstanding.
+
+
+### Authenticated provider status endpoint — implementation added 2026-12-09
+- [x] Added `GET /system/providers/status`, protected by bearer authentication and active-session validation.
+- [x] Reports whether an OpenAI-compatible model is configured, provider/model identifiers, and whether research fetch/search/synthesis tools are registered.
+- [x] Reports connectivity as `not_checked`; the endpoint does not make a network request or imply that a configured endpoint is reachable.
+- [x] Reports worker enabled/running state without exposing environment values, endpoint hostnames, API keys or other secrets.
+- [x] Added tests for unauthenticated access, missing configuration, configured local model, and invalid configuration redaction.
+- [ ] Hosted CI validation and live endpoint connectivity remain pending. Main remains unchanged.
