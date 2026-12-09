@@ -306,7 +306,8 @@ Deployment requirement: configure `TIGER_AI_AUTH_SECRET` with a random secret of
 - [x] Backend CI run [48389846289](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48389846289) passed **182 tests, 9 warnings, 6.02 seconds**. Live Render capability check is pending.
 - [x] Added an opt-in Docker Engine-backed coding.tests.run tool. It accepts only fixed pytest commands and paths beneath tests/; execution is approval-gated, non-root, network-disabled, read-only, capability-dropped and resource/time bounded.
 - [x] The runner creates a disposable workspace snapshot that excludes credentials, symlinks and generated folders; the container receives no API keys or host environment variables.
-- [ ] CI regression suite and isolated-host integration test pending. The Render service has no Docker socket/image configured, so this capability remains disabled in the deployed service. Never expose the Docker socket over a public network.
+- [x] Backend CI run [48394448158](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48394448158) passed **197 tests, 9 warnings, 8.19 seconds**, including fixed-command, sandbox hardening, secret filtering, approval and timeout cleanup tests.
+- [ ] Real Docker Engine integration and deployment configuration remain pending. The Render service has no Docker socket/image configured, so this capability remains disabled in the deployed service. Never expose the Docker socket over a public network.
 
 
 ### Python symbol navigation — 2026-12-09
