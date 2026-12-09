@@ -6,6 +6,7 @@ import pytest
 from backend.app.task_store import SQLiteTaskStore
 from backend.app.tasking import TaskRecord, TaskStatus, transition_task
 from backend.app.worker import TaskCancelled, TaskWorker
+from backend.app.execution import RetryableExecutionError
 
 
 def make_task(store, goal="Run worker", budget=None):
@@ -233,3 +234,69 @@ def test_owner_cancellation_releases_active_worker_lease(tmp_path):
         ).fetchone()
     assert row["lease_owner"] is None
     assert row["lease_expires_at"] is None
+
+
+
+@pytest.mark.asyncio
+async def test_worker_retries_only_explicit_safe_transient_failures(tmp_path):
+    store = SQLiteTaskStore(tmp_path / "retry-once.sqlite3")
+    task = make_task(store)
+    calls = []
+
+    class RetryOnceExecutor:
+        async def execute(self, task, checkpoint_state, context):
+            calls.append(1)
+            context.tracker.consume_step()
+            if len(calls) == 1:
+                raise RetryableExecutionError("Temporary failure before dispatch")
+            return {"ok": True}
+
+    worker = TaskWorker(store, RetryOnceExecutor())
+    assert await worker.run_once() is True
+    queued = store.get(task.task_id, task.owner_id, task.workspace_id)
+    assert queued.status == TaskStatus.QUEUED
+    assert queued.resume_checkpoint_id is not None
+    checkpoint = store.get_checkpoint(
+        queued.resume_checkpoint_id, task.task_id, task.owner_id, task.workspace_id
+    )
+    assert checkpoint.state["_tiger_ai_budget"]["retries"] == 1
+
+    assert await worker.run_once() is True
+    completed = store.get(task.task_id, task.owner_id, task.workspace_id)
+    assert completed.status == TaskStatus.SUCCEEDED
+    assert calls == [1, 1]
+
+
+@pytest.mark.asyncio
+async def test_worker_stops_after_retry_budget_is_exhausted(tmp_path):
+    from backend.app.tasking import ExecutionBudget
+
+    store = SQLiteTaskStore(tmp_path / "retry-budget.sqlite3")
+    task = make_task(store, budget=ExecutionBudget(max_retries=1))
+
+    class AlwaysRetryExecutor:
+        async def execute(self, task, checkpoint_state, context):
+            context.tracker.consume_step()
+            raise RetryableExecutionError("Temporary failure before dispatch")
+
+    worker = TaskWorker(store, AlwaysRetryExecutor())
+    assert await worker.run_once() is True
+    assert store.get(task.task_id, task.owner_id, task.workspace_id).status == TaskStatus.QUEUED
+    assert await worker.run_once() is True
+    failed = store.get(task.task_id, task.owner_id, task.workspace_id)
+    assert failed.status == TaskStatus.FAILED
+
+
+@pytest.mark.asyncio
+async def test_worker_does_not_retry_unclassified_failures(tmp_path):
+    store = SQLiteTaskStore(tmp_path / "no-blind-retry.sqlite3")
+    task = make_task(store)
+
+    class UnknownFailureExecutor:
+        async def execute(self, task, checkpoint_state, context):
+            raise TimeoutError("Ambiguous remote outcome")
+
+    assert await TaskWorker(store, UnknownFailureExecutor()).run_once() is True
+    failed = store.get(task.task_id, task.owner_id, task.workspace_id)
+    assert failed.status == TaskStatus.FAILED
+    assert failed.resume_checkpoint_id is None
