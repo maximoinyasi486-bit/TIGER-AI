@@ -11,6 +11,10 @@ on:
       - ".github/workflows/tiger-cloud-ci.yml"
   workflow_dispatch:
 
+concurrency:
+  group: tiger-cloud-ci-${{ github.event.pull_request.head.ref || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -53,6 +57,32 @@ jobs:
         run: alembic upgrade head
       - name: Run TIGER CLOUD tests
         run: pytest
+      - name: Validate self-hosted storage Compose configuration
+        working-directory: .
+        run: |
+          cp tiger-cloud/.env.example tiger-cloud/.env
+          docker compose --env-file tiger-cloud/.env -f tiger-cloud/compose.storage.yaml config --format json > /tmp/tiger-cloud-compose.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          config = json.loads(Path("/tmp/tiger-cloud-compose.json").read_text())
+          api = config["services"]["api"]["environment"]
+          backup = config["services"]["backup-scheduler"]["environment"]
+          assert "MINIO_ROOT_PASSWORD" not in api
+          assert "MINIO_KMS_SECRET_KEY" not in api
+          assert "TIGER_CLOUD_BACKUP_SECRET_ACCESS_KEY" not in api
+          assert "TIGER_CLOUD_TENANT_TOKENS" in api
+          assert "TIGER_CLOUD_BACKUP_SECRET_ACCESS_KEY" in backup
+          assert "MINIO_ROOT_PASSWORD" not in backup
+          assert "MINIO_KMS_SECRET_KEY" not in backup
+          assert "TIGER_CLOUD_OBJECT_SECRET_ACCESS_KEY" not in backup
+          print("Compose config valid; service secrets are isolated.")
+          PY
+          bash -n tiger-cloud/scripts/create-storage-env.sh
+          rm tiger-cloud/.env
       - name: Build independent Docker image
         working-directory: .
         run: docker build --file tiger-cloud/Dockerfile --tag tiger-cloud:ci .
+      - name: Build backup maintenance image
+        working-directory: .
+        run: docker build --file tiger-cloud/Dockerfile.backup --tag tiger-cloud-backup:ci .

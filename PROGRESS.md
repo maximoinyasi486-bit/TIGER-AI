@@ -541,3 +541,159 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [ ] Next engineering work must validate each component against source/tests, implement the next unmet component in dependency order, run CI, and attach exact evidence before changing its status.
 
 Audit artifact commit: `82da99247ea7f160f2b510fe5a22e291082ec37d`.
+
+
+## TIGER CLOUD C1/C2 hardening increment — 2026-12-10
+
+Branch: `implementation/c1-c2-control-plane-storage` (based on `architecture/tiger-cloud-independent-project`; no changes to `main`).
+
+- [x] Added `GET /ready`; it fails closed when the control-plane token is absent and checks the configured repository connectivity when supported.
+- [x] Added SQL and in-memory repository readiness checks.
+- [x] Added authenticated service update and retirement endpoints, audit events, and a guard preventing new deployments against retired services.
+- [x] Added API regression tests for update, retirement, reactivation refusal and retired-service deployment rejection.
+- [x] Added an S3-compatible object-storage adapter with tenant-prefixed immutable revision keys, SHA-256 checksum metadata/read verification, explicit deletion and path-traversal validation.
+- [x] Added object-storage tests and the boto3 runtime dependency.
+- [x] Documented object-storage configuration and explicitly listed remaining production acceptance gates.
+- [ ] GitHub Actions validation for the newest branch head is pending; earlier runs failed on malformed newline insertion in the readiness route/repository code. Those syntax defects were corrected in later commits; only a green run on the final head can close validation.
+- [ ] C1 is not 100%: tenant-bound identity/authorization, node registration/heartbeat, capacity reservations/quotas/scheduler, rate limiting, audit tamper controls and recovery tests remain.
+- [ ] C2 is not 100%: object-store deployment/IAM policy, tenant authorization (prefixes alone are not authorization), encryption policy verification, multipart/resumable transfer, quotas/lifecycle, automated backups, restore drills and destructive restart/redeploy evidence remain.
+- [ ] No production PostgreSQL/object-store service or paid cloud resource was provisioned. CI mocks do not establish live durability.
+
+
+### C1 follow-up: persisted service heartbeat
+
+- [x] Added `last_heartbeat` to the service domain contract and SQL model.
+- [x] Added authenticated `POST /api/v1/services/{service_id}/heartbeat`.
+- [x] Persisted heartbeat timestamps in SQL and in-memory adapters and append audit events.
+- [x] Reject heartbeat updates for retired or missing services.
+- [x] Added Alembic migration `0002_service_heartbeat` and API tests for memory and SQL adapters.
+- [ ] Node-agent registration/heartbeat, stale-node expiry, and alerting are still outstanding.
+- [ ] Latest migration/test/Docker CI run is pending at time of this update.
+
+
+### C1/C2 additional hardening
+
+- [x] Added persisted service heartbeats with audit events, SQL migration `0002_service_heartbeat`, and restart-persistence coverage.
+- [x] Added overlap-safe bearer-token rotation using `TIGER_CLOUD_API_PREVIOUS_TOKENS`; invalid rotation configuration fails closed.
+- [x] Added atomic S3 conditional create (`IfNoneMatch=*`) so concurrent writers cannot overwrite an immutable artifact revision.
+- [x] Added opt-in PostgreSQL custom-format backup to S3-compatible storage with SHA-256 metadata verification and server-side AES-256 encryption request.
+- [x] Added explicit-confirmation restore primitive; verifies downloaded checksum before invoking destructive `pg_restore`, and keeps DB password in libpq environment rather than command arguments.
+- [ ] Production C1 still requires tenant identity and database-enforced tenant isolation, scoped credentials/RBAC, node-agent lifecycle/heartbeat, quotas/admission/scheduler, rate limiting and audit tamper protection.
+- [ ] Production C2 still requires an approved live S3/MinIO bucket with IAM/policies, multipart/resumable transfer, lifecycle/retention, backup scheduling, independent credentials/key management, isolated PostgreSQL restore drills and RPO/RTO evidence.
+- [ ] Latest branch-head CI is pending. No live production DB, object store or paid infrastructure was provisioned.
+
+
+### C1 tenant-isolation increment
+
+- [x] Added tenant identity to service, deployment and audit domain records.
+- [x] Added tenant-to-token mapping via `TIGER_CLOUD_TENANT_TOKENS`; authenticated identity is derived from the bearer secret, not client-supplied tenant headers or request fields.
+- [x] Scoped in-memory and SQL service, deployment and audit reads/writes by tenant; deployment references to another tenant's service are rejected.
+- [x] Added migration `0003_tenant_scope` with legacy-row backfill to the `default` tenant.
+- [x] Added API tests for cross-tenant visibility, deployment access and ambiguous token configuration, plus SQL-backed tenant isolation coverage.
+- [ ] High-assurance production still needs database-level tenant constraints/row-level security, independent authorization review, RBAC roles and rate limiting.
+- [ ] Verify the latest PostgreSQL migration and complete CI run before marking this increment verified.
+
+
+### C1/C2 follow-up hardening
+
+- [x] Added PostgreSQL transaction-local tenant context and FORCE ROW LEVEL SECURITY policies on services, deployments and audit events (migration `0004_tenant_rls`).
+- [x] Added a PostgreSQL integration test using a non-owner role to verify tenant filtering and rejection of cross-tenant writes.
+- [x] Readiness now validates tenant credential configuration and fails closed for malformed JSON.
+- [x] Added streaming S3 multipart upload for large model files, streaming SHA-256 calculation, conditional completion, S3 part-count/size guards and abort-on-failure tests.
+- [ ] Verify the latest branch-head CI including PostgreSQL migrations, RLS integration tests, complete test suite and Docker build.
+- [ ] Production C1 still requires least-privilege DB role provisioning, RBAC, rate limits, node-agent lifecycle and independently reviewed security configuration.
+- [ ] Production C2 still requires a live approved bucket/IAM policy, resumable retry orchestration, scheduled retention/backups and clean-target restore drills.
+
+
+### C1 role-based authorization increment
+
+- [x] Added tenant roles `owner`, `admin`, `operator`, `viewer` via `TIGER_CLOUD_TENANT_ROLES`.
+- [x] Read-only routes permit viewers; service/deployment writes require operator or above; service retirement requires admin/owner.
+- [x] Unknown role configuration fails closed; readiness validates tenant roles.
+- [x] Added tests for viewer denial, operator capabilities/admin-only retirement and invalid roles.
+- [ ] Role assignments are currently environment-configured; production should use a durable identity/role store and audited role administration.
+
+
+### C1 quota/admission increment
+
+- [x] Added configurable tenant service, total deployment and active deployment quotas.
+- [x] Enforced quotas in both in-memory and SQL repositories; PostgreSQL create operations serialize by tenant advisory transaction lock.
+- [x] Quota exhaustion returns HTTP 429; malformed limits fail closed and readiness validates configured tenant quotas.
+- [x] Added in-memory and SQL API quota tests.
+- [ ] This does not yet reserve measured CPU/GPU/RAM resources or schedule work to eligible nodes; hardware-aware admission and scheduling remain outstanding.
+
+
+### C1/C9 compute-node inventory increment
+
+- [x] Added tenant-owned node inventory records with hostname, CPU cores, RAM, GPU count and GPU memory fields.
+- [x] Added authenticated node registration, inventory listing and heartbeat API endpoints.
+- [x] Added stale-heartbeat status derivation and heartbeat recovery.
+- [x] Added PostgreSQL persistence migration and FORCE RLS policy for `cloud_nodes`.
+- [x] Added in-memory and SQL tests for node inventory, tenant isolation and heartbeat.
+- [ ] Production node agents still require per-node mTLS/credentials, signed hardware attestation, replay protection, alerting and automated drain/eviction. Reported resource values are not verified live hardware.
+
+
+### C2 authenticated object storage API increment
+
+- [x] Added tenant-authenticated streaming upload API with configured maximum object size.
+- [x] Added streamed download to temporary disk and checksum verification before bytes are served.
+- [x] Added tenant-scoped object deletion with admin/owner authorization.
+- [x] Added tests for tenant boundary, upload/download/delete, streaming file integrity and corrupted download cleanup.
+- [ ] No live S3/MinIO bucket is configured or provisioned; production IAM, encryption, lifecycle, network retry/resume and durability proof remain external acceptance gates.
+
+
+### C2 backup retention increment
+
+- [x] Added tenant-prefix-scoped backup retention listing with pagination.
+- [x] Retention defaults to dry-run; deletion requires explicit `confirm_delete=True`.
+- [x] Added tests for tenant isolation, dry-run behavior, explicit deletion and invalid retention settings.
+- [ ] Production scheduler, protected backup credentials, alerts, retention policy approval and isolated restore drills remain outstanding.
+
+
+### C1 audit-integrity increment
+
+- [x] Added per-tenant SHA-256 chained audit event hashes in memory and SQL repositories.
+- [x] Added tenant-scoped `GET /api/v1/audit-events/verify`.
+- [x] Added migration `0007_audit_hash_chain` to backfill existing events and install a PostgreSQL trigger rejecting audit UPDATE/DELETE.
+- [x] SQL write transactions serialize per tenant while appending events to avoid concurrent hash-chain forks.
+- [x] Added tests for in-memory/SQL tamper detection and PostgreSQL append-only trigger behavior.
+- [ ] External chain-head anchoring and protection against privileged database-host administrators remain production hardening requirements.
+
+
+- [x] Audit chain ordering now uses a unique monotonic per-tenant event sequence rather than wall-clock ordering; migration backfills sequence numbers and enforces uniqueness.
+
+
+### C9 per-node credential increment
+
+- [x] Generate a random node-agent credential at node registration and return plaintext once.
+- [x] Persist only SHA-256 credential hashes; node inventory responses never expose the hash.
+- [x] Require `X-Node-Token` plus tenant operator identity for heartbeats of credential-protected nodes.
+- [x] Added migration `0008_node_agent_credentials` and in-memory/SQL tests for valid and invalid node tokens.
+- [ ] Automated secure token delivery/rotation, mTLS, signed hardware attestation and node-agent package/deployment remain.
+
+
+### C2 backup operations packaging
+
+- [x] Added `tiger-cloud-maintenance` CLI for database backup and tenant backup pruning.
+- [x] Added dedicated `Dockerfile.backup` with PostgreSQL client tools for pg_dump/pg_restore.
+- [x] Added CLI tests; retention remains dry-run unless `--confirm-delete` is supplied.
+- [x] CI now builds the backup maintenance image in addition to the control-plane image.
+- [ ] No scheduler has been activated; production still needs a protected cron/job runner, alerts, isolated restore drills and RPO/RTO measurements.
+
+
+### C2 object catalog and storage quota increment
+
+- [x] Added PostgreSQL tenant object catalog with composite tenant/object/revision identity (migration `0009_object_metadata`).
+- [x] Added FORCE RLS policy for object catalog rows (migration `0010_object_rls`).
+- [x] Object API records SHA-256, size and content type; downloads require matching catalog metadata and verified object bytes.
+- [x] Added `max_storage_bytes` tenant quota, PostgreSQL serialized admission, and cleanup when an upload is rejected.
+- [x] Added in-memory/SQL quota tests and PostgreSQL RLS coverage for object metadata.
+- [ ] Live bucket IAM/bucket policy, lifecycle rules, storage usage reconciliation and low-space alerting remain external/operational acceptance gates.
+
+
+### Branch-head CI verification — 2026-12-10
+
+- [x] Verified branch head `6878839d748bc6f5a0501f912a8a2a41f0ee6d43` matches successful GitHub Actions run [48591448288](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48591448288).
+- [x] Workflow job `test-and-build` completed with conclusion `success`.
+- [x] The seven other most recent branch runs checked on this date also completed successfully.
+- [ ] This is CI evidence only. It does not establish live production PostgreSQL, persistent volumes, a configured S3/MinIO bucket, scheduled backups, clean-target restore, or production durability. C1/C2/C11 remain incomplete until those operational gates are evidenced.

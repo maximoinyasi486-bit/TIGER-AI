@@ -14,14 +14,18 @@ def repository(tmp_path):
 
 def test_service_and_deployment_survive_repository_restart(repository, tmp_path):
     repository.register_service(ServiceRecord(service_id="api", name="API", labels={"tier": "control"}))
+    from datetime import datetime, timezone
+    heartbeat_at = datetime.now(timezone.utc)
+    repository.heartbeat_service("api", heartbeat_at)
     repository.create_deployment(DeploymentRecord(deployment_id="d-1", service_id="api", revision="abc"))
     repository.close()
 
     reopened = SqlAlchemyRepository(f"sqlite:///{tmp_path / 'cloud.db'}")
     try:
         assert reopened.list_services()[0].labels == {"tier": "control"}
+        assert reopened.list_services()[0].last_heartbeat is not None
         assert reopened.get_deployment("d-1").revision == "abc"
-        assert [event.event_type for event in reopened.list_audit_events()] == ["deployment.created", "service.registered"]
+        assert [event.event_type for event in reopened.list_audit_events()] == ["deployment.created", "service.heartbeat", "service.registered"]
     finally:
         reopened.close()
 

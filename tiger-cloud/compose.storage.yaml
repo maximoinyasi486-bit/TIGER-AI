@@ -1,0 +1,128 @@
+# Self-hosted TIGER CLOUD data plane. This file provisions containers only when explicitly run.
+# Copy .env.example to .env and set strong unique secrets before starting.
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-tiger_cloud}
+      POSTGRES_USER: ${POSTGRES_USER:-tiger_cloud}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in tiger-cloud/.env}
+    volumes:
+      - tiger_cloud_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tiger_cloud} -d ${POSTGRES_DB:-tiger_cloud}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [tiger_private]
+    security_opt: [no-new-privileges:true]
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in tiger-cloud/.env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in tiger-cloud/.env}
+      MINIO_KMS_SECRET_KEY: ${MINIO_KMS_SECRET_KEY:?Set MINIO_KMS_SECRET_KEY for SSE-S3 encryption}
+    volumes:
+      - tiger_cloud_objects:/data
+    expose: ["9000", "9001"]
+    networks: [tiger_private]
+    security_opt: [no-new-privileges:true]
+
+  minio-init:
+    image: minio/mc:latest
+    depends_on:
+      minio:
+        condition: service_started
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        until mc alias set tiger http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"; do sleep 2; done
+        mc mb --ignore-existing tiger/tiger-cloud-objects
+        mc mb --ignore-existing tiger/tiger-cloud-backups
+        mc version enable tiger/tiger-cloud-objects
+        mc version enable tiger/tiger-cloud-backups
+        mc encrypt set sse-s3 tiger/tiger-cloud-objects
+        mc encrypt set sse-s3 tiger/tiger-cloud-backups
+        mc admin user info tiger "$$TIGER_CLOUD_OBJECT_ACCESS_KEY_ID" >/dev/null 2>&1 || mc admin user add tiger "$$TIGER_CLOUD_OBJECT_ACCESS_KEY_ID" "$$TIGER_CLOUD_OBJECT_SECRET_ACCESS_KEY"
+        mc admin policy info tiger tiger-cloud-app >/dev/null 2>&1 || mc admin policy create tiger tiger-cloud-app /policies/tiger-cloud-policy.json
+        mc admin policy attach tiger tiger-cloud-app --user "$$TIGER_CLOUD_OBJECT_ACCESS_KEY_ID"
+        mc admin user info tiger "$$TIGER_CLOUD_BACKUP_ACCESS_KEY_ID" >/dev/null 2>&1 || mc admin user add tiger "$$TIGER_CLOUD_BACKUP_ACCESS_KEY_ID" "$$TIGER_CLOUD_BACKUP_SECRET_ACCESS_KEY"
+        mc admin policy info tiger tiger-cloud-backup >/dev/null 2>&1 || mc admin policy create tiger tiger-cloud-backup /policies/tiger-cloud-backup-policy.json
+        mc admin policy attach tiger tiger-cloud-backup --user "$$TIGER_CLOUD_BACKUP_ACCESS_KEY_ID"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD}
+      TIGER_CLOUD_OBJECT_ACCESS_KEY_ID: ${TIGER_CLOUD_OBJECT_ACCESS_KEY_ID:?Set bucket-scoped access key}
+      TIGER_CLOUD_OBJECT_SECRET_ACCESS_KEY: ${TIGER_CLOUD_OBJECT_SECRET_ACCESS_KEY:?Set application bucket secret}
+      TIGER_CLOUD_BACKUP_ACCESS_KEY_ID: ${TIGER_CLOUD_BACKUP_ACCESS_KEY_ID:?Set backup bucket access key}
+      TIGER_CLOUD_BACKUP_SECRET_ACCESS_KEY: ${TIGER_CLOUD_BACKUP_SECRET_ACCESS_KEY:?Set backup bucket secret}
+    volumes:
+      - ./minio/tiger-cloud-policy.json:/policies/tiger-cloud-policy.json:ro
+      - ./minio/tiger-cloud-backup-policy.json:/policies/tiger-cloud-backup-policy.json:ro
+    networks: [tiger_private]
+    restart: "no"
+
+  api:
+    build:
+      context: ..
+      dockerfile: tiger-cloud/Dockerfile
+    restart: unless-stopped
+    environment:
+      TIGER_CLOUD_HOST: 0.0.0.0
+      TIGER_CLOUD_PORT: 8001
+      TIGER_CLOUD_LOG_LEVEL: ${TIGER_CLOUD_LOG_LEVEL:-info}
+      TIGER_CLOUD_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-tiger_cloud}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-tiger_cloud}
+      TIGER_CLOUD_TENANT_TOKENS: ${TIGER_CLOUD_TENANT_TOKENS:?Set tenant-bound API token mapping}
+      TIGER_CLOUD_OBJECT_ENDPOINT_URL: http://minio:9000
+      TIGER_CLOUD_OBJECT_REGION: us-east-1
+      TIGER_CLOUD_OBJECT_BUCKET: tiger-cloud-objects
+      TIGER_CLOUD_OBJECT_ACCESS_KEY_ID: ${TIGER_CLOUD_OBJECT_ACCESS_KEY_ID:?Set application bucket access key}
+      TIGER_CLOUD_OBJECT_SECRET_ACCESS_KEY: ${TIGER_CLOUD_OBJECT_SECRET_ACCESS_KEY:?Set application bucket secret}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:8001:8001"
+    networks: [tiger_private]
+    security_opt: [no-new-privileges:true]
+
+  backup-scheduler:
+    build:
+      context: ..
+      dockerfile: tiger-cloud/Dockerfile.backup
+    restart: unless-stopped
+    environment:
+      TIGER_CLOUD_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-tiger_cloud}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-tiger_cloud}
+      TIGER_CLOUD_OBJECT_ENDPOINT_URL: http://minio:9000
+      TIGER_CLOUD_OBJECT_REGION: us-east-1
+      TIGER_CLOUD_OBJECT_ADDRESSING_STYLE: path
+      TIGER_CLOUD_BACKUP_ACCESS_KEY_ID: ${TIGER_CLOUD_BACKUP_ACCESS_KEY_ID:?Set backup bucket access key}
+      TIGER_CLOUD_BACKUP_SECRET_ACCESS_KEY: ${TIGER_CLOUD_BACKUP_SECRET_ACCESS_KEY:?Set backup bucket secret}
+      TIGER_CLOUD_BACKUP_BUCKET: tiger-cloud-backups
+      TIGER_CLOUD_BACKUP_TENANT_ID: ${TIGER_CLOUD_BACKUP_TENANT_ID:?Set TIGER_CLOUD_BACKUP_TENANT_ID}
+      TIGER_CLOUD_BACKUP_RETENTION_DAYS: ${TIGER_CLOUD_BACKUP_RETENTION_DAYS:-30}
+      TIGER_CLOUD_BACKUP_HOUR_UTC: ${TIGER_CLOUD_BACKUP_HOUR_UTC:-2}
+      TIGER_CLOUD_BACKUP_MINUTE_UTC: ${TIGER_CLOUD_BACKUP_MINUTE_UTC:-0}
+      TIGER_CLOUD_BACKUP_CONFIRM_DELETE: ${TIGER_CLOUD_BACKUP_CONFIRM_DELETE:-false}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    command: ["tiger-cloud-backup-scheduler"]
+    networks: [tiger_private]
+    security_opt: [no-new-privileges:true]
+
+volumes:
+  tiger_cloud_postgres:
+  tiger_cloud_objects:
+
+networks:
+  tiger_private:
+    internal: true
