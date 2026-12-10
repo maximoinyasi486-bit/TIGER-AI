@@ -131,3 +131,30 @@ set `TIGER_CLOUD_API_PREVIOUS_TOKENS` to a JSON array of still-valid previous se
 for example `["old-secret"]`. Deploy clients with the new token, then remove the old
 secret from the previous-token list. Invalid rotation configuration fails closed.
 Keep both variables in a secret manager; never commit actual values.
+
+
+### Tenant-scoped control-plane credentials
+
+For multiple tenants, configure `TIGER_CLOUD_TENANT_TOKENS` as a JSON object mapping
+tenant IDs to one token or an array of active/overlap tokens:
+
+```json
+{
+  "tenant-a": ["tenant-a-current-token", "tenant-a-previous-token"],
+  "tenant-b": "tenant-b-current-token"
+}
+```
+
+Each authenticated request receives its tenant identity from the matched secret; clients
+cannot choose a tenant by sending a request field or header. Service, deployment and
+audit-event reads/writes are filtered by that identity, and cross-tenant deployment
+references are rejected. Legacy `TIGER_CLOUD_API_TOKEN` plus
+`TIGER_CLOUD_API_PREVIOUS_TOKENS` remains available for a single `default` tenant.
+Do not configure the same token for more than one tenant. Store values in a secret
+manager and never commit real credentials.
+
+Migration `0003_tenant_scope` backfills existing rows to the `default` tenant before
+enforcing non-null tenant ownership. Tenant scoping is currently enforced in the
+application/repository layer; before high-assurance multi-tenant production, add and
+validate database-level composite foreign-key/row-level security policies and conduct
+an independent authorization review.
