@@ -590,3 +590,12 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] TIGER CLOUD test step passed, including the newly added model runtime, authenticated inference API, SSE and resource-selection regression tests.
 - [x] PostgreSQL backup/restore verification and independent Docker image build passed.
 - [ ] This proves the mocked/runtime-contract implementation and container build only. A live Ollama host, downloaded model artifact and real inference remain unverified.
+
+
+### C3 model artifact cache — 2026-12-10
+- [x] Added tenant-namespaced local model cache with streamed artifact installation, manifest SHA-256 verification, total cache quota, atomic install, private file permissions and explicit deletion.
+- [x] Added authenticated tenant-scoped PUT/DELETE model artifact endpoints; cache endpoints remain disabled unless a private persistent cache directory is configured.
+- [x] Added API/cache tests for authorization, tenant separation, checksum mismatch, quota, path traversal, deletion and file permissions.
+- [x] Full CI run [48497830609](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48497830609) passed tests, PostgreSQL migrations, role provisioning, backup/restore and Docker build for the model artifact endpoint implementation.
+- [ ] A follow-up cache-directory permission hardening change is awaiting CI validation (latest attempts were cancelled during job initialization).
+- [ ] No external model downloader or live model artifact has been configured. The cache accepts a trusted byte stream and does not fetch arbitrary URLs.
