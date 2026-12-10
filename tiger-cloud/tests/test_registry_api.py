@@ -188,3 +188,37 @@ def test_tenant_token_configuration_rejects_duplicate_token(client, monkeypatch)
     }))
     response = client.get("/api/v1/services", headers={"Authorization": "Bearer same-secret"})
     assert response.status_code == 503
+
+
+def test_tenant_rbac_viewer_can_read_but_cannot_mutate(client, monkeypatch):
+    import json
+    monkeypatch.setenv("TIGER_CLOUD_TENANT_TOKENS", json.dumps({"tenant-view": "viewer-secret"}))
+    monkeypatch.setenv("TIGER_CLOUD_TENANT_ROLES", json.dumps({"tenant-view": "viewer"}))
+    auth = {"Authorization": "Bearer viewer-secret"}
+    assert client.get("/api/v1/services", headers=auth).status_code == 200
+    denied = client.post(
+        "/api/v1/services", json={"service_id": "viewer-svc", "name": "No write"}, headers=auth
+    )
+    assert denied.status_code == 403
+
+
+def test_tenant_rbac_operator_can_deploy_but_cannot_retire(client, monkeypatch):
+    import json
+    monkeypatch.setenv("TIGER_CLOUD_TENANT_TOKENS", json.dumps({"tenant-ops": "operator-secret"}))
+    monkeypatch.setenv("TIGER_CLOUD_TENANT_ROLES", json.dumps({"tenant-ops": "operator"}))
+    auth = {"Authorization": "Bearer operator-secret"}
+    assert client.post(
+        "/api/v1/services", json={"service_id": "ops-svc", "name": "Ops"}, headers=auth
+    ).status_code == 201
+    assert client.post(
+        "/api/v1/deployments", json={"deployment_id": "ops-d", "service_id": "ops-svc"}, headers=auth
+    ).status_code == 201
+    assert client.delete("/api/v1/services/ops-svc", headers=auth).status_code == 403
+
+
+def test_invalid_tenant_role_configuration_fails_closed(client, monkeypatch):
+    import json
+    monkeypatch.setenv("TIGER_CLOUD_TENANT_TOKENS", json.dumps({"tenant-x": "secret-x"}))
+    monkeypatch.setenv("TIGER_CLOUD_TENANT_ROLES", json.dumps({"tenant-x": "superuser"}))
+    response = client.get("/api/v1/services", headers={"Authorization": "Bearer secret-x"})
+    assert response.status_code == 503
