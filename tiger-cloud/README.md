@@ -99,8 +99,10 @@ assert store.get(
 
 This adapter is a storage primitive, not proof of a deployed object-store service.
 Production acceptance still requires bucket policy/IAM isolation, encryption at rest,
-quota enforcement, lifecycle/retention policy, multipart/resumable transfer for large
-artifacts, and a real restart/redeploy plus backup/restore drill. Tenant prefixes are
+quota enforcement, lifecycle/retention policy, retry/resume orchestration for interrupted
+large-artifact transfers, and a real restart/redeploy plus backup/restore drill. The adapter
+has a tested streaming multipart-upload primitive with abort-on-failure; this does not yet
+provide durable resumable sessions or automatic retry orchestration. Tenant prefixes are
 not a substitute for authenticated tenant authorization at the API boundary.
 
 
