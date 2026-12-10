@@ -340,6 +340,15 @@ class SqlAlchemyRepository:
             raise ValueError("deployment already exists") from exc
         return deployment
 
+    def list_deployments(self, tenant_id: str = "default") -> list[DeploymentRecord]:
+        with self.sessions() as session:
+            self._set_tenant(session, tenant_id)
+            rows = session.scalars(
+                select(DeploymentRow).where(DeploymentRow.tenant_id == tenant_id)
+                .order_by(DeploymentRow.deployment_id)
+            ).all()
+            return [self._deployment(row) for row in rows]
+
     def get_deployment(self, deployment_id: str, tenant_id: str = "default") -> DeploymentRecord | None:
         with self.sessions() as session:
             self._set_tenant(session, tenant_id)
