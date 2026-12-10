@@ -131,7 +131,23 @@ def test_worker_renews_lease_during_long_running_execution(repository, monkeypat
 
 def test_worker_does_not_finish_after_lease_is_lost(repository, monkeypatch):
     enqueue(repository)
-    monkeypatch.setattr(repository, "renew_deployment_job_lease", lambda **_kwargs: None)
+    lost = threading.Event()
+    lost.set()
+
+    class NoopThread:
+        def join(self, timeout=None):
+            return None
+
+    monkeypatch.setattr(
+        DeploymentWorker,
+        "_start_lease_renewer",
+        lambda _self, _job_id: (threading.Event(), lost, NoopThread()),
+    )
+    monkeypatch.setattr(
+        repository,
+        "finish_deployment_job",
+        lambda **_kwargs: pytest.fail("stale worker must not finish a job"),
+    )
     worker = DeploymentWorker(
         repository,
         tenant_id="tenant-a",
@@ -139,6 +155,4 @@ def test_worker_does_not_finish_after_lease_is_lost(repository, monkeypatch):
         executor=lambda _job: {"completed": True},
         lease_seconds=10,
     )
-    # Force the renewal interval to be immediate for a deterministic fencing test.
-    monkeypatch.setattr("tiger_cloud.deployment_worker.threading.Event.wait", lambda self, _timeout=None: (self.set() or False))
     assert worker.run_once() is None
