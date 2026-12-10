@@ -4,12 +4,13 @@ from __future__ import annotations
 from datetime import datetime
 from contextlib import contextmanager
 
-from sqlalchemy import JSON, DateTime, ForeignKey, String, create_engine, select, text
+from sqlalchemy import JSON, DateTime, ForeignKey, String, create_engine, func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
 from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, ServiceRecord
 from tiger_cloud.registry import InvalidTransition
+from tiger_cloud.quotas import check_deployment_quota, check_service_quota
 
 
 class Base(DeclarativeBase):
@@ -150,6 +151,10 @@ class SqlAlchemyRepository:
     def register_service(self, service: ServiceRecord, tenant_id: str = "default") -> ServiceRecord:
         try:
             with self._tenant_transaction(tenant_id) as session:
+                if self.engine.dialect.name == "postgresql":
+                    session.execute(text("SELECT pg_advisory_xact_lock(hashtext(:tenant_id))"), {"tenant_id": tenant_id})
+                current_count = session.scalar(select(func.count()).select_from(ServiceRow).where(ServiceRow.tenant_id == tenant_id))
+                check_service_quota(tenant_id, current_count or 0)
                 service = service.model_copy(update={"tenant_id": tenant_id})
                 session.add(ServiceRow(**service.model_dump()))
                 self._append_audit(
@@ -213,6 +218,14 @@ class SqlAlchemyRepository:
     def create_deployment(self, deployment: DeploymentRecord, tenant_id: str = "default") -> DeploymentRecord:
         try:
             with self._tenant_transaction(tenant_id) as session:
+                if self.engine.dialect.name == "postgresql":
+                    session.execute(text("SELECT pg_advisory_xact_lock(hashtext(:tenant_id))"), {"tenant_id": tenant_id})
+                total_count = session.scalar(select(func.count()).select_from(DeploymentRow).where(DeploymentRow.tenant_id == tenant_id)) or 0
+                active_count = session.scalar(select(func.count()).select_from(DeploymentRow).where(
+                    DeploymentRow.tenant_id == tenant_id,
+                    DeploymentRow.state.notin_([DeploymentState.FAILED.value, DeploymentState.ROLLED_BACK.value]),
+                )) or 0
+                check_deployment_quota(tenant_id, total_count, active_count)
                 deployment = deployment.model_copy(update={"tenant_id": tenant_id})
                 service = session.scalar(select(ServiceRow).where(ServiceRow.service_id == deployment.service_id, ServiceRow.tenant_id == tenant_id))
                 if service is None or service.status == "retired":
