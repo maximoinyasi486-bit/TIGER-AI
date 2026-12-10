@@ -80,3 +80,6 @@ jobs:
       - name: Build independent Docker image
         working-directory: .
         run: docker build --file tiger-cloud/Dockerfile --tag tiger-cloud:ci .
+      - name: Validate isolated self-hosted model stack
+        working-directory: .
+        run: docker compose --env-file tiger-cloud/.env.model-stack.example --file compose.tiger-cloud.yml config --quiet
