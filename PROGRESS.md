@@ -679,3 +679,13 @@ Branch: `implementation/c1-c2-control-plane-storage` (based on `architecture/tig
 - [x] Added CLI tests; retention remains dry-run unless `--confirm-delete` is supplied.
 - [x] CI now builds the backup maintenance image in addition to the control-plane image.
 - [ ] No scheduler has been activated; production still needs a protected cron/job runner, alerts, isolated restore drills and RPO/RTO measurements.
+
+
+### C2 object catalog and storage quota increment
+
+- [x] Added PostgreSQL tenant object catalog with composite tenant/object/revision identity (migration `0009_object_metadata`).
+- [x] Added FORCE RLS policy for object catalog rows (migration `0010_object_rls`).
+- [x] Object API records SHA-256, size and content type; downloads require matching catalog metadata and verified object bytes.
+- [x] Added `max_storage_bytes` tenant quota, PostgreSQL serialized admission, and cleanup when an upload is rejected.
+- [x] Added in-memory/SQL quota tests and PostgreSQL RLS coverage for object metadata.
+- [ ] Live bucket IAM/bucket policy, lifecycle rules, storage usage reconciliation and low-space alerting remain external/operational acceptance gates.
