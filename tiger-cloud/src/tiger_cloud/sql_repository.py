@@ -5,11 +5,11 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 import hashlib
 
-from sqlalchemy import JSON, BigInteger, DateTime, ForeignKey, ForeignKeyConstraint, Index, Integer, String, Text, UniqueConstraint, create_engine, select, text
+from sqlalchemy import JSON, BigInteger, DateTime, ForeignKey, ForeignKeyConstraint, Index, Integer, String, Text, UniqueConstraint, and_, create_engine, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
-from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, ModelRegistryRecord, ServiceRecord
+from tiger_cloud.domain import AuditEventRecord, DeploymentJobRecord, DeploymentJobState, DeploymentRecord, DeploymentState, ModelRegistryRecord, ServiceRecord
 from tiger_cloud.registry import InvalidTransition
 from tiger_cloud.host_capacity import HostCapacityReport, ModelPlacementRequest, PlacementDecision
 
@@ -31,6 +31,7 @@ class ServiceRow(Base):
 
 class DeploymentRow(Base):
     __tablename__ = "cloud_deployments"
+    __table_args__ = (UniqueConstraint("deployment_id", "tenant_id", name="uq_cloud_deployments_id_tenant"),)
 
     deployment_id: Mapped[str] = mapped_column(String(128), primary_key=True)
     tenant_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True, default="default")
@@ -42,6 +43,33 @@ class DeploymentRow(Base):
     state: Mapped[str] = mapped_column(String(32), nullable=False)
     revision: Mapped[str | None] = mapped_column(String(128))
     message: Mapped[str | None] = mapped_column(String(2048))
+
+
+class DeploymentJobRow(Base):
+    __tablename__ = "cloud_deployment_jobs"
+    __table_args__ = (
+        UniqueConstraint("job_id", "tenant_id", name="uq_cloud_deployment_jobs_id_tenant"),
+        ForeignKeyConstraint(
+            ["deployment_id", "tenant_id"],
+            ["cloud_deployments.deployment_id", "cloud_deployments.tenant_id"],
+            ondelete="RESTRICT",
+        ),
+        Index("ix_cloud_deployment_jobs_claim", "tenant_id", "state", "created_at"),
+        Index("ix_cloud_deployment_jobs_lease", "state", "lease_expires_at"),
+    )
+
+    job_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    deployment_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    state: Mapped[str] = mapped_column(String(24), nullable=False, default="queued")
+    attempt_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    max_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
+    lease_owner: Mapped[str | None] = mapped_column(String(128))
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    payload: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    result: Mapped[dict | None] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
 class AuditEventRow(Base):
@@ -348,6 +376,140 @@ class SqlAlchemyRepository:
         except IntegrityError as exc:
             raise ValueError("deployment already exists") from exc
         return deployment
+
+    @staticmethod
+    def _deployment_job(row: DeploymentJobRow) -> DeploymentJobRecord:
+        return DeploymentJobRecord(
+            job_id=row.job_id, tenant_id=row.tenant_id, deployment_id=row.deployment_id,
+            state=row.state, attempt_count=row.attempt_count, max_attempts=row.max_attempts,
+            lease_owner=row.lease_owner, lease_expires_at=row.lease_expires_at,
+            payload=row.payload, result=row.result, created_at=row.created_at, updated_at=row.updated_at,
+        )
+
+    def enqueue_deployment_job(
+        self, *, tenant_id: str, deployment_id: str, job_id: str, now: datetime,
+        payload: dict | None = None, max_attempts: int = 3,
+    ) -> DeploymentJobRecord:
+        if not tenant_id or not job_id or not 1 <= max_attempts <= 10:
+            raise ValueError("invalid deployment job request")
+        try:
+            with self.sessions.begin() as session:
+                self._set_tenant(session, tenant_id)
+                deployment = session.scalar(select(DeploymentRow).where(
+                    DeploymentRow.deployment_id == deployment_id,
+                    DeploymentRow.tenant_id == tenant_id,
+                ))
+                if deployment is None:
+                    raise KeyError("deployment not found")
+                row = DeploymentJobRow(
+                    job_id=job_id, tenant_id=tenant_id, deployment_id=deployment_id,
+                    state=DeploymentJobState.QUEUED.value, attempt_count=0,
+                    max_attempts=max_attempts, payload=payload or {}, result=None,
+                    created_at=now, updated_at=now,
+                )
+                session.add(row)
+                session.flush()
+                self._append_audit(session, AuditEventRecord(
+                    tenant_id=tenant_id, event_type="deployment.job_queued",
+                    aggregate_type="deployment", aggregate_id=deployment_id,
+                    details={"job_id": job_id},
+                ))
+                return self._deployment_job(row)
+        except IntegrityError as exc:
+            raise ValueError("deployment job already exists or deployment reference is invalid") from exc
+
+    def list_deployment_jobs(self, *, tenant_id: str, limit: int = 100) -> list[DeploymentJobRecord]:
+        if not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500")
+        with self.sessions() as session:
+            self._set_tenant(session, tenant_id)
+            rows = session.scalars(
+                select(DeploymentJobRow).where(DeploymentJobRow.tenant_id == tenant_id)
+                .order_by(DeploymentJobRow.created_at.desc(), DeploymentJobRow.job_id.desc())
+                .limit(limit)
+            ).all()
+            return [self._deployment_job(row) for row in rows]
+
+    def claim_next_deployment_job(
+        self, *, tenant_id: str, worker_id: str, now: datetime, lease_seconds: int = 60,
+    ) -> DeploymentJobRecord | None:
+        if not tenant_id or not worker_id or not 10 <= lease_seconds <= 3600:
+            raise ValueError("invalid deployment worker claim")
+        with self.sessions.begin() as session:
+            self._set_tenant(session, tenant_id)
+            eligible = or_(
+                DeploymentJobRow.state == DeploymentJobState.QUEUED.value,
+                and_(
+                    DeploymentJobRow.state == DeploymentJobState.RUNNING.value,
+                    DeploymentJobRow.lease_expires_at <= now,
+                ),
+            )
+            row = session.scalar(
+                select(DeploymentJobRow)
+                .where(
+                    DeploymentJobRow.tenant_id == tenant_id,
+                    eligible,
+                    DeploymentJobRow.attempt_count < DeploymentJobRow.max_attempts,
+                )
+                .order_by(DeploymentJobRow.created_at, DeploymentJobRow.job_id)
+                .with_for_update(skip_locked=True)
+                .limit(1)
+            )
+            if row is None:
+                return None
+            row.state = DeploymentJobState.RUNNING.value
+            row.lease_owner = worker_id
+            row.lease_expires_at = self._as_utc(now) + timedelta(seconds=lease_seconds)
+            row.attempt_count += 1
+            row.updated_at = now
+            session.flush()
+            return self._deployment_job(row)
+
+    def renew_deployment_job_lease(
+        self, *, tenant_id: str, job_id: str, worker_id: str, now: datetime, lease_seconds: int = 60,
+    ) -> datetime | None:
+        if not 10 <= lease_seconds <= 3600:
+            raise ValueError("lease must be between 10 and 3600 seconds")
+        with self.sessions.begin() as session:
+            self._set_tenant(session, tenant_id)
+            row = session.scalar(select(DeploymentJobRow).where(
+                DeploymentJobRow.job_id == job_id,
+                DeploymentJobRow.tenant_id == tenant_id,
+            ).with_for_update())
+            if row is None or row.state != DeploymentJobState.RUNNING.value or row.lease_owner != worker_id:
+                return None
+            if row.lease_expires_at is None or self._as_utc(row.lease_expires_at) <= self._as_utc(now):
+                return None
+            row.lease_expires_at = self._as_utc(now) + timedelta(seconds=lease_seconds)
+            row.updated_at = now
+            session.flush()
+            return row.lease_expires_at
+
+    def finish_deployment_job(
+        self, *, tenant_id: str, job_id: str, worker_id: str, success: bool,
+        result: dict | None, now: datetime,
+    ) -> DeploymentJobRecord | None:
+        with self.sessions.begin() as session:
+            self._set_tenant(session, tenant_id)
+            row = session.scalar(select(DeploymentJobRow).where(
+                DeploymentJobRow.job_id == job_id,
+                DeploymentJobRow.tenant_id == tenant_id,
+            ).with_for_update())
+            if row is None or row.state != DeploymentJobState.RUNNING.value or row.lease_owner != worker_id:
+                return None
+            if row.lease_expires_at is None or self._as_utc(row.lease_expires_at) <= self._as_utc(now):
+                return None
+            row.result = result
+            row.state = (
+                DeploymentJobState.SUCCEEDED.value if success
+                else DeploymentJobState.QUEUED.value if row.attempt_count < row.max_attempts
+                else DeploymentJobState.FAILED.value
+            )
+            row.lease_owner = None
+            row.lease_expires_at = None
+            row.updated_at = now
+            session.flush()
+            return self._deployment_job(row)
 
     def list_deployments(self, tenant_id: str = "default") -> list[DeploymentRecord]:
         with self.sessions() as session:
