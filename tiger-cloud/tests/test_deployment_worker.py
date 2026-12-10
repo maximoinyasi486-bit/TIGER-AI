@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import threading
 
 import pytest
 
@@ -94,3 +95,50 @@ def test_worker_rejects_unbounded_lease(repository):
             executor=lambda _job: {},
             lease_seconds=99999,
         )
+
+
+def test_worker_renews_lease_during_long_running_execution(repository, monkeypatch):
+    enqueue(repository)
+    renewals = []
+    original = repository.renew_deployment_job_lease
+
+    def record_renewal(**kwargs):
+        renewed = original(**kwargs)
+        renewals.append(renewed)
+        return renewed
+
+    monkeypatch.setattr(repository, "renew_deployment_job_lease", record_renewal)
+    started = threading.Event()
+
+    def slow_executor(_job):
+        started.set()
+        threading.Event().wait(3.6)
+        return {"completed": True}
+
+    worker = DeploymentWorker(
+        repository,
+        tenant_id="tenant-a",
+        worker_id="worker-a",
+        executor=slow_executor,
+        lease_seconds=10,
+    )
+    result = worker.run_once()
+
+    assert started.is_set()
+    assert renewals and renewals[0] is not None
+    assert result.state.value == "succeeded"
+
+
+def test_worker_does_not_finish_after_lease_is_lost(repository, monkeypatch):
+    enqueue(repository)
+    monkeypatch.setattr(repository, "renew_deployment_job_lease", lambda **_kwargs: None)
+    worker = DeploymentWorker(
+        repository,
+        tenant_id="tenant-a",
+        worker_id="worker-a",
+        executor=lambda _job: {"completed": True},
+        lease_seconds=10,
+    )
+    # Force the renewal interval to be immediate for a deterministic fencing test.
+    monkeypatch.setattr("tiger_cloud.deployment_worker.threading.Event.wait", lambda self, _timeout=None: (self.set() or False))
+    assert worker.run_once() is None
