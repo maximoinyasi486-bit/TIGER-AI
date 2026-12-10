@@ -14,7 +14,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from sqlalchemy import MetaData, create_engine, inspect, select
+from sqlalchemy import MetaData, create_engine, func, inspect, select
 
 
 def sqlite_integrity(path: Path) -> None:
@@ -83,9 +83,7 @@ def migrate(source: Path, target_url: str, label: str) -> dict:
         with target_engine.connect() as dst:
             for table_name, expected in counts.items():
                 table = target_meta.tables[table_name]
-                actual = dst.execute(select(table).with_only_columns(
-                    __import__("sqlalchemy").func.count()
-                )).scalar_one()
+                actual = dst.execute(select(func.count()).select_from(table)).scalar_one()
                 if actual != expected:
                     raise RuntimeError(
                         f"Row count mismatch for {label}.{table_name}: "
