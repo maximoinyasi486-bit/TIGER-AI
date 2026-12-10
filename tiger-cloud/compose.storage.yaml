@@ -41,20 +41,30 @@ services:
     command:
       - |
         until mc alias set tiger http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"; do sleep 2; done
-        mc mb --ignore-existing "tiger/tiger-cloud"
-        mc version enable "tiger/tiger-cloud"
-        mc encrypt set sse-s3 "tiger/tiger-cloud"
+        mc mb --ignore-existing "tiger/tiger-cloud-objects"
+        mc mb --ignore-existing "tiger/tiger-cloud-backups"
+        mc version enable "tiger/tiger-cloud-objects"
+        mc version enable "tiger/tiger-cloud-backups"
+        mc encrypt set sse-s3 "tiger/tiger-cloud-objects"
+        mc encrypt set sse-s3 "tiger/tiger-cloud-backups"
         mc admin user info tiger "$$TIGER_CLOUD_OBJECT_ACCESS_KEY_ID" >/dev/null 2>&1 || mc admin user add tiger "$$TIGER_CLOUD_OBJECT_ACCESS_KEY_ID" "$$TIGER_CLOUD_OBJECT_SECRET_ACCESS_KEY"
         mc admin policy info tiger tiger-cloud-app >/dev/null 2>&1 || mc admin policy create tiger tiger-cloud-app /policies/tiger-cloud-policy.json
         mc admin policy attach tiger tiger-cloud-app --user "$$TIGER_CLOUD_OBJECT_ACCESS_KEY_ID"
+        mc admin user info tiger "$$TIGER_CLOUD_BACKUP_ACCESS_KEY_ID" >/dev/null 2>&1 || mc admin user add tiger "$$TIGER_CLOUD_BACKUP_ACCESS_KEY_ID" "$$TIGER_CLOUD_BACKUP_SECRET_ACCESS_KEY"
+        mc admin policy info tiger tiger-cloud-backup >/dev/null 2>&1 || mc admin policy create tiger tiger-cloud-backup /policies/tiger-cloud-backup-policy.json
+        mc admin policy attach tiger tiger-cloud-backup --user "$$TIGER_CLOUD_BACKUP_ACCESS_KEY_ID"
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD}
-      TIGER_CLOUD_OBJECT_BUCKET: tiger-cloud
+      TIGER_CLOUD_OBJECT_BUCKET: tiger-cloud-objects
+      TIGER_CLOUD_BACKUP_BUCKET: tiger-cloud-backups-backups
       TIGER_CLOUD_OBJECT_ACCESS_KEY_ID: ${TIGER_CLOUD_OBJECT_ACCESS_KEY_ID:?Set bucket-scoped access key}
-      TIGER_CLOUD_OBJECT_SECRET_ACCESS_KEY: ${TIGER_CLOUD_OBJECT_SECRET_ACCESS_KEY:?Set bucket-scoped secret}
+      TIGER_CLOUD_OBJECT_SECRET_ACCESS_KEY: ${TIGER_CLOUD_OBJECT_SECRET_ACCESS_KEY:?Set application bucket secret}
+      TIGER_CLOUD_BACKUP_ACCESS_KEY_ID: ${TIGER_CLOUD_BACKUP_ACCESS_KEY_ID:?Set backup bucket access key}
+      TIGER_CLOUD_BACKUP_SECRET_ACCESS_KEY: ${TIGER_CLOUD_BACKUP_SECRET_ACCESS_KEY:?Set backup bucket secret}
     volumes:
       - ./minio/tiger-cloud-policy.json:/policies/tiger-cloud-policy.json:ro
+      - ./minio/tiger-cloud-backup-policy.json:/policies/tiger-cloud-backup-policy.json:ro
     networks: [tiger_private]
     restart: "no"
 
@@ -68,7 +78,7 @@ services:
       TIGER_CLOUD_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-tiger_cloud}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-tiger_cloud}
       TIGER_CLOUD_OBJECT_ENDPOINT_URL: http://minio:9000
       TIGER_CLOUD_OBJECT_REGION: us-east-1
-      TIGER_CLOUD_OBJECT_BUCKET: ${TIGER_CLOUD_OBJECT_BUCKET:-tiger-cloud}
+      TIGER_CLOUD_OBJECT_BUCKET: tiger-cloud-objects
       TIGER_CLOUD_BACKUP_BUCKET: tiger-cloud
       TIGER_CLOUD_OBJECT_ADDRESSING_STYLE: path
     depends_on:
@@ -92,8 +102,10 @@ services:
       TIGER_CLOUD_OBJECT_ENDPOINT_URL: http://minio:9000
       TIGER_CLOUD_OBJECT_REGION: us-east-1
       TIGER_CLOUD_OBJECT_BUCKET: ${TIGER_CLOUD_OBJECT_BUCKET:-tiger-cloud}
-      TIGER_CLOUD_BACKUP_BUCKET: ${TIGER_CLOUD_OBJECT_BUCKET:-tiger-cloud}
+      TIGER_CLOUD_BACKUP_BUCKET: tiger-cloud-backups
       TIGER_CLOUD_OBJECT_ADDRESSING_STYLE: path
+      TIGER_CLOUD_OBJECT_ACCESS_KEY_ID: ${TIGER_CLOUD_BACKUP_ACCESS_KEY_ID}
+      TIGER_CLOUD_OBJECT_SECRET_ACCESS_KEY: ${TIGER_CLOUD_BACKUP_SECRET_ACCESS_KEY}
       TIGER_CLOUD_BACKUP_TENANT_ID: ${TIGER_CLOUD_BACKUP_TENANT_ID:?Set TIGER_CLOUD_BACKUP_TENANT_ID}
       TIGER_CLOUD_BACKUP_RETENTION_DAYS: ${TIGER_CLOUD_BACKUP_RETENTION_DAYS:-30}
       TIGER_CLOUD_BACKUP_HOUR_UTC: ${TIGER_CLOUD_BACKUP_HOUR_UTC:-2}
