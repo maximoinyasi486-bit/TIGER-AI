@@ -543,3 +543,11 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Push validation [run 48484826851](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48484826851) completed successfully.
 - [x] Both runs passed PostgreSQL service startup, dependency installation, Alembic migrations (including append-only audit trigger), all TIGER CLOUD tests (including PostgreSQL mutation-rejection tests), and Docker image build.
 - [ ] Production database roles/row-level security and automated backup/restore drill remain outstanding; no production deployment or live model inference is claimed.
+
+
+### TIGER CLOUD PostgreSQL row-level security verification — 2026-12-10
+- [x] Added forced row-level security policies for services, deployments and audit events; SQL transactions set a tenant-local PostgreSQL context while retaining explicit tenant filters.
+- [x] Added PostgreSQL integration coverage using a non-owner, NOBYPASSRLS test role to prove tenant A cannot query tenant B rows.
+- [x] First CI attempt exposed an SQLite portability regression (PostgreSQL-only set_config was called on SQLite); fixed by applying the tenant session setting only on PostgreSQL.
+- [x] Final PR run [48485266637](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48485266637) and push run [48485260067](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48485260067) both passed: **23 tests, 1 warning**, PostgreSQL migrations, RLS/append-only integration tests and Docker image build.
+- [ ] Production role provisioning, backup/restore drill and live deployment/inference are not yet complete.
