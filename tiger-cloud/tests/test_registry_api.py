@@ -45,7 +45,7 @@ def test_register_service_and_create_deployment(client):
         headers=headers(),
     )
     assert response.status_code == 201
-    assert response.json()["state"] == "requested"
+    assert response.json()["state"] == "requested"\n    audit = client.get("/api/v1/audit-events", headers=headers())\n    assert audit.status_code == 200\n    assert [event["event_type"] for event in audit.json()] == ["deployment.created", "service.registered"]
 
 
 def test_deployment_state_machine_rejects_skipped_transition(client):
