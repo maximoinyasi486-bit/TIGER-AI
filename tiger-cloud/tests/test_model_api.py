@@ -36,3 +36,36 @@ def test_model_inference_api_fails_closed_without_runtime(monkeypatch):
         json={"prompt": "hello"},
     )
     assert response.status_code == 503
+
+
+def test_model_health_endpoint_reports_private_runtime_readiness(monkeypatch):
+    class ReachableRuntime(FakeRuntime):
+        def check_health(self):
+            return True
+
+    monkeypatch.setenv("TIGER_CLOUD_TENANT_TOKENS", '{"test-token":"tenant-a"}')
+    monkeypatch.setattr(app_module, "model_runtime", ReachableRuntime())
+    client = TestClient(app_module.app)
+    assert client.get("/api/v1/models/health").status_code == 401
+    response = client.get(
+        "/api/v1/models/health",
+        headers={"Authorization": "Bearer test-token"},
+    )
+    assert response.status_code == 200
+    assert response.json() == {
+        "configured": True, "reachable": True, "status": "ready",
+    }
+
+
+def test_model_health_endpoint_does_not_claim_unconfigured_runtime_is_ready(monkeypatch):
+    monkeypatch.setenv("TIGER_CLOUD_TENANT_TOKENS", '{"test-token":"tenant-a"}')
+    monkeypatch.setattr(app_module, "model_runtime", None)
+    client = TestClient(app_module.app)
+    response = client.get(
+        "/api/v1/models/health",
+        headers={"Authorization": "Bearer test-token"},
+    )
+    assert response.status_code == 200
+    assert response.json() == {
+        "configured": False, "reachable": False, "status": "not_configured",
+    }
