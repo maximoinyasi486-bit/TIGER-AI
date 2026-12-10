@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from datetime import datetime
+import hashlib
+import json
 from contextlib import contextmanager
 
 from sqlalchemy import JSON, DateTime, ForeignKey, String, create_engine, func, select, text
@@ -71,6 +73,8 @@ class AuditEventRow(Base):
     aggregate_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     details: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    previous_hash: Mapped[str | None] = mapped_column(String(64))
+    event_hash: Mapped[str | None] = mapped_column(String(64), index=True)
 
 
 class SqlAlchemyRepository:
@@ -100,6 +104,7 @@ class SqlAlchemyRepository:
         with self.sessions.begin() as session:
             if self.engine.dialect.name == "postgresql":
                 session.execute(text("SELECT set_config('app.tenant_id', :tenant_id, true)"), {"tenant_id": tenant_id})
+                session.execute(text("SELECT pg_advisory_xact_lock(hashtext(:tenant_id))"), {"tenant_id": tenant_id})
             yield session
 
     @contextmanager
@@ -211,10 +216,37 @@ class SqlAlchemyRepository:
             aggregate_id=row.aggregate_id,
             occurred_at=row.occurred_at,
             details=row.details,
+            previous_hash=row.previous_hash,
+            event_hash=row.event_hash,
         )
 
     @staticmethod
-    def _append_audit(session, event: AuditEventRecord) -> None:
+    def _audit_hash(event: AuditEventRecord, previous_hash: str | None) -> str:
+        payload = {
+            "tenant_id": event.tenant_id,
+            "event_id": event.event_id,
+            "event_type": event.event_type,
+            "aggregate_type": event.aggregate_type,
+            "aggregate_id": event.aggregate_id,
+            "occurred_at": event.occurred_at.isoformat(),
+            "details": event.details,
+            "previous_hash": previous_hash,
+        }
+        canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+    def _append_audit(self, session, event: AuditEventRecord) -> None:
+        latest = session.scalar(
+            select(AuditEventRow)
+            .where(AuditEventRow.tenant_id == event.tenant_id)
+            .order_by(AuditEventRow.occurred_at.desc(), AuditEventRow.event_id.desc())
+            .limit(1)
+        )
+        previous_hash = latest.event_hash if latest else None
+        event = event.model_copy(update={
+            "previous_hash": previous_hash,
+            "event_hash": self._audit_hash(event, previous_hash),
+        })
         session.add(AuditEventRow(**event.model_dump()))
 
     def list_audit_events(self, limit: int = 100, tenant_id: str = "default") -> list[AuditEventRecord]:
@@ -226,11 +258,27 @@ class SqlAlchemyRepository:
             ).all()
             return [self._audit(row) for row in rows]
 
+    def verify_audit_chain(self, tenant_id: str = "default") -> bool:
+        with self._tenant_session(tenant_id) as session:
+            rows = session.scalars(
+                select(AuditEventRow).where(AuditEventRow.tenant_id == tenant_id)
+                .order_by(AuditEventRow.occurred_at, AuditEventRow.event_id)
+            ).all()
+            previous_hash = None
+            for row in rows:
+                event = self._audit(row)
+                if event.previous_hash != previous_hash:
+                    return False
+                if not event.event_hash or not __import__("hmac").compare_digest(
+                    event.event_hash, self._audit_hash(event, previous_hash)
+                ):
+                    return False
+                previous_hash = event.event_hash
+            return True
+
     def register_service(self, service: ServiceRecord, tenant_id: str = "default") -> ServiceRecord:
         try:
             with self._tenant_transaction(tenant_id) as session:
-                if self.engine.dialect.name == "postgresql":
-                    session.execute(text("SELECT pg_advisory_xact_lock(hashtext(:tenant_id))"), {"tenant_id": tenant_id})
                 current_count = session.scalar(select(func.count()).select_from(ServiceRow).where(ServiceRow.tenant_id == tenant_id))
                 check_service_quota(tenant_id, current_count or 0)
                 service = service.model_copy(update={"tenant_id": tenant_id})
