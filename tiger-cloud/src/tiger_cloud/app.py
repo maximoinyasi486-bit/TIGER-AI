@@ -1,4 +1,6 @@
-"""TIGER CLOUD control-plane API (initial service registry)."""
+"""TIGER CLOUD control-plane API."""
+
+import os
 
 from fastapi import Depends, FastAPI, HTTPException, status
 from pydantic import BaseModel, Field
@@ -6,7 +8,12 @@ from pydantic import BaseModel, Field
 from tiger_cloud import __version__
 from tiger_cloud.domain import DeploymentRecord, DeploymentState, ServiceRecord
 from tiger_cloud.registry import InvalidTransition, registry
+from tiger_cloud.repository import CloudRepository
+from tiger_cloud.sql_repository import SqlAlchemyRepository
 from tiger_cloud.security import require_control_token
+
+database_url = os.getenv("TIGER_CLOUD_DATABASE_URL")
+repository: CloudRepository = SqlAlchemyRepository(database_url) if database_url else registry
 
 app = FastAPI(
     title="TIGER CLOUD Control Plane",
@@ -45,7 +52,7 @@ def api_root() -> dict[str, str]:
 )
 def register_service(service: ServiceRecord) -> ServiceRecord:
     try:
-        return registry.register_service(service)
+        return repository.register_service(service)
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
@@ -57,7 +64,7 @@ def register_service(service: ServiceRecord) -> ServiceRecord:
     tags=["services"],
 )
 def list_services() -> list[ServiceRecord]:
-    return registry.list_services()
+    return repository.list_services()
 
 
 @app.post(
@@ -70,7 +77,7 @@ def list_services() -> list[ServiceRecord]:
 def create_deployment(payload: DeploymentCreate) -> DeploymentRecord:
     deployment = DeploymentRecord(**payload.model_dump())
     try:
-        return registry.create_deployment(deployment)
+        return repository.create_deployment(deployment)
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except KeyError as exc:
@@ -85,7 +92,7 @@ def create_deployment(payload: DeploymentCreate) -> DeploymentRecord:
 )
 def transition_deployment(deployment_id: str, payload: DeploymentTransition) -> DeploymentRecord:
     try:
-        return registry.transition(deployment_id, payload.state)
+        return repository.transition(deployment_id, payload.state)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except InvalidTransition as exc:
