@@ -16,6 +16,7 @@ from sqlalchemy import create_engine, text as sql_text
 from .auth import UserRecord, require_user
 from .openai_compatible import OpenAICompatibleProvider
 from .object_storage import ObjectStorageNotConfigured, S3ObjectStorage
+from .database import connect_database
 
 router = APIRouter(prefix="/cloud", tags=["cloud"])
 def require_active_user(request: Request, user: UserRecord = Depends(require_user)) -> UserRecord:
@@ -32,13 +33,10 @@ def _db_path() -> str:
     base = os.getenv("TIGER_AI_DATABASE_PATH", "data/tiger_ai.sqlite3")
     return str(Path(base).with_name("tiger_cloud_control.sqlite3"))
 def _connect():
-    path = _db_path()
-    Path(path).parent.mkdir(parents=True, exist_ok=True)
-    db = sqlite3.connect(path, timeout=10)
-    db.row_factory = sqlite3.Row
-    db.execute("PRAGMA journal_mode=WAL")
-    db.execute("PRAGMA foreign_keys=ON")
-    return db
+    postgres_url = (os.getenv("TIGER_CLOUD_POSTGRES_URL") or os.getenv("TIGER_CLOUD_DATABASE_URL") or "").strip()
+    if postgres_url:
+        return connect_database(postgres_url)
+    return connect_database(_db_path())
 def _init():
     with _connect() as db:
         db.execute("""CREATE TABLE IF NOT EXISTS gpu_workers(
@@ -56,7 +54,7 @@ def _init():
         if "error_text" not in cols: db.execute("ALTER TABLE model_deployments ADD COLUMN error_text TEXT")
         db.execute("CREATE INDEX IF NOT EXISTS idx_model_deployments_workspace ON model_deployments(workspace_id,created_at)")
 def _database_url() -> str:
-    return (os.getenv("TIGER_CLOUD_DATABASE_URL") or os.getenv("DATABASE_URL") or "").strip()
+    return (os.getenv("TIGER_CLOUD_POSTGRES_URL") or os.getenv("TIGER_CLOUD_DATABASE_URL") or os.getenv("DATABASE_URL") or "").strip()
 
 def _postgres_connectivity() -> str:
     """Probe the configured PostgreSQL target without implying the app uses it."""
