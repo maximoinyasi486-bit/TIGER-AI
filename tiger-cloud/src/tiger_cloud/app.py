@@ -652,46 +652,48 @@ async def put_storage_object(
 
 
 def _put_storage_object_sync(tenant_id: str, object_key: str, body: bytes, content_type: str) -> dict:
-    """Run object accounting and storage mutation under a per-object database lock."""
-    usage = getattr(repository, "get_storage_usage", None)
+    """Run object accounting and storage mutation under tenant and object locks."""
     reserve = getattr(repository, "reserve_storage_bytes", None)
     release = getattr(repository, "release_storage_bytes", None)
-    lock = getattr(repository, "storage_object_lock", None)
-    if not all(callable(method) for method in (usage, reserve, release, lock)):
+    tenant_lock = getattr(repository, "storage_tenant_lock", None)
+    object_lock = getattr(repository, "storage_object_lock", None)
+    if not all(callable(method) for method in (reserve, release, tenant_lock, object_lock)):
         raise HTTPException(status_code=503, detail="Durable tenant storage accounting and locking are unavailable")
     scoped_key = tenant_id + "/" + object_key
-    with lock(tenant_id=tenant_id, object_key=object_key):
-        try:
-            previous = object_store.get(scoped_key)
-            previous_size = len(previous.body)
-        except FileNotFoundError:
-            previous_size = 0
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail="Invalid object key") from exc
-        new_size = len(body)
-        delta = new_size - previous_size
-        if delta > 0:
-            accepted = reserve(
-                tenant_id=tenant_id, delta_bytes=delta,
-                quota_bytes=tenant_storage_quota_bytes(), now=datetime.now(timezone.utc),
-            )
-            if not accepted:
-                raise HTTPException(status_code=413, detail="Tenant storage quota exceeded")
-        try:
-            stored = object_store.put(
-                scoped_key, body, content_type=content_type, metadata={"tenant_id": tenant_id},
-            )
-        except (TypeError, ValueError) as exc:
+    with tenant_lock(tenant_id=tenant_id):
+        with object_lock(tenant_id=tenant_id, object_key=object_key):
+            try:
+                previous = object_store.get(scoped_key)
+                previous_size = len(previous.body)
+            except FileNotFoundError:
+                previous_size = 0
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail="Invalid object key") from exc
+            new_size = len(body)
+            delta = new_size - previous_size
             if delta > 0:
-                release(tenant_id=tenant_id, size_bytes=delta, now=datetime.now(timezone.utc))
-            raise HTTPException(status_code=400, detail="Invalid object key or metadata") from exc
-        except Exception:
-            if delta > 0:
-                release(tenant_id=tenant_id, size_bytes=delta, now=datetime.now(timezone.utc))
-            raise
-        if delta < 0:
-            release(tenant_id=tenant_id, size_bytes=-delta, now=datetime.now(timezone.utc))
-        return {"key": object_key, "size_bytes": len(stored.body), "content_type": stored.content_type}
+                accepted = reserve(
+                    tenant_id=tenant_id, delta_bytes=delta,
+                    quota_bytes=tenant_storage_quota_bytes(), now=datetime.now(timezone.utc),
+                    lock_held=True,
+                )
+                if not accepted:
+                    raise HTTPException(status_code=413, detail="Tenant storage quota exceeded")
+            try:
+                stored = object_store.put(
+                    scoped_key, body, content_type=content_type, metadata={"tenant_id": tenant_id},
+                )
+            except (TypeError, ValueError) as exc:
+                if delta > 0:
+                    release(tenant_id=tenant_id, size_bytes=delta, now=datetime.now(timezone.utc), lock_held=True)
+                raise HTTPException(status_code=400, detail="Invalid object key or metadata") from exc
+            except Exception:
+                if delta > 0:
+                    release(tenant_id=tenant_id, size_bytes=delta, now=datetime.now(timezone.utc), lock_held=True)
+                raise
+            if delta < 0:
+                release(tenant_id=tenant_id, size_bytes=-delta, now=datetime.now(timezone.utc), lock_held=True)
+            return {"key": object_key, "size_bytes": len(stored.body), "content_type": stored.content_type}
 
 
 
@@ -724,21 +726,24 @@ async def delete_storage_object(
 
 
 def _delete_storage_object_sync(tenant_id: str, object_key: str) -> dict[str, bool]:
+    tenant_lock = getattr(repository, "storage_tenant_lock", None)
+    object_lock = getattr(repository, "storage_object_lock", None)
     release = getattr(repository, "release_storage_bytes", None)
-    lock = getattr(repository, "storage_object_lock", None)
-    if not callable(release) or not callable(lock):
+    if not callable(tenant_lock) or not callable(object_lock) or not callable(release):
         raise HTTPException(status_code=503, detail="Durable tenant storage accounting and locking are unavailable")
     scoped_key = tenant_id + "/" + object_key
-    with lock(tenant_id=tenant_id, object_key=object_key):
-        try:
-            stored = object_store.get(scoped_key)
-            object_store.delete(scoped_key)
-            release(tenant_id=tenant_id, size_bytes=len(stored.body), now=datetime.now(timezone.utc))
-        except FileNotFoundError as exc:
-            raise HTTPException(status_code=404, detail="Object not found") from exc
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail="Invalid object key") from exc
+    with tenant_lock(tenant_id=tenant_id):
+        with object_lock(tenant_id=tenant_id, object_key=object_key):
+            try:
+                stored = object_store.get(scoped_key)
+                object_store.delete(scoped_key)
+                release(tenant_id=tenant_id, size_bytes=len(stored.body), now=datetime.now(timezone.utc), lock_held=True)
+            except FileNotFoundError as exc:
+                raise HTTPException(status_code=404, detail="Object not found") from exc
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail="Invalid object key") from exc
     return {"deleted": True}
+
 
 
 @app.get("/api/v1/storage/objects", tags=["storage"])
@@ -768,6 +773,44 @@ def list_storage_objects(
             for item in items if item.key.startswith(tenant_prefix)
         ],
         "next_cursor": next_cursor,
+    }
+
+
+@app.post("/api/v1/storage/reconcile", tags=["storage"])
+def reconcile_storage_usage(tenant_id: str = Depends(require_tenant_id)) -> dict:
+    """Rebuild the tenant quota counter from object inventory while mutations are locked."""
+    tenant_lock = getattr(repository, "storage_tenant_lock", None)
+    setter = getattr(repository, "set_storage_usage", None)
+    listing = getattr(object_store, "list_objects", None)
+    if not all(callable(method) for method in (tenant_lock, setter, listing)):
+        raise HTTPException(status_code=503, detail="Durable storage reconciliation is unavailable")
+    prefix = tenant_id + "/"
+    total_bytes = 0
+    object_count = 0
+    cursor = None
+    try:
+        with tenant_lock(tenant_id=tenant_id):
+            while True:
+                items, cursor = listing(prefix, limit=500, continuation_token=cursor)
+                for item in items:
+                    if item.key.startswith(prefix):
+                        total_bytes += item.size_bytes
+                        object_count += 1
+                if cursor is None:
+                    break
+            setter(
+                tenant_id=tenant_id, used_bytes=total_bytes,
+                now=datetime.now(timezone.utc), lock_held=True,
+            )
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail="Storage inventory could not be reconciled") from exc
+    quota = tenant_storage_quota_bytes()
+    return {
+        "reconciled": True,
+        "objects_count": object_count,
+        "used_bytes": total_bytes,
+        "quota_bytes": quota,
+        "quota_exceeded": total_bytes > quota,
     }
 
 
