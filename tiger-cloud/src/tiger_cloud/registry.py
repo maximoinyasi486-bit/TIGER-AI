@@ -6,7 +6,7 @@ replace this development adapter without changing API contracts.
 
 from threading import RLock
 
-from tiger_cloud.domain import DeploymentRecord, DeploymentState, ServiceRecord
+from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, ServiceRecord
 from tiger_cloud.repository import CloudRepository
 
 
@@ -27,7 +27,7 @@ class InMemoryRegistry(CloudRepository):
 
     def __init__(self) -> None:
         self._services: dict[str, ServiceRecord] = {}
-        self._deployments: dict[str, DeploymentRecord] = {}
+        self._deployments: dict[str, DeploymentRecord] = {}\n        self._audit_events: list[AuditEventRecord] = []
         self._lock = RLock()
 
     def register_service(self, service: ServiceRecord) -> ServiceRecord:
@@ -67,3 +67,4 @@ class InMemoryRegistry(CloudRepository):
 
 
 registry = InMemoryRegistry()
+\n    def list_audit_events(self, limit: int = 100) -> list[AuditEventRecord]:\n        with self._lock:\n            return list(reversed(self._audit_events[-limit:]))\n
