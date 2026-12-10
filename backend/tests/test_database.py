@@ -1,10 +1,11 @@
 import os
+from datetime import datetime, timezone
 
 import pytest
 
 from backend.app.database import _translate_sql, connect_database
 from backend.app.task_store import SQLiteTaskStore
-from backend.app.tasking import TaskRecord
+from backend.app.tasking import TaskRecord, TaskStatus, transition_task
 
 
 def test_sqlite_connection_compatibility(tmp_path):
@@ -48,9 +49,23 @@ def test_postgres_task_store_and_cloud_control_plane_runtime(monkeypatch):
 
     task = TaskRecord(goal="verify PostgreSQL task queue")
     store.create(task, user_id, workspace_id)
+    assert store.get(task.task_id, user_id, workspace_id).goal == task.goal
+    checkpoint = store.create_checkpoint(
+        task.task_id, user_id, workspace_id, {"phase": "created"},
+        datetime.now(timezone.utc),
+    )
+    assert store.latest_checkpoint(task.task_id, user_id, workspace_id).checkpoint_id == checkpoint.checkpoint_id
     claimed = store.claim_next_task("postgres-ci-worker")
     assert claimed is not None
-    assert claimed.status.value == "planning"
+    assert claimed.status == TaskStatus.PLANNING
+    running = transition_task(claimed, TaskStatus.RUNNING)
+    store.update_leased(running, "task.started", user_id, workspace_id, "postgres-ci-worker")
+    assert store.heartbeat_task(task.task_id, "postgres-ci-worker")
+    completed = transition_task(running, TaskStatus.SUCCEEDED)
+    store.update_leased(completed, "task.completed", user_id, workspace_id, "postgres-ci-worker")
+    assert store.get(task.task_id, user_id, workspace_id).status == TaskStatus.SUCCEEDED
+    event_page = store.events(task.task_id, user_id, workspace_id)
+    assert any(event["event_type"] == "task.completed" for event in event_page["events"])
 
     monkeypatch.setenv("TIGER_CLOUD_POSTGRES_URL", url)
     from backend.app import cloud
