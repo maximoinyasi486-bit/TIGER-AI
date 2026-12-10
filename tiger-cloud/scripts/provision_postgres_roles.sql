@@ -70,3 +70,8 @@ GRANT SELECT, INSERT, UPDATE ON TABLE cloud_deployment_jobs TO tiger_cloud_app;
 GRANT SELECT, INSERT ON TABLE cloud_deployment_attestations TO tiger_cloud_app;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO tiger_cloud_backup;
 GRANT SELECT ON ALL SEQUENCES IN SCHEMA public TO tiger_cloud_backup;
+-- Future objects created by the application owner remain readable by the backup role.
+ALTER DEFAULT PRIVILEGES FOR ROLE tiger_cloud_owner IN SCHEMA public
+    GRANT SELECT ON TABLES TO tiger_cloud_backup;
+ALTER DEFAULT PRIVILEGES FOR ROLE tiger_cloud_owner IN SCHEMA public
+    GRANT SELECT ON SEQUENCES TO tiger_cloud_backup;

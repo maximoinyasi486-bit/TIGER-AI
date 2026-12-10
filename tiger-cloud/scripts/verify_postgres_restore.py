@@ -19,7 +19,8 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 REQUIRED_TABLES = {
     "cloud_services", "cloud_deployments", "cloud_audit_events", "alembic_version", "cloud_users",
     "cloud_workspaces", "cloud_tasks", "cloud_task_events", "cloud_checkpoints",
-    "cloud_approvals", "cloud_models",
+    "cloud_approvals", "cloud_models", "cloud_model_hosts", "cloud_model_reservations",
+    "cloud_storage_usage", "cloud_deployment_jobs", "cloud_deployment_attestations",
 }
 
 
