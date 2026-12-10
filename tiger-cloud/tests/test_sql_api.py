@@ -219,3 +219,35 @@ def test_sql_audit_hash_chain_detects_modified_event(tmp_path):
         assert repository.verify_audit_chain("tenant-b") is True
     finally:
         repository.close()
+
+
+def test_postgres_audit_table_rejects_update_and_delete():
+    import os
+    import pytest
+    from sqlalchemy import create_engine, text
+
+    database_url = os.getenv("TIGER_CLOUD_TEST_DATABASE_URL")
+    if not database_url:
+        pytest.skip("PostgreSQL integration database is not configured")
+    repository = SqlAlchemyRepository(database_url)
+    engine = create_engine(database_url)
+    event_id = None
+    try:
+        repository.register_service(ServiceRecord(service_id="append-only-audit", name="Append only"), tenant_id="tenant-audit")
+        event_id = repository.list_audit_events(tenant_id="tenant-audit")[0].event_id
+        with pytest.raises(Exception):
+            with engine.begin() as connection:
+                connection.execute(
+                    text("UPDATE cloud_audit_events SET event_type = 'tampered' WHERE event_id = :event_id"),
+                    {"event_id": event_id},
+                )
+        with pytest.raises(Exception):
+            with engine.begin() as connection:
+                connection.execute(
+                    text("DELETE FROM cloud_audit_events WHERE event_id = :event_id"),
+                    {"event_id": event_id},
+                )
+        assert repository.verify_audit_chain("tenant-audit") is True
+    finally:
+        repository.close()
+        engine.dispose()
