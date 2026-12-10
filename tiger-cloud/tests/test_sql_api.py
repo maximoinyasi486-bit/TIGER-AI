@@ -1,7 +1,8 @@
 import tiger_cloud.app as app_module
 from fastapi.testclient import TestClient
 
-from tiger_cloud.domain import ServiceRecord\nfrom tiger_cloud.sql_repository import SqlAlchemyRepository
+from tiger_cloud.domain import ServiceRecord
+from tiger_cloud.sql_repository import SqlAlchemyRepository
 
 
 def test_api_uses_configured_durable_repository(monkeypatch, tmp_path):
