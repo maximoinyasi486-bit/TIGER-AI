@@ -17,7 +17,7 @@ def test_versioned_api_root():
     assert response.status_code == 200
     assert response.json()["name"] == "TIGER CLOUD API"
 
-\n\ndef test_readiness_requires_authentication_configuration(client, monkeypatch):
+\n\ndef test_readiness_requires_authentication_configuration(monkeypatch):
     monkeypatch.delenv("TIGER_CLOUD_API_TOKEN", raising=False)
     response = client.get("/ready")
     assert response.status_code == 503
