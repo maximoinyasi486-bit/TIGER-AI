@@ -24,7 +24,7 @@ Percentages are calculated from verified atomic acceptance criteria, not from th
 | C1.5 Deployment state machine | Validated transitions, idempotency, concurrency control, terminal-state protection and recovery | PARTIAL — lifecycle transitions and invalid/terminal transition tests exist; execution/recovery integration remains |
 | C1.6 Tenant and ownership boundary | Every record/action scoped to tenant/workspace; cross-tenant denial tests | VERIFIED-CI for control-plane SQL records — tenant identity derives from matched credentials, repository queries are tenant-filtered, PostgreSQL RLS is forced on services/deployments/audit events, and cross-tenant denial tests run in PostgreSQL CI; independent authorization review and production-role verification remain |
 | C1.7 Quotas, admission and scheduler | CPU/RAM/GPU/disk/job/time limits; capacity admission; fair bounded scheduling; overload rejection | NOT-STARTED |
-| C1.8 Audit and config validation | Actor/action/resource audit, safe config schema, secret redaction, tamper controls and negative tests | PARTIAL — mutation audit records and authenticated read endpoint exist; tenant scope and tamper resistance remain |
+| C1.8 Audit and config validation | Actor/action/resource audit, safe config schema, secret redaction, tamper controls and negative tests | PARTIAL — tenant-scoped mutation audit, monotonic SHA-256 hash chain, verification API and PostgreSQL append-only trigger; external chain anchoring and privileged-host tamper resistance remain |
 
 **C1 exit evidence:** authenticated node/service registration and heartbeat, lifecycle integration tests, tenant isolation, quota/scheduler enforcement, audit/config tests and recovery tests.
 
@@ -35,8 +35,8 @@ Percentages are calculated from verified atomic acceptance criteria, not from th
 | C2.1 Repository abstraction | Stable repository contracts with independent adapters and contract tests | VERIFIED-CI — repository interface and SQL adapter are recorded |
 | C2.2 PostgreSQL adapter | Production PostgreSQL schema, transaction semantics, connection handling and integration tests | VERIFIED-CI — PostgreSQL migrations/integration CI evidence recorded; production hosting not verified |
 | C2.3 Schema migrations | Repeatable forward migrations, upgrade tests and safe deployment ordering | VERIFIED-CI — Alembic migration CI evidence recorded |
-| C2.4 Durable object storage | S3-compatible or equivalent object API, metadata, multipart/resumable upload and integrity checks | PARTIAL — S3 adapter supports immutable tenant-prefixed revisions, SHA-256 verification and multipart upload with abort-on-failure; resumable retry orchestration, live bucket and IAM/policy verification remain |
-| C2.5 Tenant data isolation | Tenant-scoped database queries, object prefixes/buckets and cross-tenant denial tests | PARTIAL — PostgreSQL RLS plus API/repository tenant filters and denial tests pass CI; object storage still needs API authorization/IAM policy tests against a live bucket |
+| C2.4 Durable object storage | S3-compatible or equivalent object API, metadata, multipart/resumable upload and integrity checks | PARTIAL — tenant-authenticated upload/download/delete API, immutable S3 revisions, SHA-256 verification and streamed multipart uploads; network retry/resume orchestration, live bucket and IAM/policy verification remain |
+| C2.5 Tenant data isolation | Tenant-scoped database queries, object prefixes/buckets and cross-tenant denial tests | PARTIAL — PostgreSQL RLS, tenant-bound object keys, token-derived API authorization and cross-tenant object denial tests; live bucket IAM/bucket policy verification remains |
 | C2.6 Backup and restore | Automated encrypted backups, retention, point-in-time strategy where supported and clean-target restore drill | PARTIAL — opt-in pg_dump to S3-compatible storage, AES-256 server-side encryption request, SHA-256 verification, explicitly authorized pg_restore and tenant-scoped dry-run-first retention primitive; scheduler, isolated restore drills and RPO/RTO evidence remain |
 | C2.7 Persistence/redeploy safety | Data survives process/container replacement, deployment rollback and node restart | PARTIAL — SQL persistence tests exist; production volume/object durability and destructive live tests do not |
 | C2.8 Storage governance | Quotas, lifecycle/retention, encryption, integrity checks and low-space alerts | NOT-STARTED |
@@ -137,8 +137,8 @@ Percentages are calculated from verified atomic acceptance criteria, not from th
 | Component | Required behavior / acceptance evidence | Initial audit |
 |---|---|---|
 | C9.1 Supported node targets | Document supported user-controlled and approved remote server profiles | NOT-STARTED |
-| C9.2 Secure node agent | Authenticated registration, short-lived credentials, mutual trust and revocation | NOT-STARTED |
-| C9.3 Hardware inventory | Verified CPU architecture/cores, RAM, disk/free space, GPU/VRAM, drivers and network | NOT-STARTED |
+| C9.2 Secure node agent | Authenticated registration, short-lived credentials, mutual trust and revocation | PARTIAL — one-time random per-node token, SHA-256 hash at rest and token-verified heartbeat; mTLS, expiry/rotation/revocation, signed agent package and attestation remain |
+| C9.3 Hardware inventory | Verified CPU architecture/cores, RAM, disk/free space, GPU/VRAM, drivers and network | PARTIAL — node API persists reported CPU/RAM/GPU/VRAM fields; agent-side measured disk/driver/network data and cryptographic hardware attestation remain |
 | C9.4 Resource admission | Reject deployment/model requests that exceed measured capacity | NOT-STARTED |
 | C9.5 Quotas and hard limits | CPU/RAM/disk/GPU/job/time caps, disk watermarks and safe shutdown | NOT-STARTED |
 | C9.6 Node lifecycle | Online/offline/maintenance/draining/decommissioning states and recovery | NOT-STARTED |
