@@ -375,5 +375,21 @@ class SqlAlchemyRepository:
             ).order_by(ModelRow.model_id)).all()
             return [self._model_record(row) for row in rows]
 
+    def update_model(self, model: ModelRegistryRecord) -> ModelRegistryRecord:
+        storage_id = self._model_storage_id(model.model_id, model.tenant_id)
+        with self.sessions.begin() as session:
+            self._set_tenant(session, model.tenant_id)
+            row = session.scalar(select(ModelRow).where(
+                ModelRow.model_id == storage_id,
+                ModelRow.tenant_id == model.tenant_id,
+                ModelRow.public_model_id == model.model_id,
+            ).with_for_update())
+            if row is None:
+                raise KeyError("model not found")
+            row.model_name = model.model_name
+            row.status = model.status
+            session.flush()
+        return model
+
     def close(self) -> None:
         self.engine.dispose()
