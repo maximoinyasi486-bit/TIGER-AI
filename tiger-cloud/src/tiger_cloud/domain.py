@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from enum import StrEnum
 from uuid import uuid4
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class DeploymentState(StrEnum):
@@ -116,10 +116,20 @@ class ModelRegistryRecord(BaseModel):
     context_length: int | None = Field(default=None, ge=1)
     checksum_sha256: str | None = Field(default=None, min_length=64, max_length=64)
     required_ram_mb: int | None = Field(default=None, ge=1)
-    required_vram_mb: int | None = Field(default=None, ge=1)
+    required_vram_mb: int | None = Field(default=None, ge=0)
     capabilities: list[str] = Field(default_factory=list)
     status: str = Field(default="registered", max_length=32)
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+    @field_validator("checksum_sha256")
+    @classmethod
+    def valid_optional_checksum(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        normalized = value.lower()
+        if len(normalized) != 64 or any(char not in "0123456789abcdef" for char in normalized):
+            raise ValueError("checksum_sha256 must be a 64-character hexadecimal SHA-256")
+        return normalized
 
 
 class UserRecord(BaseModel):

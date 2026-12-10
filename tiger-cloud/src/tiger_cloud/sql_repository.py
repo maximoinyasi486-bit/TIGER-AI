@@ -7,7 +7,7 @@ from sqlalchemy import JSON, DateTime, ForeignKey, ForeignKeyConstraint, Integer
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
-from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, ServiceRecord
+from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, ModelRegistryRecord, ServiceRecord
 from tiger_cloud.registry import InvalidTransition
 
 
@@ -232,6 +232,17 @@ class SqlAlchemyRepository:
                                 details=row.details)
 
     @staticmethod
+    def _model(row: ModelRow) -> ModelRegistryRecord:
+        return ModelRegistryRecord(
+            model_id=row.model_id, tenant_id=row.tenant_id, model_name=row.model_name,
+            provider=row.provider, revision=row.revision, license=row.license,
+            model_format=row.model_format, quantization=row.quantization,
+            context_length=row.context_length, checksum_sha256=row.checksum_sha256,
+            required_ram_mb=row.required_ram_mb, required_vram_mb=row.required_vram_mb,
+            capabilities=row.capabilities, status=row.status, created_at=row.created_at,
+        )
+
+    @staticmethod
     def _append_audit(session, event: AuditEventRecord) -> None:
         session.add(AuditEventRow(**event.model_dump()))
 
@@ -319,6 +330,37 @@ class SqlAlchemyRepository:
             ))
             session.flush()
             return self._deployment(row)
+
+    def register_model(self, model: ModelRegistryRecord) -> ModelRegistryRecord:
+        try:
+            with self.sessions.begin() as session:
+                self._set_tenant(session, model.tenant_id)
+                session.add(ModelRow(**model.model_dump()))
+                self._append_audit(session, AuditEventRecord(
+                    tenant_id=model.tenant_id, event_type="model.registered",
+                    aggregate_type="model", aggregate_id=model.model_id,
+                    details={"model_name": model.model_name, "provider": model.provider},
+                ))
+                session.flush()
+        except IntegrityError as exc:
+            raise ValueError("model already exists") from exc
+        return model
+
+    def list_models(self, tenant_id: str = "default") -> list[ModelRegistryRecord]:
+        with self.sessions() as session:
+            self._set_tenant(session, tenant_id)
+            rows = session.scalars(
+                select(ModelRow).where(ModelRow.tenant_id == tenant_id).order_by(ModelRow.model_id)
+            ).all()
+            return [self._model(row) for row in rows]
+
+    def get_model(self, model_id: str, tenant_id: str = "default") -> ModelRegistryRecord | None:
+        with self.sessions() as session:
+            self._set_tenant(session, tenant_id)
+            row = session.scalar(select(ModelRow).where(
+                ModelRow.model_id == model_id, ModelRow.tenant_id == tenant_id,
+            ))
+            return self._model(row) if row else None
 
     def close(self) -> None:
         self.engine.dispose()

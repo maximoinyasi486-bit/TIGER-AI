@@ -572,3 +572,68 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Added object-store tests for round-trip, metadata collision prevention, traversal rejection, private permissions, delete behavior and S3 client contract.
 - [x] Final PR run [48488589574](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48488589574) and push run [48488581883](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48488581883) both passed **36 tests, 1 warning**, PostgreSQL migrations, role provisioning, backup/restore and Docker build.
 - [ ] Object storage is not yet connected to task/model HTTP upload workflows; no live S3 bucket or model inference deployment is claimed.
+
+
+### TIGER CLOUD C3 model runtime foundation — 2026-12-10
+- [x] Added a provider-neutral `ModelRuntime` protocol and OpenAI-compatible adapter for private llama.cpp/Ollama-compatible inference endpoints.
+- [x] Added validated model manifest metadata (license, revision, format, quantization, context, checksum, RAM/VRAM and capabilities) plus incremental SHA-256 verification and resource-aware model selection.
+- [x] Added tenant-authenticated runtime configuration, readiness and bounded inference APIs. Readiness uses a five-second bounded `/v1/models` probe; failures return safe status only. Inference errors are redacted.
+- [x] Added a bounded model artifact cache library: exact HTTPS host allowlist, no redirects, maximum artifact size, free-disk check, streaming checksum verification, atomic private-file installation, explicit deletion and incomplete-download cleanup. No automatic download endpoint is exposed.
+- [x] Initial C3 foundation CI run [48490470580](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48490470580) passed Python tests, PostgreSQL migrations/role provisioning, backup/restore verification and Docker build.
+- [ ] Follow-up CI for readiness and artifact-cache hardening is running on [48490815459](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48490815459) and [48490820886](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48490820886); do not mark the latest commit green until these runs finish.
+- [ ] No model weights have been downloaded, no model server is deployed, and no live inference is claimed. Streaming/cancellation, actual resource measurement, a small coding evaluation set and live target-host smoke tests remain required for C3 exit.
+- [ ] Changes are isolated in PR [#9](https://github.com/maximoinyasi486-bit/TIGER-AI/pull/9), branch `cloud/c3-model-engine`, based on the validated C2 security branch. `main` remains untouched.
+
+
+### C3 streaming and model-cache hardening — 2026-12-10
+- [x] Added streaming inference transport for OpenAI-compatible SSE responses; upstream HTTP resources are closed when the consumer closes/cancels the generator.
+- [x] Added tenant-authenticated `POST /api/v1/models/infer/stream` with bounded request validation, SSE framing, safe error events and no-cache headers.
+- [x] Hardened model artifact cache with aggregate cache quota and atomic exclusive installation (existing model files are never overwritten implicitly); malformed ports and cache exhaustion fail closed.
+- [x] Added deterministic tests for streamed deltas, cancellation cleanup, safe stream errors, SSE authentication, aggregate cache quotas and malformed download URLs.
+- [ ] CI for this latest streaming/cache increment is running on [48491204588](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48491204588) and [48491212896](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48491212896); verify before marking the latest commit green.
+- [ ] Live model deployment, measured resource telemetry, coding evaluation and real inference smoke test remain open.
+
+
+### C3 resource-aware model selection — 2026-12-10
+- [x] Added cgroup-aware host telemetry for effective CPU quota, RAM limit/availability and disk free space; GPU/VRAM is explicitly reported as unknown when no verified GPU probe exists.
+- [x] Added a model-selection helper that uses measured available RAM and only uses VRAM when actually detected; unknown VRAM is treated as zero rather than guessed.
+- [x] Added regression tests for cgroup v2 CPU/RAM limits, disk availability, unknown GPU handling and model selection under measured capacity.
+- [ ] Validation of the latest C3 code commit [f99a008b281143b9566a455a89e8d131163a69f0](https://github.com/maximoinyasi486-bit/TIGER-AI/commit/f99a008b281143b9566a455a89e8d131163a69f0) is running in [48491500588](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48491500588). Do not mark it green before the run completes.
+- [ ] A fixed small coding evaluation set and live inference on a controlled host remain open.
+
+
+### C3 static coding smoke-evaluation set — 2026-12-10
+- [x] Added three deterministic Python coding prompts covering function construction, incremental SHA-256 file hashing and input normalization.
+- [x] Added a static AST evaluator that checks Python syntax, required top-level functions and required imports without executing model-generated source.
+- [x] Added tests for accepted output, missing definitions/imports and syntax failures.
+- [ ] This static check does not prove behavioral correctness. Executable coding tests remain deferred until a disposable, resource-limited sandbox is available.
+- [ ] Full C3 CI validation for the current PR head is running in [48491624126](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48491624126) and [48491630225](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48491630225).
+
+
+### C3 persistent tenant model registry — 2026-12-10
+- [x] Connected the existing `cloud_models` table to the repository protocol and both in-memory and SQLAlchemy adapters.
+- [x] Added authenticated register/list/get model-registry APIs; tenant identity is derived from bearer auth and caller-supplied tenant IDs are overwritten.
+- [x] Added SHA-256 format validation, transactional model-registration audit events and tenant-filtered SQL queries.
+- [x] Added SQLite persistence/API tests and a PostgreSQL least-privilege RLS integration test for model registration and lookup.
+- [x] First CI exposed a test-isolation issue: the PostgreSQL integration database retained a model from an earlier test, so an exact-list assertion was invalid. The test now checks the new unique IDs and cross-tenant invisibility without assuming an empty tenant catalog.
+- [ ] Revalidation after the test correction is running in [48492343698](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48492343698). The earlier run [48492188630](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48492188630) failed only this over-strict assertion (**69 passed, 1 failed**); do not count it as green.
+
+
+### C3 persistent model registry validation — 2026-12-10
+- [x] Corrected the PostgreSQL RLS test to isolate its unique model IDs rather than assume the tenant registry starts empty.
+- [x] Full GitHub Actions run [48492343698](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48492343698) passed: **70 tests passed, 1 warning**, PostgreSQL migrations, least-privilege role provisioning, backup/restore verification and Docker image build.
+- [x] The persistent model registry is now verified through SQLite/API tests and the PostgreSQL least-privilege RLS integration test.
+- [ ] No model weights are installed and no live inference is claimed; target-host deployment and coding smoke tests remain the C3 exit gate.
+
+
+## TIGER CLOUD C3 validation checkpoint — 2026-12-10
+- [x] Added tenant-scoped persistent model registry and authenticated APIs with PostgreSQL RLS and audit events.
+- [x] Added provider-neutral runtime protocol and OpenAI-compatible private runtime adapter, readiness, bounded inference and SSE streaming/cancellation.
+- [x] Added model manifest validation, SHA-256 verification, resource-aware selection, bounded HTTPS artifact cache and cgroup-aware CPU/RAM/disk telemetry.
+- [x] Added static, non-executing coding evaluation and authenticated live smoke-test utility for readiness, chat, coding prompt and SSE.
+- [x] Added isolated self-hosted Compose template with private model/data networks, loopback API binding, resource limits, migrations and least-privilege PostgreSQL roles.
+- [x] CI run [48494284053](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48494284053) passed: test suite, PostgreSQL migrations, least-privilege role provisioning, smoke-test compilation, backup/restore, Docker build and Compose configuration validation.
+- [x] Added four automated tests for the live smoke utility (successful health/chat/coding/SSE path, missing-token fail-closed behavior, unready runtime, and HTTP error redaction).
+- [x] Fixed an SSE fixture line-ending defect discovered by CI. Follow-up CI run [48495252229](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48495252229) passed: **74 tests, 1 warning**, smoke-test compilation, PostgreSQL migration/roles, backup/restore, Docker build and Compose validation.
+- [ ] Live host provisioning, verified model-server image digest, licensed model weights, actual inference and resource/latency measurement remain unverified. C3 exit gate is still open.
+- [ ] No paid compute or inference API was provisioned; main remains unchanged and PR #9 remains draft.

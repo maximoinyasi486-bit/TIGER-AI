@@ -1,0 +1,20 @@
+[
+  {
+    "case_id": "python-function-basics",
+    "prompt": "Write a Python function is_even(value) that returns True when value is even and False otherwise. Return only Python source.",
+    "required_functions": ["is_even"],
+    "required_imports": []
+  },
+  {
+    "case_id": "file-integrity",
+    "prompt": "Write a Python function sha256_file(path) that reads a file incrementally and returns its SHA-256 hex digest. Return only Python source.",
+    "required_functions": ["sha256_file"],
+    "required_imports": ["hashlib"]
+  },
+  {
+    "case_id": "typed-data-transform",
+    "prompt": "Write a Python function normalize_names(names) that strips whitespace, removes empty names, and returns lowercase names. Return only Python source.",
+    "required_functions": ["normalize_names"],
+    "required_imports": []
+  }
+]

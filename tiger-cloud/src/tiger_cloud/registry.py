@@ -1,7 +1,7 @@
 """Thread-safe tenant-scoped in-memory development repository."""
 from threading import RLock
 
-from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, ServiceRecord
+from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, ModelRegistryRecord, ServiceRecord
 from tiger_cloud.repository import CloudRepository
 
 
@@ -24,6 +24,7 @@ class InMemoryRegistry(CloudRepository):
         self._services: dict[str, ServiceRecord] = {}
         self._deployments: dict[str, DeploymentRecord] = {}
         self._audit_events: list[AuditEventRecord] = []
+        self._models: dict[str, ModelRegistryRecord] = {}
         self._lock = RLock()
 
     def register_service(self, service: ServiceRecord) -> ServiceRecord:
@@ -79,6 +80,30 @@ class InMemoryRegistry(CloudRepository):
                 details={"from": current.state.value, "to": target.value},
             ))
             return updated
+
+    def register_model(self, model: ModelRegistryRecord) -> ModelRegistryRecord:
+        with self._lock:
+            if model.model_id in self._models:
+                raise ValueError("model already exists")
+            self._models[model.model_id] = model
+            self._audit_events.append(AuditEventRecord(
+                tenant_id=model.tenant_id, event_type="model.registered",
+                aggregate_type="model", aggregate_id=model.model_id,
+                details={"model_name": model.model_name, "provider": model.provider},
+            ))
+            return model
+
+    def list_models(self, tenant_id: str = "default") -> list[ModelRegistryRecord]:
+        with self._lock:
+            return sorted(
+                [item for item in self._models.values() if item.tenant_id == tenant_id],
+                key=lambda item: item.model_id,
+            )
+
+    def get_model(self, model_id: str, tenant_id: str = "default") -> ModelRegistryRecord | None:
+        with self._lock:
+            item = self._models.get(model_id)
+            return item if item is not None and item.tenant_id == tenant_id else None
 
     def list_audit_events(self, limit: int = 100, tenant_id: str = "default") -> list[AuditEventRecord]:
         with self._lock:

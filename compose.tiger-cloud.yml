@@ -1,0 +1,137 @@
+services:
+  database:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-tiger_cloud}
+    volumes:
+      - tiger-cloud-postgres:/var/lib/postgresql/data
+    networks:
+      - data_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    mem_limit: 2g
+    cpus: 1.0
+    pids_limit: 256
+
+  migrate:
+    build:
+      context: .
+      dockerfile: tiger-cloud/Dockerfile
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      TIGER_CLOUD_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@database:5432/${POSTGRES_DB:-tiger_cloud}
+    depends_on:
+      database:
+        condition: service_healthy
+    networks:
+      - data_net
+    restart: "no"
+
+  provision-roles:
+    image: postgres:16
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["psql --no-psqlrc --file /scripts/provision_postgres_roles.sql"]
+    environment:
+      PGHOST: database
+      PGPORT: "5432"
+      PGUSER: ${POSTGRES_USER:-postgres}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:-tiger_cloud}
+      TIGER_CLOUD_APP_DB_PASSWORD: ${TIGER_CLOUD_APP_DB_PASSWORD:?Set TIGER_CLOUD_APP_DB_PASSWORD}
+      TIGER_CLOUD_BACKUP_DB_PASSWORD: ${TIGER_CLOUD_BACKUP_DB_PASSWORD:?Set TIGER_CLOUD_BACKUP_DB_PASSWORD}
+    volumes:
+      - ./tiger-cloud/scripts:/scripts:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - data_net
+    restart: "no"
+
+  model-server:
+    image: ${TIGER_CLOUD_MODEL_SERVER_IMAGE:?Set a pinned llama.cpp-compatible server image}
+    command:
+      - --model
+      - /models/${TIGER_CLOUD_MODEL_FILE:?Set TIGER_CLOUD_MODEL_FILE}
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - --ctx-size
+      - ${TIGER_CLOUD_MODEL_CONTEXT_LENGTH:-4096}
+      - --api-key
+      - ${TIGER_CLOUD_MODEL_API_KEY:?Set TIGER_CLOUD_MODEL_API_KEY}
+    volumes:
+      - ${TIGER_CLOUD_MODEL_DIR:-./models}:/models:ro
+    expose:
+      - "8080"
+    networks:
+      - model_net
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=1g
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
+    mem_limit: ${TIGER_CLOUD_MODEL_MEMORY_LIMIT:-8g}
+    cpus: ${TIGER_CLOUD_MODEL_CPU_LIMIT:-2.0}
+
+  api:
+    build:
+      context: .
+      dockerfile: tiger-cloud/Dockerfile
+    restart: unless-stopped
+    environment:
+      TIGER_CLOUD_HOST: 0.0.0.0
+      TIGER_CLOUD_PORT: "8001"
+      TIGER_CLOUD_DATABASE_URL: postgresql+psycopg://tiger_cloud_app:${TIGER_CLOUD_APP_DB_PASSWORD:?Set TIGER_CLOUD_APP_DB_PASSWORD}@database:5432/${POSTGRES_DB:-tiger_cloud}
+      TIGER_CLOUD_TENANT_TOKENS: ${TIGER_CLOUD_TENANT_TOKENS:?Set TIGER_CLOUD_TENANT_TOKENS}
+      TIGER_CLOUD_MODEL_BASE_URL: http://model-server:8080
+      TIGER_CLOUD_MODEL_ID: ${TIGER_CLOUD_MODEL_ID:?Set TIGER_CLOUD_MODEL_ID}
+      TIGER_CLOUD_MODEL_API_KEY: ${TIGER_CLOUD_MODEL_API_KEY:?Set TIGER_CLOUD_MODEL_API_KEY}
+      TIGER_CLOUD_MODEL_TIMEOUT_SECONDS: ${TIGER_CLOUD_MODEL_TIMEOUT_SECONDS:-180}
+      TIGER_CLOUD_OBJECT_STORE: local
+      TIGER_CLOUD_OBJECT_ROOT: /tmp/tiger-cloud-objects
+    ports:
+      - "127.0.0.1:8001:8001"
+    depends_on:
+      provision-roles:
+        condition: service_completed_successfully
+      model-server:
+        condition: service_started
+    networks:
+      - data_net
+      - model_net
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=256m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 1g
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+networks:
+  data_net:
+    internal: true
+  model_net:
+    internal: true
+
+volumes:
+  tiger-cloud-postgres:
