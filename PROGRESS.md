@@ -501,3 +501,12 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Docker image build completed successfully.
 - [x] Full GitHub Actions run `48481682236` completed with conclusion `success` (pytest and Docker image build both passed).
 - [ ] PostgreSQL persistence, tenant isolation and audit events are the next implementation increment; the current registry remains memory-only.
+
+
+## 2026-12-10 — TIGER CLOUD C2 durable repository
+
+- Added a runtime-checkable repository contract and SQLAlchemy implementation for SQLite/PostgreSQL.
+- Added the initial Alembic migration for service and deployment records, including service-reference integrity.
+- Added SQLite restart-persistence and API integration tests, plus an opt-in PostgreSQL integration test.
+- Updated TIGER CLOUD CI to start PostgreSQL, apply migrations, run tests, and build the container.
+- Validation status: GitHub Actions has not yet returned a run for the latest C2 commit; no test pass is claimed. No cloud resources were provisioned.
