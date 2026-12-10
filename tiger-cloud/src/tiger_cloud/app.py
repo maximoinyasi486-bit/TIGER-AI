@@ -3,6 +3,7 @@
 import os
 import asyncio
 import hashlib
+import hmac
 from datetime import datetime, timezone
 from typing import Literal
 from uuid import uuid4
@@ -14,6 +15,8 @@ from pydantic import BaseModel, Field
 from tiger_cloud.model_runtime import GenerationRequest, GenerationResult, ModelManifest, ModelRuntimeError, OllamaRuntime, RuntimeProbeResult
 from tiger_cloud.model_artifacts import ModelArtifactCache, ModelArtifactError
 from tiger_cloud.model_download import AllowlistedModelDownloader, ModelDownloadError
+from tiger_cloud.host_capacity import HostCapacityReport
+from tiger_cloud.host_security import issue_host_credential, hash_host_credential
 
 from tiger_cloud import __version__
 from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, ModelRegistryRecord, ServiceRecord
@@ -96,6 +99,76 @@ def require_model_cache() -> ModelArtifactCache:
     if model_cache is None:
         raise HTTPException(status_code=503, detail="model artifact cache is not configured")
     return model_cache
+
+
+
+class ModelHostEnrollRequest(BaseModel):
+    node_id: str = Field(min_length=3, max_length=128, pattern=r"^[a-zA-Z0-9][a-zA-Z0-9._-]+$")
+
+
+class ModelHostEnrollResponse(BaseModel):
+    host_id: str
+    node_id: str
+    credential: str
+
+
+@app.post("/api/v1/model-hosts/enroll", response_model=ModelHostEnrollResponse, status_code=status.HTTP_201_CREATED, tags=["model-hosts"])
+def enroll_model_host(
+    payload: ModelHostEnrollRequest,
+    request: Request,
+    tenant_id: str = Depends(require_tenant_id),
+) -> ModelHostEnrollResponse:
+    """Operator-gated enrollment; tenant identity comes only from tenant bearer auth."""
+    configured_secret = os.getenv("TIGER_CLOUD_HOST_ENROLLMENT_TOKEN", "")
+    supplied_secret = request.headers.get("x-host-enrollment-token", "")
+    if not configured_secret:
+        raise HTTPException(status_code=503, detail="Model host enrollment is not configured")
+    if not supplied_secret or not hmac.compare_digest(supplied_secret, configured_secret):
+        raise HTTPException(status_code=403, detail="Host enrollment is not authorized")
+    register = getattr(repository, "register_model_host", None)
+    activate = getattr(repository, "activate_model_host", None)
+    if not callable(register) or not callable(activate):
+        raise HTTPException(status_code=503, detail="Persistent model host registry is unavailable")
+    issued = issue_host_credential()
+    host_id = uuid4().hex
+    try:
+        register(
+            host_id=host_id, tenant_id=tenant_id, node_id=payload.node_id,
+            credential_hash=issued.token_hash, created_at=datetime.now(timezone.utc),
+        )
+        if not activate(host_id=host_id, tenant_id=tenant_id):
+            raise HTTPException(status_code=503, detail="Model host activation failed")
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail="Host is already registered") from exc
+    return ModelHostEnrollResponse(host_id=host_id, node_id=payload.node_id, credential=issued.token)
+
+
+@app.post("/api/v1/model-hosts/heartbeat", tags=["model-hosts"])
+def model_host_heartbeat(
+    report: HostCapacityReport,
+    request: Request,
+    tenant_id: str = Depends(require_tenant_id),
+) -> dict[str, bool]:
+    """Host must present both its private host credential and tenant API identity."""
+    supplied = request.headers.get("x-tiger-host-token", "")
+    try:
+        digest = hash_host_credential(supplied)
+    except ValueError as exc:
+        raise HTTPException(status_code=401, detail="Invalid host credential") from exc
+    record = getattr(repository, "record_model_host_heartbeat", None)
+    if not callable(record):
+        raise HTTPException(status_code=503, detail="Persistent model host registry is unavailable")
+    if not record(tenant_id=tenant_id, credential_hash=digest, report=report):
+        raise HTTPException(status_code=401, detail="Host credential is invalid, inactive, or not bound to this node")
+    return {"accepted": True}
+
+
+@app.get("/api/v1/model-hosts", tags=["model-hosts"])
+def list_model_hosts(tenant_id: str = Depends(require_tenant_id)) -> list[dict]:
+    listing = getattr(repository, "list_model_hosts", None)
+    if not callable(listing):
+        raise HTTPException(status_code=503, detail="Persistent model host registry is unavailable")
+    return listing(tenant_id=tenant_id)
 
 
 class ModelRegisterRequest(BaseModel):
