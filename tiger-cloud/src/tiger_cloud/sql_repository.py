@@ -1,6 +1,8 @@
 """SQLAlchemy-backed durable repository (SQLite for tests, PostgreSQL for deployment)."""
 from __future__ import annotations
 
+from datetime import datetime
+
 from sqlalchemy import JSON, DateTime, ForeignKey, String, create_engine, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
@@ -15,6 +17,7 @@ class Base(DeclarativeBase):
 
 class ServiceRow(Base):
     __tablename__ = "cloud_services"
+
     service_id: Mapped[str] = mapped_column(String(128), primary_key=True)
     name: Mapped[str] = mapped_column(String(128), nullable=False)
     endpoint: Mapped[str | None] = mapped_column(String(2048))
@@ -24,14 +27,30 @@ class ServiceRow(Base):
 
 class DeploymentRow(Base):
     __tablename__ = "cloud_deployments"
+
     deployment_id: Mapped[str] = mapped_column(String(128), primary_key=True)
-    service_id: Mapped[str] = mapped_column(ForeignKey("cloud_services.service_id", ondelete="RESTRICT"), nullable=False, index=True)
+    service_id: Mapped[str] = mapped_column(
+        ForeignKey("cloud_services.service_id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
     state: Mapped[str] = mapped_column(String(32), nullable=False)
     revision: Mapped[str | None] = mapped_column(String(128))
     message: Mapped[str | None] = mapped_column(String(2048))
 
 
-class AuditEventRow(Base):\n    __tablename__ = "cloud_audit_events"\n    event_id: Mapped[str] = mapped_column(String(64), primary_key=True)\n    event_type: Mapped[str] = mapped_column(String(128), nullable=False)\n    aggregate_type: Mapped[str] = mapped_column(String(64), nullable=False)\n    aggregate_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)\n    occurred_at: Mapped[object] = mapped_column(DateTime(timezone=True), nullable=False)\n    details: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)\n\n\nclass SqlAlchemyRepository:
+class AuditEventRow(Base):
+    __tablename__ = "cloud_audit_events"
+
+    event_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    event_type: Mapped[str] = mapped_column(String(128), nullable=False)
+    aggregate_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    aggregate_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    details: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+
+
+class SqlAlchemyRepository:
     """Durable implementation; use a PostgreSQL URL for multi-instance deployments."""
 
     _allowed = {
@@ -55,16 +74,61 @@ class AuditEventRow(Base):\n    __tablename__ = "cloud_audit_events"\n    event_
 
     @staticmethod
     def _service(row: ServiceRow) -> ServiceRecord:
-        return ServiceRecord(service_id=row.service_id, name=row.name, endpoint=row.endpoint, status=row.status, labels=row.labels)
+        return ServiceRecord(
+            service_id=row.service_id,
+            name=row.name,
+            endpoint=row.endpoint,
+            status=row.status,
+            labels=row.labels,
+        )
 
     @staticmethod
     def _deployment(row: DeploymentRow) -> DeploymentRecord:
-        return DeploymentRecord(deployment_id=row.deployment_id, service_id=row.service_id, state=row.state, revision=row.revision, message=row.message)
+        return DeploymentRecord(
+            deployment_id=row.deployment_id,
+            service_id=row.service_id,
+            state=row.state,
+            revision=row.revision,
+            message=row.message,
+        )
+
+    @staticmethod
+    def _audit(row: AuditEventRow) -> AuditEventRecord:
+        return AuditEventRecord(
+            event_id=row.event_id,
+            event_type=row.event_type,
+            aggregate_type=row.aggregate_type,
+            aggregate_id=row.aggregate_id,
+            occurred_at=row.occurred_at,
+            details=row.details,
+        )
+
+    @staticmethod
+    def _append_audit(session, event: AuditEventRecord) -> None:
+        session.add(AuditEventRow(**event.model_dump()))
+
+    def list_audit_events(self, limit: int = 100) -> list[AuditEventRecord]:
+        with self.sessions() as session:
+            rows = session.scalars(
+                select(AuditEventRow)
+                .order_by(AuditEventRow.occurred_at.desc(), AuditEventRow.event_id.desc())
+                .limit(limit)
+            ).all()
+            return [self._audit(row) for row in rows]
 
     def register_service(self, service: ServiceRecord) -> ServiceRecord:
         try:
             with self.sessions.begin() as session:
                 session.add(ServiceRow(**service.model_dump()))
+                self._append_audit(
+                    session,
+                    AuditEventRecord(
+                        event_type="service.registered",
+                        aggregate_type="service",
+                        aggregate_id=service.service_id,
+                        details={"name": service.name},
+                    ),
+                )
                 session.flush()
         except IntegrityError as exc:
             raise ValueError("service already exists") from exc
@@ -81,6 +145,15 @@ class AuditEventRow(Base):\n    __tablename__ = "cloud_audit_events"\n    event_
                 if session.get(ServiceRow, deployment.service_id) is None:
                     raise KeyError("service not found")
                 session.add(DeploymentRow(**deployment.model_dump(mode="json")))
+                self._append_audit(
+                    session,
+                    AuditEventRecord(
+                        event_type="deployment.created",
+                        aggregate_type="deployment",
+                        aggregate_id=deployment.deployment_id,
+                        details={"service_id": deployment.service_id},
+                    ),
+                )
                 session.flush()
         except IntegrityError as exc:
             raise ValueError("deployment already exists") from exc
@@ -93,7 +166,11 @@ class AuditEventRow(Base):\n    __tablename__ = "cloud_audit_events"\n    event_
 
     def transition(self, deployment_id: str, target: DeploymentState) -> DeploymentRecord:
         with self.sessions.begin() as session:
-            statement = select(DeploymentRow).where(DeploymentRow.deployment_id == deployment_id).with_for_update()
+            statement = (
+                select(DeploymentRow)
+                .where(DeploymentRow.deployment_id == deployment_id)
+                .with_for_update()
+            )
             row = session.scalar(statement)
             if row is None:
                 raise KeyError("deployment not found")
@@ -101,6 +178,15 @@ class AuditEventRow(Base):\n    __tablename__ = "cloud_audit_events"\n    event_
             if target not in self._allowed[current]:
                 raise InvalidTransition(f"cannot transition {current} to {target}")
             row.state = target.value
+            self._append_audit(
+                session,
+                AuditEventRecord(
+                    event_type="deployment.transitioned",
+                    aggregate_type="deployment",
+                    aggregate_id=deployment_id,
+                    details={"from": current.value, "to": target.value},
+                ),
+            )
             session.flush()
             return self._deployment(row)
 
