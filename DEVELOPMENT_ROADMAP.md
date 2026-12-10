@@ -582,3 +582,8 @@ These phases extend the original C0–C8 plan. They are separate acceptance gate
 | C14 Security/operations | Tenant isolation, audit and container controls | Central monitoring/alerts, independent security review, DR and live ops evidence |
 
 Status labels are evidence-based: "foundation" does not mean the phase is 100% complete. Any unchecked live-host, production or independent-review item keeps its phase open.
+
+
+## Master capability inventory — 2026-12-10
+
+The full cross-project feature inventory is maintained in [TIGER_MASTER_CAPABILITY_REGISTER.md](TIGER_MASTER_CAPABILITY_REGISTER.md). It enumerates TIGER AI research/browser/documents/Codex/evaluation features and TIGER CLOUD control-plane/GPU/model/deployment/storage/operations/migration features with explicit status and acceptance evidence. Use it as the completeness checklist; the phase roadmap remains the implementation sequence. A CI-tested foundation is not a live production capability.
