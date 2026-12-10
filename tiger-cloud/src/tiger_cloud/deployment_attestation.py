@@ -13,7 +13,7 @@ import hmac
 import json
 import re
 
-from tiger_cloud.deployment_artifacts import DeploymentArtifact, DeploymentArtifactError
+from tiger_cloud.deployment_artifacts import DeploymentArtifact
 
 
 _SHA256 = re.compile(r"^[a-f0-9]{64}$")
