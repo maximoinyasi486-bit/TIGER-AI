@@ -10,7 +10,7 @@
 @media(max-width:560px){.top{padding:0 13px}.topright .pill{display:none}.main{padding:22px 13px}.heading{align-items:flex-start}.heading h1{font-size:21px}.stats{gap:9px}.card{padding:14px}.stat-value{font-size:23px}.table{font-size:11px}.table th:nth-child(3),.table td:nth-child(3){display:none}}
 </style></head>
 <body><div class="app">
-<header class="top"><button class="hamb" id="menu" aria-label="Open navigation" aria-expanded="false">☰</button><div class="brand"><div class="logo">T</div><div><strong>TIGER CLOUD</strong><small>Independent AI infrastructure</small></div></div><div class="topright"><span class="pill" id="connection">● API status checking</span><div class="avatar">TC</div></div></header>
+<header class="top"><button class="hamb" id="menu" aria-label="Open navigation" aria-expanded="false">☰</button><div class="brand"><div class="logo">T</div><div><strong>TIGER CLOUD</strong><small>Independent AI infrastructure</small></div></div><div class="topright"><span class="pill" id="connection">● API status checking</span><button class="btn ghost" id="logout">Sign out</button><div class="avatar">TC</div></div></header>
 <div class="layout"><aside class="sidebar closed" id="sidebar">
 <div class="nav-label">Workspace</div>
 <button class="nav-item active" data-page="overview"><span class="ico">▦</span>Overview</button>
@@ -66,6 +66,8 @@ $("menu").addEventListener("click",()=>{let closed=$("sidebar").classList.toggle
 document.querySelectorAll(".nav-item").forEach(b=>b.addEventListener("click",()=>showPage(b.dataset.page)));
 $("connect").addEventListener("click",()=>{bearer=$("token").value.trim();if(!bearer){$("login-error").textContent="Enter your tenant token.";return}sessionStorage.setItem("tiger_cloud_token",bearer);load()});
 $("refresh").addEventListener("click",load);
+$("logout").addEventListener("click",()=>{bearer="";sessionStorage.removeItem("tiger_cloud_token");$("token").value="";$("console").classList.add("hidden");$("login").classList.remove("hidden");$("connection").textContent="● Disconnected";$("tenant-state").textContent="Not authenticated";});
+setInterval(()=>{if(bearer&&!document.hidden)load()},30000);
 if(bearer){$("token").value=bearer;load()}else{$("login").classList.remove("hidden")}
 if(innerWidth>900)$("sidebar").classList.remove("closed");
 </script></body></html>
