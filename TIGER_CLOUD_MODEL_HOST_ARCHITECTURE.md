@@ -75,7 +75,7 @@ Implemented on the active security branch:
 - Authenticated APIs expose reserve, list and release operations. Placement is rejected unless the model is registered to the caller's tenant, and requested RAM/VRAM cannot understate its manifest.
 - Tests cover tenant isolation, duplicate placements, release/re-reserve, stale hosts, insufficient capacity and fragmented VRAM across GPUs.
 
-Remaining H2 gate: run PostgreSQL-backed concurrent placement stress tests against multiple workers and validate recovery from abandoned reservations. SQLite tests are functional checks only and are not evidence of production concurrency guarantees.
+PostgreSQL-backed concurrent placement stress test now runs through the least-privilege app role in CI: two simultaneous model placements compete for one host's limited VRAM, and exactly one reservation must succeed. CI also verifies the migration, role grants, backup/restore, Docker build and Compose policies. Remaining H2 gate: add reservation lease renewal and recovery for abandoned reservations, then run longer load/chaos tests. SQLite tests remain functional checks only; PostgreSQL CI is the concurrency evidence.
 
 ### H3 — Persistent model storage
 Attach a durable volume to the model host; verify restart persistence, checksum verification, quota enforcement, cleanup and backup/restore of metadata. Never treat ephemeral container storage as model storage.
@@ -99,4 +99,4 @@ Load, tenant-isolation, recovery, backup/restore, monitoring, security and cost 
 
 ## Current verified position
 
-C3's model registry, verified artifact activation path, Ollama adapter, isolated Compose policy and hardware preflight are implemented and CI-tested. H1 host enrollment/heartbeat and the H2 durable reservation/API layer are implemented on the active security branch; CI has passed migrations, PostgreSQL role provisioning, tests, backup/restore, Docker build and both Compose validations. H2 still needs PostgreSQL concurrency stress tests and abandoned-reservation recovery. No dedicated model host, GPU, persistent model volume, downloaded production model or live inference has been verified. H4 and H5 remain blocked on a real compatible GPU host.
+C3's model registry, verified artifact activation path, Ollama adapter, isolated Compose policy and hardware preflight are implemented and CI-tested. H1 host enrollment/heartbeat and the H2 durable reservation/API layer are implemented on the active security branch; CI has passed migrations, PostgreSQL role provisioning, tests, backup/restore, Docker build and both Compose validations. H2 PostgreSQL concurrency stress test now passes in CI. Reservation lease renewal and abandoned-reservation recovery remain outstanding. No dedicated model host, GPU, persistent model volume, downloaded production model or live inference has been verified. H4 and H5 remain blocked on a real compatible GPU host.
