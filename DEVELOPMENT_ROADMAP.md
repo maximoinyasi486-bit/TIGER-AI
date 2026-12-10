@@ -403,7 +403,7 @@ This roadmap extends the existing TIGER AI Manus/Codex plan. It does not mark ex
 
 ## Free-tier deployment strategy
 - Develop and test locally/CI first; use free-tier services only for components that fit their memory, disk, runtime and sleep constraints.
-- Keep Render as the existing backup until a replacement has passed live health and inference tests.
+- Target zero permanent Render runtime dependency: migrate each TIGER AI service to TIGER CLOUD and retire Render only after that service passes live health, persistence/restart, backup-restore and end-to-end inference/task tests. Temporary overlap is allowed only as a migration safety gate.
 - A free database does not provide model compute. A free CPU application host is not assumed to have enough RAM/VRAM for a 9B model.
 - Model weights are large artifacts; measure download size, disk quota, cold-start time and memory before choosing a host.
 - Do not promise always-on availability, unlimited inference, or permanent free hosting.
@@ -429,3 +429,134 @@ Recommended build context from repository root:
 
 Local development:
 `cd tiger-cloud && pip install -e '.[dev]' && uvicorn tiger_cloud.app:app --reload --port 8001`
+
+
+---
+
+# User-critical requirements — TIGER CLOUD owns TIGER AI hosting (2026-12-10)
+
+These requirements are mandatory across all cloud phases. They clarify the product target; they do not claim that unfinished infrastructure is already deployed.
+
+## Non-negotiable device constraint
+
+The user currently has only an Android phone with 4GB RAM. The phone is a **thin client only**. TIGER CLOUD must perform remote compute and hosting. Do not make local phone RAM, storage, battery, or CPU a prerequisite for model inference, builds, database operation, background jobs, or deployment.
+
+Required mobile behavior:
+- Responsive, lightweight dashboard for chat, project controls, deployment, logs, approvals and resource monitoring.
+- Server-side execution with progress streaming/reconnect and durable task state.
+- Low-bandwidth behavior, bounded downloads, resumable uploads and clear errors.
+- No requirement to install Docker, Kubernetes, GPU drivers, Python environments or model weights on the phone.
+
+## TIGER CLOUD is the hosting platform, not only an AI model host
+
+The final platform must host and operate the complete TIGER AI stack:
+1. Web frontend / TIGER Studio.
+2. TIGER AI backend and authenticated API.
+3. Durable background workers, scheduler and job queue.
+4. PostgreSQL database and schema migrations.
+5. Persistent object/file storage for user data, artifacts, backups and model assets.
+6. Self-hosted model servers and model artifact cache.
+7. Deployment/build services, reverse proxy, TLS/domain routing, health checks, logs, metrics and rollback.
+8. Identity, secrets handling, access controls, audit events, quotas and resource monitoring.
+
+The services must be independently deployable and isolated. The public control plane must not expose a host Docker socket or execute untrusted builds/code in its own process. Build and code execution must use disposable, resource-limited workers/sandboxes with explicit network and filesystem policies.
+
+## No mandatory paid AI inference API
+
+- TIGER AI's normal inference path must route to model servers operated by TIGER CLOUD.
+- Support open-weight models only after checking each model's license, source, revision, checksum and redistribution/hosting conditions.
+- Start with a model that fits measured server RAM/VRAM; do not assume a 9B or larger model fits a small free CPU instance.
+- Use a model runtime such as vLLM for suitable NVIDIA GPU servers, or llama.cpp for supported quantized CPU/GPU deployments. Select based on measured hardware and compatibility.
+- External paid inference providers must be disabled by default and must never be selected as a silent fallback. When local models are unavailable, return a clear unavailable state.
+- Keep model download, storage, inference and usage controls in TIGER CLOUD; do not put model weights on the Android phone.
+
+## Render exit requirement
+
+The desired production architecture has no permanent Render dependency. TIGER CLOUD must replace Render's roles for TIGER AI: frontend hosting, backend/API hosting, worker hosting, database, persistent storage, model serving and deployment operations.
+
+Migration must be service-by-service. Do not remove the old deployment before the replacement is proven. Render retirement is permitted only after:
+- All required services are deployed on TIGER CLOUD and pass live readiness/health checks.
+- Database and uploaded artifacts survive service restarts and redeployments.
+- Backup restoration is demonstrated on a clean target.
+- Authentication, tenant isolation, secrets handling and TLS/domain routing pass tests.
+- A real TIGER AI task completes through a model served by TIGER CLOUD, with evidence of the selected model and resource usage.
+- Rollback and recovery procedures are tested.
+- No production code path requires Render-specific APIs, storage or runtime behavior.
+
+## Delivery addendum — cloud hosting phases
+
+### C9 — Remote server foundation and resource inventory
+- [ ] Define supported deployment targets: user-controlled bare-metal/server or explicitly approved remote compute host.
+- [ ] Add a secure node agent that registers a server with TIGER CLOUD using short-lived credentials and mutual authentication.
+- [ ] Inventory CPU architecture/cores, RAM, disk capacity/free space, GPU model, VRAM, driver/CUDA compatibility and network limits.
+- [ ] Add resource admission checks so deployments/models are rejected when measured capacity is insufficient.
+- [ ] Add hard quotas, disk watermarks, job timeouts and safe shutdown behavior.
+- [ ] Document that software ownership does not supply free hardware, power, internet or uptime.
+**Exit gate:** a real remote node registers securely and reports verified hardware/resources; no billable node is created without explicit approval.
+
+### C10 — TIGER application hosting and deployment engine
+- [ ] Implement versioned application/service definitions, environment configuration and immutable deployment records.
+- [ ] Build images in isolated build workers; scan images and dependencies before release.
+- [ ] Deploy frontend, FastAPI backend and workers as separate services with health/readiness checks.
+- [ ] Add internal service networking, reverse proxy, TLS certificate automation and custom-domain lifecycle.
+- [ ] Add release history, staged rollout, rollback and deployment logs.
+- [ ] Add Git-based deployment integration with least-privilege repository access; secrets are injected at runtime and never committed.
+**Exit gate:** a sample web application and API are deployed to a remote TIGER-managed node, reachable over HTTPS, and recover after restart/rollback tests.
+
+### C11 — Production data and persistent storage
+- [ ] Make PostgreSQL the durable source of truth for cloud control-plane and TIGER AI production data.
+- [ ] Add persistent volume/object-storage provisioning, tenant boundaries, encryption and integrity checks.
+- [ ] Add automated backups, retention policy, restore automation and scheduled restore drills.
+- [ ] Verify files and model artifacts survive container replacement, deployment rollback and node restart.
+- [ ] Add storage quotas, lifecycle policies and low-space alerts.
+**Exit gate:** destructive restart/redeploy tests and a clean-environment backup restore pass without data loss.
+
+### C12 — Self-hosted AI model fleet
+- [ ] Add model catalog/manifest, license review, provenance, checksum, revision and hardware requirements.
+- [ ] Add secure model download/cache and persistent model storage separate from ephemeral containers.
+- [ ] Deploy isolated model-serving workers; use vLLM on supported GPU nodes and/or llama.cpp for compatible quantized workloads.
+- [ ] Add authenticated internal inference gateway with streaming, queueing, cancellation, concurrency limits and per-model resource caps.
+- [ ] Add model health checks, load/unload controls, warm-up, crash recovery and model-version rollback.
+- [ ] Verify actual chat-completion inference and a repeatable coding evaluation on the selected server hardware.
+**Exit gate:** TIGER AI completes a real task using a model served by TIGER CLOUD; tests prove no paid third-party inference API is contacted.
+
+### C13 — TIGER AI migration and Render retirement
+- [ ] Inventory every TIGER AI runtime dependency currently hosted outside TIGER CLOUD.
+- [ ] Migrate frontend, API, workers, database, files/artifacts and model endpoint individually.
+- [ ] Validate authentication, data migration, persistence, domain/TLS, logs, monitoring and rollback for each service.
+- [ ] Run end-to-end mobile tests from the Android 4GB phone while all compute remains remote.
+- [ ] Remove Render-specific dependencies and configuration only after successful production-equivalent validation.
+- [ ] Retire Render deployment only after all migration exit checks pass and the user has a clear rollback path.
+**Exit gate:** TIGER AI runs entirely on TIGER CLOUD with a documented, repeatable deployment and recovery procedure.
+
+### C14 — Operations, security and availability
+- [ ] Add node/service monitoring, alerting, structured logs, audit trail and resource usage dashboards.
+- [ ] Add identity and role-based access, secret rotation, TLS, rate limits and abuse protection.
+- [ ] Add database/object-store backup verification, disaster recovery and tested rollback.
+- [ ] Add network isolation, sandbox hardening, image/dependency scanning and security regression tests.
+- [ ] Publish measured service limits, model throughput, concurrency and known failure modes.
+**Exit gate:** production readiness review includes passing security, recovery, load and live inference evidence.
+
+## Resource and cost rules
+
+- The 4GB Android phone is never treated as the compute host.
+- No paid AI inference API is required for normal TIGER AI operation.
+- No paid compute, GPU, storage, domain, upgrade or other billable resource is provisioned without explicit approval.
+- Free-tier resources are optional development conveniences only; their quotas, sleep behavior, memory, disk and availability must be verified at the time of use.
+- A self-hosted model still consumes real CPU/GPU, RAM/VRAM, disk, power and network capacity. Do not claim unlimited free compute or guaranteed zero operating cost.
+- If available resources cannot run a requested model, report the limitation and keep the service safe; do not silently fall back to a paid API.
+
+## Acceptance evidence required before calling the target complete
+
+- [ ] Remote node hardware inventory recorded and resource admission tested.
+- [ ] TIGER Studio/frontend, TIGER AI API and workers deployed on TIGER CLOUD.
+- [ ] PostgreSQL and persistent object storage survive restart and redeployment.
+- [ ] Backup restore and rollback demonstrated.
+- [ ] At least one licensed self-hosted model completes live inference through TIGER CLOUD.
+- [ ] TIGER AI completes a real coding/reasoning task with that model and records model/resource evidence.
+- [ ] Network/test evidence confirms no paid external inference API is required or contacted.
+- [ ] Android 4GB phone can manage and use the remote system without local heavy compute.
+- [ ] Render-specific production dependencies are removed only after all above checks pass.
+- [ ] CI, security checks, operational runbooks and recovery evidence are attached to a reviewable PR.
+
+These are target requirements and pending acceptance gates until implementation and evidence are recorded in PROGRESS.md. Do not mark them complete based on documentation alone.
