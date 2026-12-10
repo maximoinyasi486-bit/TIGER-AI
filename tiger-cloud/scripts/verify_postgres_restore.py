@@ -43,7 +43,7 @@ def verify_restore(backup_path: Path) -> None:
             # servers. It has no bearing on dump contents or restore correctness.
             sql_text = restore_sql.read_text(encoding="utf-8")
             sql_text = re.sub(
-                r"(?im)^\\s*SET\\s+transaction_timeout\\s*=\\s*0\\s*;\\s*$\\n?",
+                r"(?im)^\s*SET\s+transaction_timeout\s*=\s*0\s*;\s*$\n?",
                 "",
                 sql_text,
             )
