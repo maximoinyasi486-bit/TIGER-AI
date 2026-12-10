@@ -2,8 +2,11 @@
 
 import os
 
-from fastapi import Depends, FastAPI, HTTPException, Query, status\nfrom fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field\n\nfrom tiger_cloud.model_runtime import GenerationRequest, GenerationResult, ModelRuntimeError, OllamaRuntime
+from fastapi import Depends, FastAPI, HTTPException, Query, status
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+
+from tiger_cloud.model_runtime import GenerationRequest, GenerationResult, ModelRuntimeError, OllamaRuntime
 
 from tiger_cloud import __version__
 from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, ServiceRecord
@@ -14,7 +17,8 @@ from tiger_cloud.sql_repository import SqlAlchemyRepository
 
 
 database_url = os.getenv("TIGER_CLOUD_DATABASE_URL")
-repository: CloudRepository = SqlAlchemyRepository(database_url) if database_url else registry\nmodel_runtime = (\n    OllamaRuntime(os.environ["TIGER_CLOUD_OLLAMA_URL"], timeout_seconds=float(os.getenv("TIGER_CLOUD_MODEL_TIMEOUT_SECONDS", "90")))\n    if os.getenv("TIGER_CLOUD_OLLAMA_URL")\n    else None\n)
+repository: CloudRepository = SqlAlchemyRepository(database_url) if database_url else registry
+model_runtime = (\n    OllamaRuntime(os.environ["TIGER_CLOUD_OLLAMA_URL"], timeout_seconds=float(os.getenv("TIGER_CLOUD_MODEL_TIMEOUT_SECONDS", "90")))\n    if os.getenv("TIGER_CLOUD_OLLAMA_URL")\n    else None\n)
 
 app = FastAPI(
     title="TIGER CLOUD Control Plane",
