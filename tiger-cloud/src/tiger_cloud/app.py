@@ -1,6 +1,7 @@
 """TIGER CLOUD control-plane API."""
 
 import os
+import asyncio
 import hashlib
 from datetime import datetime, timezone
 
@@ -132,7 +133,7 @@ async def activate_tenant_model(
         runtime=model.provider, capabilities=tuple(model.capabilities),
     )
     try:
-        artifact_path = cache.verified_path(manifest, tenant_id=tenant_id)
+        artifact_path = await asyncio.to_thread(cache.verified_path, manifest, tenant_id=tenant_id)
     except ModelArtifactError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     runtime_name = "tiger-" + hashlib.sha256((tenant_id + "\\0" + model.model_id).encode("utf-8")).hexdigest()[:16]
