@@ -6,6 +6,7 @@ to PostgreSQL; that requires a separate PostgreSQL TaskStore implementation.
 """
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import os
@@ -15,6 +16,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from sqlalchemy import MetaData, create_engine, func, inspect, select
+from sqlalchemy.engine import make_url
 
 
 def sqlite_integrity(path: Path) -> None:
@@ -33,6 +35,48 @@ def sha256(path: Path) -> str:
             digest.update(chunk)
     return digest.hexdigest()
 
+
+
+def preflight(source: Path, target_url: str, label: str) -> dict:
+    """Validate one source and destination without creating or changing tables."""
+    sqlite_integrity(source)
+    parsed = make_url(target_url)
+    if parsed.get_backend_name() != "postgresql":
+        raise ValueError(f"{label} target must use a PostgreSQL SQLAlchemy URL")
+    source_engine = create_engine(f"sqlite:///{source.resolve().as_posix()}")
+    target_engine = create_engine(target_url, pool_pre_ping=True)
+    try:
+        source_meta = MetaData()
+        source_meta.reflect(bind=source_engine)
+        if not source_meta.tables:
+            raise RuntimeError(f"No tables found in {label} SQLite database")
+        with target_engine.connect() as connection:
+            connection.exec_driver_sql("SELECT 1")
+            existing = set(inspect(connection).get_table_names())
+        collisions = existing.intersection(source_meta.tables)
+        if collisions:
+            raise RuntimeError(
+                f"{label} PostgreSQL target is not empty for source tables: "
+                + ", ".join(sorted(collisions))
+            )
+        row_counts = {}
+        with source_engine.connect() as connection:
+            for table in source_meta.sorted_tables:
+                row_counts[table.name] = connection.execute(
+                    select(func.count()).select_from(table)
+                ).scalar_one()
+        return {
+            "database": label,
+            "source": str(source),
+            "source_sha256": sha256(source),
+            "tables": row_counts,
+            "total_rows": sum(row_counts.values()),
+            "target_connectivity": "ok",
+            "status": "preflight_ok",
+        }
+    finally:
+        source_engine.dispose()
+        target_engine.dispose()
 
 def migrate(source: Path, target_url: str, label: str) -> dict:
     sqlite_integrity(source)
@@ -105,6 +149,10 @@ def migrate(source: Path, target_url: str, label: str) -> dict:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--dry-run", action="store_true",
+                        help="validate both sources and PostgreSQL targets without writing")
+    args = parser.parse_args()
     task_path = Path(os.getenv("TIGER_AI_DATABASE_PATH", "data/tiger_ai.sqlite3"))
     cloud_path = Path(os.getenv("TIGER_CLOUD_CONTROL_DB", str(
         task_path.with_name("tiger_cloud_control.sqlite3")
@@ -112,23 +160,36 @@ def main() -> int:
     task_url = os.getenv("TIGER_AI_POSTGRES_URL", "").strip()
     cloud_url = os.getenv("TIGER_CLOUD_POSTGRES_URL", "").strip()
     if not task_url or not cloud_url:
-        print(
-            "Set TIGER_AI_POSTGRES_URL and TIGER_CLOUD_POSTGRES_URL. "
-            "No data was changed.",
-            file=sys.stderr,
-        )
+        print("Set TIGER_AI_POSTGRES_URL and TIGER_CLOUD_POSTGRES_URL. No data was changed.", file=sys.stderr)
         return 2
-
-    report = {
-        "created_at": datetime.now(timezone.utc).isoformat(),
-        "warning": "Migration copies data only; application runtime remains SQLite.",
-        "results": [
-            migrate(task_path, task_url, "tiger_ai"),
-            migrate(cloud_path, cloud_url, "tiger_cloud"),
-        ],
-    }
-    print(json.dumps(report, indent=2, sort_keys=True))
-    return 0
+    if task_path.resolve() == cloud_path.resolve():
+        print("Task and control-plane SQLite sources must be different files.", file=sys.stderr)
+        return 2
+    if task_url == cloud_url:
+        print("Task and control-plane PostgreSQL targets must be different databases.", file=sys.stderr)
+        return 2
+    try:
+        # Validate both destinations before either database is modified.
+        checks = [
+            preflight(task_path, task_url, "tiger_ai"),
+            preflight(cloud_path, cloud_url, "tiger_cloud"),
+        ]
+        if args.dry_run:
+            report = {"created_at": datetime.now(timezone.utc).isoformat(),
+                      "mode": "dry_run", "warning": "No destination data was written.",
+                      "results": checks}
+        else:
+            migrated = [migrate(task_path, task_url, "tiger_ai"),
+                        migrate(cloud_path, cloud_url, "tiger_cloud")]
+            report = {"created_at": datetime.now(timezone.utc).isoformat(),
+                      "mode": "migration",
+                      "warning": "Data copied only; application runtime remains SQLite.",
+                      "results": migrated}
+        print(json.dumps(report, indent=2, sort_keys=True))
+        return 0
+    except Exception as error:
+        print(f"Migration preflight/migration failed: {error}", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":
