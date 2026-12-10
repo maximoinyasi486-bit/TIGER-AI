@@ -74,8 +74,13 @@ def create_postgres_backup(
             },
         )
         head = s3_client.head_object(Bucket=bucket, Key=key)
-        if head.get("Metadata", {}).get("sha256") != digest:
+        metadata = head.get("Metadata", {})
+        if metadata.get("sha256") != digest:
             raise BackupIntegrityError("uploaded backup checksum metadata does not match")
+        if metadata.get("tenant-id") != tenant_id:
+            raise BackupIntegrityError("uploaded backup tenant metadata does not match")
+        if head.get("ServerSideEncryption") != "AES256":
+            raise BackupIntegrityError("backup object is not confirmed as encrypted with S3 AES256")
         return {"bucket": bucket, "key": key, "sha256": digest, "size_bytes": dump_path.stat().st_size}
 
 
