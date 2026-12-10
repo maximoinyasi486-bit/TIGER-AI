@@ -65,3 +65,13 @@ class NodeRecord(BaseModel):
     agent_token_hash: str | None = None
     registered_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     last_heartbeat: datetime | None = None
+
+
+class ObjectRecord(BaseModel):
+    tenant_id: str = Field(default="default", min_length=1, max_length=128)
+    object_name: str = Field(min_length=1, max_length=512)
+    revision: str = Field(min_length=1, max_length=128)
+    sha256: str = Field(pattern="^[0-9a-f]{64}$")
+    size_bytes: int = Field(ge=0)
+    content_type: str = Field(min_length=1, max_length=255)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
