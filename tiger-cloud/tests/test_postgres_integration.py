@@ -305,3 +305,23 @@ def test_postgresql_concurrent_gpu_reservations_do_not_overcommit_host():
         assert active[0]["required_vram_mb"] == 8000
     finally:
         repository.close()
+
+
+@pytest.mark.skipif(not os.getenv("TIGER_CLOUD_APP_TEST_DATABASE_URL"), reason="least-privilege PostgreSQL app role not configured")
+def test_postgresql_concurrent_storage_reservations_respect_tenant_quota():
+    repository = SqlAlchemyRepository(os.environ["TIGER_CLOUD_APP_TEST_DATABASE_URL"])
+    tenant_id = f"storage-quota-{uuid4().hex}"
+    now = datetime.now(timezone.utc)
+
+    def reserve(size):
+        return repository.reserve_storage_bytes(
+            tenant_id=tenant_id, delta_bytes=size, quota_bytes=10, now=now,
+        )
+
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(reserve, [7, 7]))
+        assert sum(bool(result) for result in results) == 1
+        assert repository.get_storage_usage(tenant_id=tenant_id) == 7
+    finally:
+        repository.close()
