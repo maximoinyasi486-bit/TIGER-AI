@@ -65,3 +65,40 @@ The CI workflow provisions an ephemeral PostgreSQL 16 service, applies Alembic m
 - The in-memory adapter is development-only; use PostgreSQL for durable multi-instance operation.
 - Audit access is authenticated and read-only through the API; tenant-scoped visibility and database-level tamper protection are not yet implemented.
 - Tenant ownership, rate limiting, resource quotas, deployment scheduling/execution, model runtime orchestration, backup/restore drills and production deployment remain incomplete.
+
+## Durable object storage adapter
+
+The S3-compatible adapter is available as `tiger_cloud.object_storage.S3ObjectStore`.
+It supports AWS S3 and MinIO-compatible endpoints, tenant-prefixed keys, immutable
+revision paths, SHA-256 metadata/checksum verification on read, and explicit deletion.
+A revision is not overwritten once present. Configure the bucket and credentials
+through the deployment secret manager; do not commit credentials.
+
+Example (configure credentials using the standard AWS environment variables):
+
+```python
+from tiger_cloud.object_storage import S3ObjectStore
+
+store = S3ObjectStore(
+    bucket="tiger-model-artifacts",
+    endpoint_url="https://s3.example.internal",  # omit for AWS S3
+    region_name="us-east-1",
+)
+stored = store.put_immutable(
+    tenant_id="workspace-123",
+    object_name="models/qwen2.5-coder",
+    revision="sha256-<verified-revision>",
+    data=model_bytes,
+)
+assert store.get(
+    tenant_id=stored.tenant_id,
+    object_name=stored.object_name,
+    revision=stored.revision,
+) == model_bytes
+```
+
+This adapter is a storage primitive, not proof of a deployed object-store service.
+Production acceptance still requires bucket policy/IAM isolation, encryption at rest,
+quota enforcement, lifecycle/retention policy, multipart/resumable transfer for large
+artifacts, and a real restart/redeploy plus backup/restore drill. Tenant prefixes are
+not a substitute for authenticated tenant authorization at the API boundary.
