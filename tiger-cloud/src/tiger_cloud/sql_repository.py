@@ -1,7 +1,7 @@
 """SQLAlchemy-backed durable repository (SQLite for tests, PostgreSQL for deployment)."""
 from __future__ import annotations
 
-from sqlalchemy import JSON, String, create_engine, select
+from sqlalchemy import JSON, ForeignKey, String, create_engine, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
@@ -25,7 +25,7 @@ class ServiceRow(Base):
 class DeploymentRow(Base):
     __tablename__ = "cloud_deployments"
     deployment_id: Mapped[str] = mapped_column(String(128), primary_key=True)
-    service_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    service_id: Mapped[str] = mapped_column(ForeignKey("cloud_services.service_id", ondelete="RESTRICT"), nullable=False, index=True)
     state: Mapped[str] = mapped_column(String(32), nullable=False)
     revision: Mapped[str | None] = mapped_column(String(128))
     message: Mapped[str | None] = mapped_column(String(2048))
