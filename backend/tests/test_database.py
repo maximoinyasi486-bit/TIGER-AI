@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 import pytest
 
 from backend.app.database import _translate_sql, connect_database
-from backend.app.task_store import SQLiteTaskStore
+from backend.app.task_store import PostgresTaskStore, SQLiteTaskStore
 from backend.app.tasking import TaskRecord, TaskStatus, transition_task
 
 
@@ -39,7 +39,7 @@ def test_postgres_sql_translation_handles_store_queries():
 @pytest.mark.skipif(not os.getenv("TIGER_TEST_POSTGRES_URL"), reason="PostgreSQL integration service not configured")
 def test_postgres_task_store_and_cloud_control_plane_runtime(monkeypatch):
     url = os.environ["TIGER_TEST_POSTGRES_URL"]
-    store = SQLiteTaskStore(url)
+    store = PostgresTaskStore(url)
     user_id, workspace_id = store.create_user(
         "postgres-runtime@example.test", "hashed-password", "2026-12-10T00:00:00+00:00"
     )
