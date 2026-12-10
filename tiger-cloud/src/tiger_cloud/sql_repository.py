@@ -426,17 +426,18 @@ class SqlAlchemyRepository:
             raise ValueError("host already registered or credential already assigned") from exc
 
     def record_model_host_heartbeat(
-        self, *, credential_hash: str, report: HostCapacityReport,
+        self, *, tenant_id: str, credential_hash: str, report: HostCapacityReport,
     ) -> bool:
         """Accept a heartbeat only for an active credential and its bound node."""
         with self.sessions.begin() as session:
             row = session.scalar(select(ModelHostRow).where(
                 ModelHostRow.credential_hash == credential_hash,
+                ModelHostRow.tenant_id == tenant_id,
                 ModelHostRow.status == "active",
             ).with_for_update())
             if row is None or row.node_id != report.node_id:
                 return False
-            self._set_tenant(session, row.tenant_id)
+            self._set_tenant(session, tenant_id)
             row.capacity_report = report.model_dump(mode="json")
             row.last_seen_at = report.observed_at
             session.flush()
