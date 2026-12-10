@@ -140,6 +140,8 @@ jobs:
               "backup worker uses separate DB backup identity": "tiger_cloud_backup" in services.get("backup-worker", {}).get("environment", {}).get("TIGER_CLOUD_BACKUP_DATABASE_URL", ""),
               "backup worker requires independent bucket": services.get("backup-worker", {}).get("environment", {}).get("TIGER_CLOUD_BACKUP_S3_BUCKET") == "ci-offsite-backup-bucket",
               "backup staging volume is persistent": "tiger_cloud_postgres_backups" in [v["source"] for v in services.get("backup-worker", {}).get("volumes", [])],
+              "database cannot access backup staging volume": "tiger_cloud_postgres_backups" not in [v["source"] for v in services.get("tiger-db", {}).get("volumes", [])],
+              "backup worker has bounded retry": services.get("backup-worker", {}).get("environment", {}).get("TIGER_CLOUD_BACKUP_RETRY_SECONDS") == "900",
               "backup worker off-site-only success": services.get("backup-worker", {}).get("environment", {}).get("TIGER_CLOUD_BACKUP_REQUIRE_OFFSITE") == "true",
           }
           for name, passed in checks.items():

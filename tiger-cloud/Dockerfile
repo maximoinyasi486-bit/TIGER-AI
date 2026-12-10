@@ -16,8 +16,8 @@ COPY tiger-cloud/alembic.ini /app/alembic.ini
 COPY tiger-cloud/scripts /app/scripts
 RUN pip install --no-cache-dir '.[s3]'
 RUN useradd --system --uid 10001 --create-home tiger \
-    && mkdir -p /var/lib/tiger-cloud/models \
-    && chown -R tiger:tiger /var/lib/tiger-cloud
+    && mkdir -p /var/lib/tiger-cloud/models /var/lib/tiger-cloud/objects /var/backups/tiger-cloud \
+    && chown -R tiger:tiger /var/lib/tiger-cloud /var/backups/tiger-cloud
 USER tiger
 
 EXPOSE 8001

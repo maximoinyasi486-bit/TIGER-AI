@@ -67,3 +67,6 @@ The scripts/verify_offsite_backup.py command downloads a selected backup from th
 ## Object-store backend selection
 
 The API supports a persistent local filesystem volume for a single-host installation or an S3-compatible object store for independent/durable object storage. Select the S3 backend with TIGER_CLOUD_OBJECT_STORE=s3 and provide TIGER_CLOUD_S3_BUCKET, optional endpoint and region, plus workload credentials through the provider's standard identity chain. The local objects volume remains mounted for the local backend. For production multi-node deployments, use an external object store with private bucket policy, TLS, versioning/lifecycle controls and provider-side encryption; a named local Docker volume is durable across container replacement on its host, not a cross-host backup.
+
+
+The container image pre-creates and assigns the API object-data directory, model-artifact directory and backup staging directory to the non-root service account before Docker named volumes are initialized. The database container does not mount the backup staging volume; only the dedicated backup worker can access that staging area.
