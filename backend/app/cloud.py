@@ -221,11 +221,14 @@ async def storage_status(user: UserRecord = Depends(require_active_user)):
     settings = _object_storage_settings()
     configured = _object_storage_configured()
     provider = ("s3_compatible" if settings["endpoint"] else "aws_s3") if configured else "local_workspace"
+    volume_confirmed = os.getenv("TIGER_CLOUD_OBJECT_PERSISTENT_VOLUME", "").strip().lower() == "true"
     return {
         "provider": provider,
         "configured": configured,
         "bucket_configured": bool(settings["bucket"]),
-        "persistent_volume_configured": _persistent_storage_path_configured(),
+        "persistent_volume_configured": volume_confirmed,
+        "persistent_volume_verification": "operator_confirmed" if volume_confirmed else "not_confirmed",
+        "local_persistent_path_configured": _persistent_storage_path_configured(),
         "object_storage_connectivity": _object_storage_connectivity(),
     }
 
