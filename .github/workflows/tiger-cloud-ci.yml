@@ -53,6 +53,12 @@ jobs:
         run: alembic upgrade head
       - name: Run TIGER CLOUD tests
         run: pytest
+      - name: Validate self-hosted storage Compose configuration
+        working-directory: .
+        run: |
+          cp tiger-cloud/.env.example tiger-cloud/.env
+          docker compose --env-file tiger-cloud/.env -f tiger-cloud/compose.storage.yaml config --quiet
+          rm tiger-cloud/.env
       - name: Build independent Docker image
         working-directory: .
         run: docker build --file tiger-cloud/Dockerfile --tag tiger-cloud:ci .
