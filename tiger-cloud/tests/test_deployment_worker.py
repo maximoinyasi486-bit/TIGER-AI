@@ -156,3 +156,62 @@ def test_worker_does_not_finish_after_lease_is_lost(repository, monkeypatch):
         lease_seconds=10,
     )
     assert worker.run_once() is None
+
+
+
+def test_worker_serve_polls_until_graceful_stop(repository, monkeypatch):
+    worker = DeploymentWorker(
+        repository,
+        tenant_id="tenant-a",
+        worker_id="worker-a",
+        executor=lambda _job: {},
+    )
+    stop = threading.Event()
+    calls = []
+
+    def idle_once():
+        calls.append(True)
+        if len(calls) == 3:
+            stop.set()
+        return None
+
+    monkeypatch.setattr(worker, "run_once", idle_once)
+    acknowledged = worker.serve(stop, idle_interval_seconds=0.1)
+
+    assert acknowledged == 0
+    assert len(calls) == 3
+
+
+def test_worker_serve_counts_acknowledged_jobs(repository, monkeypatch):
+    worker = DeploymentWorker(
+        repository,
+        tenant_id="tenant-a",
+        worker_id="worker-a",
+        executor=lambda _job: {},
+    )
+    stop = threading.Event()
+    calls = []
+
+    class Completed:
+        pass
+
+    def complete_twice():
+        calls.append(True)
+        if len(calls) == 2:
+            stop.set()
+        return Completed()
+
+    monkeypatch.setattr(worker, "run_once", complete_twice)
+    assert worker.serve(stop, idle_interval_seconds=0.1) == 2
+
+
+@pytest.mark.parametrize("interval", [0, 0.09, 60.1, 100])
+def test_worker_serve_rejects_unbounded_poll_interval(repository, interval):
+    worker = DeploymentWorker(
+        repository,
+        tenant_id="tenant-a",
+        worker_id="worker-a",
+        executor=lambda _job: {},
+    )
+    with pytest.raises(ValueError, match="idle_interval_seconds"):
+        worker.serve(threading.Event(), idle_interval_seconds=interval)
