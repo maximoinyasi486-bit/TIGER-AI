@@ -437,11 +437,28 @@ class SqlAlchemyRepository:
             raise ValueError("invalid deployment worker claim")
         with self.sessions.begin() as session:
             self._set_tenant(session, tenant_id)
+            # Expired jobs that exhausted their retry budget must become terminal;
+            # otherwise they remain RUNNING forever and disappear from the queue.
+            exhausted = session.scalars(
+                select(DeploymentJobRow).where(
+                    DeploymentJobRow.tenant_id == tenant_id,
+                    DeploymentJobRow.state == DeploymentJobState.RUNNING.value,
+                    DeploymentJobRow.lease_expires_at <= self._as_utc(now),
+                    DeploymentJobRow.attempt_count >= DeploymentJobRow.max_attempts,
+                ).with_for_update(skip_locked=True)
+            ).all()
+            for expired_job in exhausted:
+                expired_job.state = DeploymentJobState.FAILED.value
+                expired_job.lease_owner = None
+                expired_job.lease_expires_at = None
+                expired_job.result = {"error": "worker_lease_expired", "retry_exhausted": True}
+                expired_job.updated_at = now
+
             eligible = or_(
                 DeploymentJobRow.state == DeploymentJobState.QUEUED.value,
                 and_(
                     DeploymentJobRow.state == DeploymentJobState.RUNNING.value,
-                    DeploymentJobRow.lease_expires_at <= now,
+                    DeploymentJobRow.lease_expires_at <= self._as_utc(now),
                 ),
             )
             row = session.scalar(
