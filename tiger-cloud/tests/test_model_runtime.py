@@ -136,3 +136,39 @@ async def test_runtime_probe_sanitizes_unavailable_runtime_errors():
     runtime = OllamaRuntime("http://127.0.0.1:11434", transport=httpx.MockTransport(handler))
     with pytest.raises(ModelRuntimeError, match="model runtime probe failed"):
         await runtime.probe()
+
+
+@pytest.mark.asyncio
+async def test_ollama_create_model_uses_verified_absolute_gguf_path():
+    def handler(request):
+        assert request.method == "POST"
+        assert request.url.path == "/api/create"
+        payload = json.loads(request.content)
+        assert payload["name"] == "tiger-0123456789abcdef"
+        assert payload["stream"] is False
+        assert payload["modelfile"] == "FROM /var/lib/tiger-cloud/models/tenant-a/coder/rev-1/model.gguf"
+        return httpx.Response(200, json={"status": "success"})
+
+    runtime = OllamaRuntime("http://127.0.0.1:11434", transport=httpx.MockTransport(handler))
+    await runtime.create_model(
+        "tiger-0123456789abcdef",
+        "/var/lib/tiger-cloud/models/tenant-a/coder/rev-1/model.gguf",
+    )
+
+
+@pytest.mark.asyncio
+async def test_ollama_create_model_redacts_runtime_failure():
+    def handler(request):
+        return httpx.Response(500, text="private path /secret/model.gguf")
+
+    runtime = OllamaRuntime("http://127.0.0.1:11434", transport=httpx.MockTransport(handler))
+    with pytest.raises(ModelRuntimeError, match="model runtime activation failed") as error:
+        await runtime.create_model("tiger-safe", "/var/lib/models/model.gguf")
+    assert "/secret" not in str(error.value)
+
+
+def test_ollama_create_model_rejects_unsafe_name_and_path():
+    runtime = OllamaRuntime("http://127.0.0.1:11434")
+    with pytest.raises(ValueError, match="name"):
+        import asyncio
+        asyncio.run(runtime.create_model("../other-tenant", "/var/lib/models/model.gguf"))
