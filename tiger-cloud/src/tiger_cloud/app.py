@@ -1,9 +1,13 @@
 """TIGER CLOUD control-plane API."""
 
 import os
+import tempfile
+from pathlib import Path
 from datetime import datetime, timezone
 
-from fastapi import Depends, FastAPI, HTTPException, Query, status
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
+from fastapi.responses import StreamingResponse
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
 from tiger_cloud import __version__
@@ -13,10 +17,27 @@ from tiger_cloud.repository import CloudRepository
 from tiger_cloud.security import _role_for_tenant, _tenant_tokens, require_control_admin, require_control_operator, require_control_reader, require_control_token
 from tiger_cloud.sql_repository import SqlAlchemyRepository
 from tiger_cloud.quotas import QuotaExceededError, validate_quota_configuration
+from tiger_cloud.object_storage import ObjectAlreadyExistsError, ObjectIntegrityError, ObjectNotFoundError, S3ObjectStore
 
 
 database_url = os.getenv("TIGER_CLOUD_DATABASE_URL")
 repository: CloudRepository = SqlAlchemyRepository(database_url) if database_url else registry
+
+
+def _configured_object_store():
+    bucket = os.getenv("TIGER_CLOUD_OBJECT_BUCKET")
+    if not bucket:
+        return None
+    return S3ObjectStore(
+        bucket=bucket,
+        endpoint_url=os.getenv("TIGER_CLOUD_OBJECT_ENDPOINT_URL"),
+        region_name=os.getenv("TIGER_CLOUD_OBJECT_REGION"),
+        access_key_id=os.getenv("TIGER_CLOUD_OBJECT_ACCESS_KEY_ID"),
+        secret_access_key=os.getenv("TIGER_CLOUD_OBJECT_SECRET_ACCESS_KEY"),
+    )
+
+
+object_store = _configured_object_store()
 
 app = FastAPI(
     title="TIGER CLOUD Control Plane",
@@ -29,6 +50,15 @@ class ServiceUpdate(BaseModel):
     name: str = Field(min_length=1, max_length=128)
     endpoint: str | None = Field(default=None, max_length=2048)
     labels: dict[str, str] = Field(default_factory=dict)
+
+
+class StoredObjectResponse(BaseModel):
+    tenant_id: str
+    object_name: str
+    revision: str
+    sha256: str
+    size_bytes: int
+    content_type: str
 
 
 class NodeCreate(BaseModel):
@@ -141,6 +171,113 @@ def retire_service(service_id: str, tenant_id: str = Depends(require_control_adm
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
+
+
+
+def _stream_and_remove(path: str):
+    try:
+        with open(path, "rb") as source:
+            while chunk := source.read(1024 * 1024):
+                yield chunk
+    finally:
+        Path(path).unlink(missing_ok=True)
+
+
+@app.put(
+    "/api/v1/objects/{object_name:path}",
+    response_model=StoredObjectResponse,
+    tags=["storage"],
+)
+async def put_object(
+    object_name: str,
+    request: Request,
+    revision: str = Query(min_length=1, max_length=128),
+    tenant_id: str = Depends(require_control_operator),
+) -> StoredObjectResponse:
+    if object_store is None:
+        raise HTTPException(status_code=503, detail="Object storage is not configured")
+    try:
+        maximum = int(os.getenv("TIGER_CLOUD_MAX_OBJECT_BYTES", str(50 * 1024**3)))
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail="Object storage size limit is invalid") from exc
+    if maximum < 1:
+        raise HTTPException(status_code=503, detail="Object storage size limit is invalid")
+    descriptor, path = tempfile.mkstemp(prefix="tiger-cloud-upload-")
+    size = 0
+    try:
+        with os.fdopen(descriptor, "wb") as destination:
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > maximum:
+                    raise HTTPException(status_code=413, detail="Object exceeds configured upload limit")
+                destination.write(chunk)
+        try:
+            record = await run_in_threadpool(
+                object_store.put_file_immutable,
+                tenant_id=tenant_id, object_name=object_name, revision=revision,
+                file_path=path,
+                content_type=request.headers.get("content-type", "application/octet-stream"),
+            )
+        except ObjectAlreadyExistsError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return StoredObjectResponse(**record.__dict__)
+    finally:
+        Path(path).unlink(missing_ok=True)
+
+
+@app.get(
+    "/api/v1/objects/{object_name:path}",
+    tags=["storage"],
+)
+async def get_object(
+    object_name: str,
+    revision: str = Query(min_length=1, max_length=128),
+    tenant_id: str = Depends(require_control_reader),
+):
+    if object_store is None:
+        raise HTTPException(status_code=503, detail="Object storage is not configured")
+    descriptor, path = tempfile.mkstemp(prefix="tiger-cloud-download-")
+    os.close(descriptor)
+    try:
+        record = await run_in_threadpool(
+            object_store.get_to_file,
+            tenant_id=tenant_id, object_name=object_name, revision=revision,
+            destination_path=path,
+        )
+    except ObjectNotFoundError as exc:
+        Path(path).unlink(missing_ok=True)
+        raise HTTPException(status_code=404, detail="Object not found") from exc
+    except ObjectIntegrityError as exc:
+        Path(path).unlink(missing_ok=True)
+        raise HTTPException(status_code=502, detail="Stored object failed integrity verification") from exc
+    return StreamingResponse(
+        _stream_and_remove(path),
+        media_type=record.content_type,
+        headers={
+            "Content-Length": str(record.size_bytes),
+            "X-Tiger-SHA256": record.sha256,
+            "ETag": f'"{record.sha256}"',
+        },
+    )
+
+
+@app.delete(
+    "/api/v1/objects/{object_name:path}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    tags=["storage"],
+)
+def delete_object(
+    object_name: str,
+    revision: str = Query(min_length=1, max_length=128),
+    tenant_id: str = Depends(require_control_admin),
+):
+    if object_store is None:
+        raise HTTPException(status_code=503, detail="Object storage is not configured")
+    try:
+        object_store.delete(tenant_id=tenant_id, object_name=object_name, revision=revision)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return None
 
 
 @app.post(
