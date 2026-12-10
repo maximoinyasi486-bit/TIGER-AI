@@ -572,3 +572,13 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Added object-store tests for round-trip, metadata collision prevention, traversal rejection, private permissions, delete behavior and S3 client contract.
 - [x] Final PR run [48488589574](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48488589574) and push run [48488581883](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48488581883) both passed **36 tests, 1 warning**, PostgreSQL migrations, role provisioning, backup/restore and Docker build.
 - [ ] Object storage is not yet connected to task/model HTTP upload workflows; no live S3 bucket or model inference deployment is claimed.
+
+
+## TIGER CLOUD C3 model engine implementation — 2026-12-10
+- [x] Added provider-neutral `ModelRuntime` protocol and strict `ModelManifest` / `GenerationRequest` / `GenerationResult` contracts.
+- [x] Added Ollama HTTP adapter with bounded timeouts, normalized usage metadata, streaming, upstream cancellation when the stream closes, redirect blocking and sanitized errors.
+- [x] Added authenticated `POST /api/v1/models/generate` and `POST /api/v1/models/stream` SSE endpoints. They return 503 until a private `TIGER_CLOUD_OLLAMA_URL` is explicitly configured.
+- [x] Added deterministic model selection using measured RAM/VRAM budgets, 15% default reserve and requested capability.
+- [x] Added mock-transport, manifest validation, API auth, SSE and resource-selection tests.
+- [ ] CI run [48497405653](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48497405653) is validating the C3 increment against PostgreSQL migrations, tests, backup/restore and Docker build; no pass is claimed yet.
+- [ ] No model weights downloaded, no live Ollama runtime configured, no model inference executed, and no cloud host provisioned. Model download/cache, disk quotas and live coding evaluation remain outstanding.
