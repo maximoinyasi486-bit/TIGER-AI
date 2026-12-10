@@ -1,6 +1,7 @@
 """Thread-safe in-memory development repository."""
 from threading import RLock
 import hashlib
+import hmac
 import json
 from datetime import datetime, timezone
 
@@ -101,11 +102,15 @@ class InMemoryRegistry(CloudRepository):
                 result.append(node.model_copy(update={"status": "stale" if stale and node.status == "online" else node.status}))
             return result
 
-    def heartbeat_node(self, node_id: str, occurred_at: datetime, tenant_id: str = "default") -> NodeRecord:
+    def heartbeat_node(self, node_id: str, occurred_at: datetime, tenant_id: str = "default", agent_token: str | None = None) -> NodeRecord:
         with self._lock:
             current = self._nodes.get(node_id)
             if current is None or current.tenant_id != tenant_id:
                 raise KeyError("node not found")
+            if current.agent_token_hash:
+                supplied_hash = hashlib.sha256((agent_token or "").encode("utf-8")).hexdigest()
+                if not agent_token or not hmac.compare_digest(supplied_hash, current.agent_token_hash):
+                    raise KeyError("node not found")
             updated = current.model_copy(update={"last_heartbeat": occurred_at, "status": "online"})
             self._nodes[node_id] = updated
             self._append_audit(AuditEventRecord(
