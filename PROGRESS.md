@@ -619,3 +619,10 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [ ] No production model host is provisioned; no live model download/activation or real inference is claimed.
 - [ ] Next: controlled model host, license-verified quantized coding model, measured RAM/VRAM/disk/cold-start/tokens-per-second, then coding evaluations and C4 integration.
 - [ ] `main` remains unchanged and PR #7 remains Draft.
+
+
+### Tenant artifact quota isolation — 2026-12-10
+- [x] Added a global cache quota and an independent per-tenant artifact quota, both checked during streamed installation.
+- [x] Added tests proving quota exhaustion for tenant A does not prevent tenant B from using its own allowance.
+- [x] CI run [48501677540](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48501677540) passed **79 tests**, PostgreSQL migrations, least-privilege role provisioning, backup/restore and Docker build.
+- [ ] Production host and live model inference remain unverified.
