@@ -17,6 +17,9 @@ dependencies = [
   "boto3>=1.34,<2.0",
 ]
 
+[project.scripts]
+tiger-cloud-maintenance = "tiger_cloud.maintenance:main"
+
 [project.optional-dependencies]
 dev = ["pytest>=8,<9", "httpx>=0.27,<1.0"]
 
