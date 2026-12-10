@@ -33,3 +33,8 @@ The policy in tiger_cloud.sandbox_policy.SandboxPolicy is fail-closed:
 - CI validation proves policy behavior, not kernel/runtime isolation.
 - DeploymentWorker is a queue-processing contract, not a running daemon.
 - A live build executor remains blocked until a dedicated sandbox host and independent security tests are available.
+
+
+## Queue worker supervision
+
+`DeploymentWorker.serve(stop_event, idle_interval_seconds=...)` now provides bounded polling, retry after queue errors, and cooperative graceful shutdown for an injected worker instance. Lease renewal remains active while a job executor runs. This is a reusable service loop, not a configured process entrypoint: a trusted supervisor must still construct the tenant-scoped repository and inject a reviewed sandbox executor. The current module entrypoint intentionally exits rather than loading arbitrary executor modules.
