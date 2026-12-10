@@ -24,3 +24,15 @@ def test_api_uses_configured_durable_repository(monkeypatch, tmp_path):
         assert [event["event_type"] for event in audit.json()] == ["service.heartbeat", "service.registered"]
     finally:
         repository.close()
+
+
+def test_readiness_checks_configured_sql_repository(monkeypatch, tmp_path):
+    repository = SqlAlchemyRepository(f"sqlite:///{tmp_path / 'ready.db'}", create_schema=True)
+    monkeypatch.setattr(app_module, "repository", repository)
+    monkeypatch.setenv("TIGER_CLOUD_API_TOKEN", "ready-token")
+    try:
+        response = TestClient(app_module.app).get("/ready")
+        assert response.status_code == 200
+        assert response.json()["status"] == "ready"
+    finally:
+        repository.close()
