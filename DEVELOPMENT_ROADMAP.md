@@ -497,3 +497,88 @@ Local development:
 - [ ] C3 remains the active phase. No host with verified RAM/VRAM and persistent model storage is connected, so live artifact activation, inference and performance measurements are blocked.
 - [ ] Do not deploy a coding model to the existing Render free web service: its available plan is not a verified model-serving host and it has no measured resource budget/persistent model volume.
 - [ ] No paid compute or paid inference API may be substituted. Resume C3 deployment when a user-owned or otherwise explicitly approved machine with measured resources is available.
+
+
+## TIGER CLOUD extension phases C9–C14
+
+These phases extend the original C0–C8 plan. They are separate acceptance gates, not assumed complete because related code exists.
+
+### Cloud Phase C9 — Remote server and resource management
+- [x] Tenant-authenticated host enrollment with one-time host credential issuance and hashed credential persistence.
+- [x] Authenticated host heartbeat with tenant/node binding and measured RAM, CPU, disk, GPU/VRAM and runtime-readiness reporting.
+- [x] Durable host registry, tenant ownership and global physical-node uniqueness.
+- [x] Capacity-aware model placement with PostgreSQL-backed reservations, host locking, leases, expiry and renewal.
+- [x] Read-only host preflight and cgroup-aware resource measurement; CI regression tests.
+- [ ] Register and verify a real operator-controlled remote node; prove heartbeat freshness and measured resources from that node.
+- [ ] Verify node loss, stale-heartbeat rejection, lease expiry/release and recovery against a live host.
+**Exit gate:** at least one real host is enrolled, reports verified capacity and runtime readiness, and passes failure/recovery tests. No paid host may be provisioned without explicit approval.
+
+### Cloud Phase C10 — Application and backend hosting engine
+- [x] Typed service/deployment contracts, authenticated tenant-scoped registry and deployment lifecycle foundation.
+- [x] Durable deployment metadata and tenant-scoped deployment listing.
+- [ ] Implement an isolated build/launch worker that consumes durable deployment jobs.
+- [ ] Add reproducible image build, artifact provenance, environment/secret injection and health-gated activation.
+- [ ] Add rollback, idempotent retries, cancellation, logs and bounded CPU/RAM/disk/time/network budgets.
+- [ ] Verify a real non-billable sample deployment end to end on an approved host.
+**Exit gate:** a tenant deploys a sample service through the API; it becomes healthy, survives restart, and rolls back safely. Registry state alone is not hosting.
+
+### Cloud Phase C11 — Database and persistent storage
+- [x] PostgreSQL migrations, tenant RLS, least-privilege runtime role, tenant foreign keys and append-only audit/task records.
+- [x] Backup and disposable restore verification in CI.
+- [x] Local and S3-compatible object-store adapters, tenant object APIs, bounded listing and pagination.
+- [x] Durable tenant quota accounting, object-level/tenant-level mutation locks, usage reconciliation endpoint and dashboard control.
+- [x] Separate persistent Compose volumes for PostgreSQL, backups, object data, model artifacts and Ollama model weights; Compose fail-closed policy checks.
+- [ ] Configure and verify a real persistent PostgreSQL and object-store target with restore evidence; no live S3 bucket is currently claimed.
+- [ ] Add automated scheduled reconciliation, retention/lifecycle policy and storage alerting.
+- [ ] Exercise crash injection around object mutation/accounting and verify reconciliation restores exact usage.
+**Exit gate:** live persistent database and object storage survive restart, tenant boundaries hold, backup restore is proven, and crash-recovery reconciliation is exercised.
+
+### Cloud Phase C12 — Self-hosted AI model fleet
+- [x] Provider-neutral runtime, Ollama adapter, tenant model registry, strict manifest and capability validation.
+- [x] Allowlisted HTTPS model download, SHA-256 checks, per-tenant/global artifact quotas and private artifact permissions.
+- [x] Tenant-specific GGUF activation, measured RAM/VRAM gate and ready-only inference exposure.
+- [x] OpenAI-compatible model discovery/chat/SSE bridge and CI contract tests.
+- [ ] Connect a real host with measured GPU/VRAM or explicitly accepted CPU capacity and persistent disk.
+- [ ] Download a license-verified coding model, activate it and run live inference/coding evaluations.
+- [ ] Add multi-model queueing, model lifecycle operations, health-aware placement and measured throughput/concurrency.
+**Exit gate:** real model inference and coding tests pass on a controlled host with published measured capacity and model provenance.
+
+### Cloud Phase C13 — Migrate TIGER AI from Render
+- [ ] Inventory all TIGER AI routes, workers, environment variables, persistent data, scheduled tasks and external dependencies on Render.
+- [ ] Reproduce required TIGER AI services on TIGER CLOUD without importing internal modules across project boundaries.
+- [ ] Add data export/import, checksum verification, secrets migration and rollback rehearsal.
+- [ ] Run shadow/staging traffic and compare health, task behavior, latency and persistence.
+- [ ] Switch production traffic only after explicit user approval and a tested rollback path.
+- [ ] Keep Render available as fallback until the new deployment is proven.
+**Exit gate:** TIGER AI runs on TIGER CLOUD with verified data integrity, live health and rollback evidence. No migration or DNS cutover is implied by code completion.
+
+### Cloud Phase C14 — Security, monitoring and production operations
+- [x] Tenant authentication, forced PostgreSQL RLS, least-privilege roles, append-only audit controls and tenant isolation tests.
+- [x] Private model-runtime networking, immutable image-digest policy, non-root/read-only API container, resource limits and no-new-privileges checks.
+- [x] Tenant audit-event API and dashboard visibility.
+- [ ] Centralized structured logs, metrics, traces, service-level indicators and alert routing.
+- [ ] Security/dependency/container scanning, threat-model review and independent penetration review.
+- [ ] Incident response, key rotation, restore drills, disaster recovery objectives and operational runbooks.
+- [ ] Load, abuse, isolation and recovery tests on measured production-like infrastructure.
+**Exit gate:** operational/security evidence and live recovery drills are complete; a green unit-test suite alone is not production readiness.
+
+## C1–C14 status register — 2026-12-10
+
+| Stage | Verified software foundation | Still blocks 100% |
+|---|---|---|
+| C1 Cloud core | Tenant auth, service/deployment registry, lifecycle, audit, host heartbeat/registration APIs | Full control-plane runtime integration, rate limits, live node and failure/recovery evidence |
+| C2 Persistent data | PostgreSQL/RLS, backups, object adapters/APIs, quotas, inventory and reconciliation | Live persistent DB/object store, automated reconciliation/retention and crash-injection proof |
+| C3 Model engine | Runtime, downloader, registry, activation, resource gates, isolated Compose | Real controlled host, model load and live inference/coding evaluation |
+| C4 Agent integration | OpenAI-compatible bridge and TIGER AI adapter contract tests | Live inference-driven planner/tool task and end-to-end evaluation |
+| C5 Codex sandbox | Repository/agent interfaces exist outside cloud sandbox | Isolated ephemeral execution, resource/network limits, branch edit/test/PR workflow |
+| C6 Deployment/operations | Docker image, self-hosted Compose and deployment metadata | Real build/launch worker, health-gated rollout, rollback and live staging proof |
+| C7 Studio | Responsive dashboard with live host/model/deployment/storage/audit views | Complete operational controls, Android/accessibility/reconnect and live end-to-end use |
+| C8 Production hardening | RLS, role separation, append-only audit, Compose security policy and CI checks | Independent review, scanning, abuse/load/sandbox tests and release sign-off |
+| C9 Remote servers | Enrollment, heartbeats, host registry, capacity reservations/leases, preflight | Real connected host and node-loss recovery |
+| C10 App/backend hosting | Tenant deployment records and lifecycle foundations | Actual isolated build/launch/rollback engine |
+| C11 Database/storage | PostgreSQL, object storage, quota/inventory/reconcile code and CI backup/restore | Live persistent targets, scheduled reconciliation and crash recovery |
+| C12 AI model fleet | Registry, downloader, activation, Ollama bridge and hardware gates | Real GPU/CPU model host, live inference and model fleet operations |
+| C13 TIGER AI migration | Independent API boundary documented | Migration rehearsal, data integrity, staging, cutover and rollback |
+| C14 Security/operations | Tenant isolation, audit and container controls | Central monitoring/alerts, independent security review, DR and live ops evidence |
+
+Status labels are evidence-based: "foundation" does not mean the phase is 100% complete. Any unchecked live-host, production or independent-review item keeps its phase open.
