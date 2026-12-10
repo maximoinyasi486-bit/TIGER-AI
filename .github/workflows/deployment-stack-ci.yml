@@ -23,5 +23,11 @@ jobs:
         run: cp .env.example .env
       - name: Validate Docker Compose configuration
         run: docker compose config --quiet
+      - name: Validate self-hosted PostgreSQL and MinIO stack
+        run: |
+          cp infra/tiger-cloud-storage/.env.example infra/tiger-cloud-storage/.env
+          docker compose --env-file infra/tiger-cloud-storage/.env -f infra/tiger-cloud-storage/compose.yaml config --quiet
+      - name: Build off-site backup runner
+        run: docker compose --env-file infra/tiger-cloud-storage/.env -f infra/tiger-cloud-storage/compose.yaml --profile offsite-backup build postgres-backup
       - name: Build backend container
         run: docker build --tag tiger-ai-backend:ci .
