@@ -154,3 +154,32 @@ def test_multipart_upload_aborts_incomplete_upload_on_failure(tmp_path):
         )
     assert client.aborted == ["upload-1"]
     assert not client.uploads
+
+
+def test_streamed_download_verifies_before_returning_file(tmp_path):
+    adapter = store()
+    adapter.put_immutable(
+        tenant_id="tenant-a", object_name="models/file", revision="v1", data=b"model bytes"
+    )
+    destination = tmp_path / "download" / "model.bin"
+    record = adapter.get_to_file(
+        tenant_id="tenant-a", object_name="models/file", revision="v1",
+        destination_path=destination,
+    )
+    assert destination.read_bytes() == b"model bytes"
+    assert record.sha256 == hashlib.sha256(b"model bytes").hexdigest()
+    assert record.size_bytes == len(b"model bytes")
+
+
+def test_streamed_download_removes_corrupted_file(tmp_path):
+    adapter = store()
+    adapter.put_immutable(tenant_id="tenant-a", object_name="blob", revision="v1", data=b"good")
+    key = ("tiger-artifacts", "tenants/tenant-a/blob/revisions/v1")
+    adapter.client.objects[key]["body"] = b"tampered"
+    destination = tmp_path / "corrupt.bin"
+    with pytest.raises(ObjectIntegrityError):
+        adapter.get_to_file(
+            tenant_id="tenant-a", object_name="blob", revision="v1",
+            destination_path=destination,
+        )
+    assert not destination.exists()
