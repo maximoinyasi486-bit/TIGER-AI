@@ -2,7 +2,7 @@
 from threading import RLock
 from datetime import datetime, timezone
 
-from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, ServiceRecord
+from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, NodeRecord, ServiceRecord
 from tiger_cloud.repository import CloudRepository
 from tiger_cloud.quotas import check_deployment_quota, check_service_quota
 
@@ -23,6 +23,7 @@ class InMemoryRegistry(CloudRepository):
     }
 
     def __init__(self) -> None:
+        self._nodes: dict[str, NodeRecord] = {}
         self._services: dict[str, ServiceRecord] = {}
         self._deployments: dict[str, DeploymentRecord] = {}
         self._audit_events: list[AuditEventRecord] = []
@@ -30,6 +31,47 @@ class InMemoryRegistry(CloudRepository):
 
     def check_ready(self) -> bool:
         return True
+
+
+    def register_node(self, node: NodeRecord, tenant_id: str = "default") -> NodeRecord:
+        with self._lock:
+            if node.node_id in self._nodes:
+                raise ValueError("node already exists")
+            node = node.model_copy(update={
+                "tenant_id": tenant_id,
+                "last_heartbeat": node.last_heartbeat or datetime.now(timezone.utc),
+            })
+            self._nodes[node.node_id] = node
+            self._audit_events.append(AuditEventRecord(
+                event_type="node.registered", aggregate_type="node",
+                aggregate_id=node.node_id, tenant_id=tenant_id,
+                details={"hostname": node.hostname},
+            ))
+            return node
+
+    def list_nodes(self, tenant_id: str = "default", stale_after_seconds: int = 90) -> list[NodeRecord]:
+        now = datetime.now(timezone.utc)
+        with self._lock:
+            result = []
+            for node in self._nodes.values():
+                if node.tenant_id != tenant_id:
+                    continue
+                stale = node.last_heartbeat is not None and (now - node.last_heartbeat).total_seconds() > stale_after_seconds
+                result.append(node.model_copy(update={"status": "stale" if stale and node.status == "online" else node.status}))
+            return result
+
+    def heartbeat_node(self, node_id: str, occurred_at: datetime, tenant_id: str = "default") -> NodeRecord:
+        with self._lock:
+            current = self._nodes.get(node_id)
+            if current is None or current.tenant_id != tenant_id:
+                raise KeyError("node not found")
+            updated = current.model_copy(update={"last_heartbeat": occurred_at, "status": "online"})
+            self._nodes[node_id] = updated
+            self._audit_events.append(AuditEventRecord(
+                event_type="node.heartbeat", aggregate_type="node",
+                aggregate_id=node_id, tenant_id=tenant_id, occurred_at=occurred_at,
+            ))
+            return updated
 
     def register_service(self, service: ServiceRecord, tenant_id: str = "default") -> ServiceRecord:
         with self._lock:
