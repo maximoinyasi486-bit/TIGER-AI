@@ -31,10 +31,23 @@ def gpu_info():
             name,memory=result.stdout.strip().splitlines()[0].split(",",1)
             memory=str(int(float(memory.strip())))
             name=name.strip()
-        except Exception:
-            name="GPU not detected (set TIGER_CLOUD_GPU_NAME)"
-            memory=memory or "1"
-    return {"gpu_name":name,"gpu_memory_mb":max(1,int(memory or "1")),"driver":os.getenv("NVIDIA_DRIVER_VERSION"),"runtime":"ollama"}
+        except Exception as error:
+            raise RuntimeError(
+                "A real NVIDIA GPU was not detected. Set TIGER_CLOUD_GPU_NAME and "
+                "TIGER_CLOUD_GPU_MEMORY_MB only when this host actually has a GPU."
+            ) from error
+    if not name or not memory:
+        raise RuntimeError(
+            "GPU details are incomplete. Set TIGER_CLOUD_GPU_NAME and "
+            "TIGER_CLOUD_GPU_MEMORY_MB using the host's real GPU specifications."
+        )
+    try:
+        memory_mb = int(float(memory))
+    except (TypeError, ValueError) as error:
+        raise RuntimeError("TIGER_CLOUD_GPU_MEMORY_MB must be a positive integer.") from error
+    if memory_mb <= 0:
+        raise RuntimeError("GPU memory must be greater than zero.")
+    return {"gpu_name":name,"gpu_memory_mb":memory_mb,"driver":os.getenv("NVIDIA_DRIVER_VERSION"),"runtime":"ollama"}
 def heartbeat():
     return request(f"{API}/cloud/gpu/workers/{WORKER_ID}/heartbeat","POST",gpu_info())
 def ollama_pull(model):
