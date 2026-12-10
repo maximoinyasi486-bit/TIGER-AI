@@ -612,3 +612,12 @@ Branch: `implementation/c1-c2-control-plane-storage` (based on `architecture/tig
 - [x] Unknown role configuration fails closed; readiness validates tenant roles.
 - [x] Added tests for viewer denial, operator capabilities/admin-only retirement and invalid roles.
 - [ ] Role assignments are currently environment-configured; production should use a durable identity/role store and audited role administration.
+
+
+### C1 quota/admission increment
+
+- [x] Added configurable tenant service, total deployment and active deployment quotas.
+- [x] Enforced quotas in both in-memory and SQL repositories; PostgreSQL create operations serialize by tenant advisory transaction lock.
+- [x] Quota exhaustion returns HTTP 429; malformed limits fail closed and readiness validates configured tenant quotas.
+- [x] Added in-memory and SQL API quota tests.
+- [ ] This does not yet reserve measured CPU/GPU/RAM resources or schedule work to eligible nodes; hardware-aware admission and scheduling remain outstanding.
