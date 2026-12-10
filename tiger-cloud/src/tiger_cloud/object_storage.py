@@ -10,6 +10,8 @@ import hashlib
 import hmac
 import re
 from dataclasses import dataclass
+from pathlib import Path
+import math
 from typing import Protocol
 
 _SAFE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,511}$")
@@ -40,6 +42,7 @@ class StoredObject:
 class ObjectStore(Protocol):
     def put_immutable(self, *, tenant_id: str, object_name: str, revision: str,
                       data: bytes, content_type: str = "application/octet-stream") -> StoredObject: ...
+    def put_file_immutable(self, *, tenant_id: str, object_name: str, revision: str, file_path: str | Path, content_type: str = "application/octet-stream", part_size_bytes: int = 16 * 1024 * 1024) -> StoredObject: ...
     def get(self, *, tenant_id: str, object_name: str, revision: str) -> bytes: ...
     def delete(self, *, tenant_id: str, object_name: str, revision: str) -> None: ...
 
@@ -110,6 +113,79 @@ class S3ObjectStore:
                 raise ObjectAlreadyExistsError("immutable object revision already exists") from exc
             raise
         return StoredObject(tenant_id, object_name, revision, digest, len(data), content_type)
+
+
+    def put_file_immutable(
+        self, *, tenant_id: str, object_name: str, revision: str,
+        file_path: str | Path, content_type: str = "application/octet-stream",
+        part_size_bytes: int = 16 * 1024 * 1024,
+    ) -> StoredObject:
+        """Stream a large local file through S3 multipart upload without loading it all into RAM."""
+        path = Path(file_path)
+        if not path.is_file():
+            raise FileNotFoundError(path)
+        if part_size_bytes < 5 * 1024 * 1024 or part_size_bytes > 5 * 1024 * 1024 * 1024:
+            raise ValueError("multipart part size must be between 5 MiB and 5 GiB")
+        size = path.stat().st_size
+        if size <= part_size_bytes:
+            return self.put_immutable(
+                tenant_id=tenant_id, object_name=object_name, revision=revision,
+                data=path.read_bytes(), content_type=content_type,
+            )
+        part_count = math.ceil(size / part_size_bytes)
+        if part_count > 10_000:
+            raise ValueError("multipart upload would exceed the S3 10,000-part limit")
+        key = self._key(tenant_id, object_name, revision)
+        digest = hashlib.sha256()
+        with path.open("rb") as source:
+            for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                digest.update(chunk)
+        sha256 = digest.hexdigest()
+        try:
+            self.client.head_object(Bucket=self.bucket, Key=key)
+        except Exception as exc:
+            response = getattr(exc, "response", {})
+            code = str(response.get("Error", {}).get("Code", ""))
+            if code not in {"404", "NoSuchKey", "NotFound"}:
+                if code or exc.__class__.__name__ not in {"NoSuchKey", "NotFound"}:
+                    raise
+        else:
+            raise ObjectAlreadyExistsError("immutable object revision already exists")
+        created = self.client.create_multipart_upload(
+            Bucket=self.bucket, Key=key, ContentType=content_type,
+            Metadata={"sha256": sha256, "tenant-id": tenant_id, "revision": revision},
+        )
+        upload_id = created["UploadId"]
+        parts = []
+        try:
+            with path.open("rb") as source:
+                part_number = 1
+                while chunk := source.read(part_size_bytes):
+                    result = self.client.upload_part(
+                        Bucket=self.bucket, Key=key, UploadId=upload_id,
+                        PartNumber=part_number, Body=chunk,
+                    )
+                    parts.append({"PartNumber": part_number, "ETag": result["ETag"]})
+                    part_number += 1
+            try:
+                self.client.complete_multipart_upload(
+                    Bucket=self.bucket, Key=key, UploadId=upload_id,
+                    MultipartUpload={"Parts": parts}, IfNoneMatch="*",
+                )
+            except Exception as exc:
+                response = getattr(exc, "response", {})
+                code = str(response.get("Error", {}).get("Code", ""))
+                status_code = response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+                if code in {"PreconditionFailed", "ConditionalRequestConflict"} or status_code == 412:
+                    raise ObjectAlreadyExistsError("immutable object revision already exists") from exc
+                raise
+        except Exception:
+            try:
+                self.client.abort_multipart_upload(Bucket=self.bucket, Key=key, UploadId=upload_id)
+            except Exception:
+                pass
+            raise
+        return StoredObject(tenant_id, object_name, revision, sha256, size, content_type)
 
     def get(self, *, tenant_id: str, object_name: str, revision: str) -> bytes:
         key = self._key(tenant_id, object_name, revision)
