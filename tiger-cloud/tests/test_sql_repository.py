@@ -98,3 +98,33 @@ def test_sql_model_activation_state_update_is_tenant_scoped(repository):
     assert repository.get_model("coder", "tenant-a").status == "ready"
     assert repository.get_model("coder", "tenant-a").model_name == "tiger-abc123"
     assert repository.get_model("coder", "tenant-b").model_name == "other-name"
+
+
+def test_tenant_storage_usage_reservations_are_durable_and_isolated(repository, tmp_path):
+    from datetime import datetime, timezone
+
+    now = datetime.now(timezone.utc)
+    assert repository.reserve_storage_bytes(
+        tenant_id="tenant-a", delta_bytes=7, quota_bytes=10, now=now,
+    )
+    assert not repository.reserve_storage_bytes(
+        tenant_id="tenant-a", delta_bytes=4, quota_bytes=10, now=now,
+    )
+    assert repository.get_storage_usage(tenant_id="tenant-a") == 7
+    assert repository.get_storage_usage(tenant_id="tenant-b") == 0
+
+    assert repository.reserve_storage_bytes(
+        tenant_id="tenant-b", delta_bytes=10, quota_bytes=10, now=now,
+    )
+    assert repository.release_storage_bytes(
+        tenant_id="tenant-a", size_bytes=3, now=now,
+    ) == 4
+    assert repository.get_storage_usage(tenant_id="tenant-b") == 10
+
+    repository.close()
+    reopened = SqlAlchemyRepository(f"sqlite:///{tmp_path / 'cloud.db'}")
+    try:
+        assert reopened.get_storage_usage(tenant_id="tenant-a") == 4
+        assert reopened.get_storage_usage(tenant_id="tenant-b") == 10
+    finally:
+        reopened.close()
