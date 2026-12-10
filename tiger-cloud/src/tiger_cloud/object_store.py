@@ -64,7 +64,7 @@ class LocalObjectStore:
     def _paths(self, key: str) -> tuple[Path, Path]:
         relative = _validate_key(key)
         object_path = (self.objects_root / Path(*relative.parts)).resolve()
-        metadata_path = (self.metadata_root / Path(*relative.parts)).with_suffix(".json").resolve()
+        metadata_path = Path(str(self.metadata_root / Path(*relative.parts)) + ".json").resolve()
         if not object_path.is_relative_to(self.objects_root) or not metadata_path.is_relative_to(self.metadata_root):
             raise ValueError("object key escapes storage root")
         return object_path, metadata_path
@@ -94,9 +94,13 @@ class LocalObjectStore:
         clean_metadata = _validate_metadata(metadata)
         object_path, metadata_path = self._paths(key)
         self._atomic_write(object_path, body)
-        self._atomic_write(metadata_path, json.dumps({
-            "content_type": content_type, "metadata": clean_metadata,
-        }, sort_keys=True).encode("utf-8"))
+        try:
+            self._atomic_write(metadata_path, json.dumps({
+                "content_type": content_type, "metadata": clean_metadata,
+            }, sort_keys=True).encode("utf-8"))
+        except Exception:
+            object_path.unlink(missing_ok=True)
+            raise
         return StoredObject(key=key, body=body, content_type=content_type, metadata=clean_metadata)
 
     def get(self, key: str) -> StoredObject:
@@ -139,6 +143,10 @@ class S3ObjectStore:
     def put(self, key: str, body: bytes, *, content_type: str = "application/octet-stream",
             metadata: dict[str, str] | None = None) -> StoredObject:
         _validate_key(key)
+        if not isinstance(body, bytes):
+            raise TypeError("object body must be bytes")
+        if not content_type or len(content_type) > 256:
+            raise ValueError("content_type must be a non-empty string of at most 256 characters")
         clean_metadata = _validate_metadata(metadata)
         response = self.client.put_object(
             Bucket=self.bucket, Key=key, Body=body, ContentType=content_type, Metadata=clean_metadata,
