@@ -146,3 +146,11 @@ class OllamaRuntime(ModelRuntime):
             raise ModelRuntimeError("model runtime request timed out") from exc
         except httpx.HTTPError as exc:
             raise ModelRuntimeError("model runtime connection failed") from exc
+
+
+def ollama_runtime_from_env() -> OllamaRuntime:
+    import os
+
+    base_url = os.getenv("TIGER_CLOUD_OLLAMA_BASE_URL", "http://127.0.0.1:11434")
+    allow_insecure = os.getenv("TIGER_CLOUD_ALLOW_INSECURE_MODEL_HTTP", "false").strip().lower() == "true"
+    return OllamaRuntime(base_url, allow_insecure_http=allow_insecure)
