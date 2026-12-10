@@ -9,7 +9,7 @@ from tiger_cloud import __version__
 from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, ServiceRecord
 from tiger_cloud.registry import InvalidTransition, registry
 from tiger_cloud.repository import CloudRepository
-from tiger_cloud.security import require_control_token
+from tiger_cloud.security import require_tenant_id
 from tiger_cloud.sql_repository import SqlAlchemyRepository
 
 
@@ -48,35 +48,32 @@ def api_root() -> dict[str, str]:
     "/api/v1/services",
     response_model=ServiceRecord,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_control_token)],
     tags=["services"],
 )
-def register_service(service: ServiceRecord) -> ServiceRecord:
+def register_service(service: ServiceRecord, tenant_id: str = Depends(require_tenant_id)) -> ServiceRecord:
     try:
-        return repository.register_service(service)
+        scoped_service = service.model_copy(update={"tenant_id": tenant_id})
+        return repository.register_service(scoped_service)
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
-@app.get(
-    "/api/v1/services",
-    response_model=list[ServiceRecord],
-    dependencies=[Depends(require_control_token)],
-    tags=["services"],
-)
-def list_services() -> list[ServiceRecord]:
-    return repository.list_services()
+@app.get("/api/v1/services", response_model=list[ServiceRecord], tags=["services"])
+def list_services(tenant_id: str = Depends(require_tenant_id)) -> list[ServiceRecord]:
+    return repository.list_services(tenant_id=tenant_id)
 
 
 @app.post(
     "/api/v1/deployments",
     response_model=DeploymentRecord,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_control_token)],
     tags=["deployments"],
 )
-def create_deployment(payload: DeploymentCreate) -> DeploymentRecord:
-    deployment = DeploymentRecord(**payload.model_dump())
+def create_deployment(
+    payload: DeploymentCreate,
+    tenant_id: str = Depends(require_tenant_id),
+) -> DeploymentRecord:
+    deployment = DeploymentRecord(**payload.model_dump(), tenant_id=tenant_id)
     try:
         return repository.create_deployment(deployment)
     except ValueError as exc:
@@ -88,23 +85,24 @@ def create_deployment(payload: DeploymentCreate) -> DeploymentRecord:
 @app.post(
     "/api/v1/deployments/{deployment_id}/transitions",
     response_model=DeploymentRecord,
-    dependencies=[Depends(require_control_token)],
     tags=["deployments"],
 )
-def transition_deployment(deployment_id: str, payload: DeploymentTransition) -> DeploymentRecord:
+def transition_deployment(
+    deployment_id: str,
+    payload: DeploymentTransition,
+    tenant_id: str = Depends(require_tenant_id),
+) -> DeploymentRecord:
     try:
-        return repository.transition(deployment_id, payload.state)
+        return repository.transition(deployment_id, payload.state, tenant_id=tenant_id)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except InvalidTransition as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
-@app.get(
-    "/api/v1/audit-events",
-    response_model=list[AuditEventRecord],
-    dependencies=[Depends(require_control_token)],
-    tags=["audit"],
-)
-def list_audit_events(limit: int = Query(default=100, ge=1, le=500)) -> list[AuditEventRecord]:
-    return repository.list_audit_events(limit=limit)
+@app.get("/api/v1/audit-events", response_model=list[AuditEventRecord], tags=["audit"])
+def list_audit_events(
+    limit: int = Query(default=100, ge=1, le=500),
+    tenant_id: str = Depends(require_tenant_id),
+) -> list[AuditEventRecord]:
+    return repository.list_audit_events(limit=limit, tenant_id=tenant_id)
