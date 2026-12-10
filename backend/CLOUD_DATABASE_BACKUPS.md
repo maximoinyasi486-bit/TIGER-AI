@@ -54,3 +54,18 @@ The application will continue using SQLite until PostgreSQL-native stores,
 transaction/locking behavior, startup configuration, and integration tests are
 implemented. Do not point production traffic at PostgreSQL based on this script
 alone. The migration has not yet been run against a provisioned PostgreSQL service.
+
+### Safe preflight before migration
+
+Run a no-write connectivity/schema check first:
+
+```bash
+python backend/scripts/migrate_sqlite_to_postgres.py --dry-run
+```
+
+The preflight validates both SQLite files, checks PostgreSQL connectivity, rejects
+non-PostgreSQL URLs, refuses source/target aliasing, and checks for table-name
+collisions in both destinations before any migration writes begin. Use two separate,
+empty PostgreSQL databases. The actual migration remains a two-database operation;
+take immutable SQLite backups and keep the API in maintenance mode until both
+databases have been migrated and independently verified.
