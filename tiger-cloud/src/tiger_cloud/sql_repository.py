@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from contextlib import contextmanager
 
 from sqlalchemy import JSON, DateTime, ForeignKey, String, create_engine, select, text
 from sqlalchemy.exc import IntegrityError
@@ -75,6 +76,20 @@ class SqlAlchemyRepository:
         self.sessions = sessionmaker(self.engine, expire_on_commit=False)
         if create_schema:
             Base.metadata.create_all(self.engine)
+
+    @contextmanager
+    def _tenant_transaction(self, tenant_id: str):
+        with self._tenant_transaction(tenant_id) as session:
+            if self.engine.dialect.name == "postgresql":
+                session.execute(text("SELECT set_config('app.tenant_id', :tenant_id, true)"), {"tenant_id": tenant_id})
+            yield session
+
+    @contextmanager
+    def _tenant_session(self, tenant_id: str):
+        with self._tenant_session(tenant_id) as session:
+            if self.engine.dialect.name == "postgresql":
+                session.execute(text("SELECT set_config('app.tenant_id', :tenant_id, true)"), {"tenant_id": tenant_id})
+            yield session
 
     def check_ready(self) -> bool:
         try:
