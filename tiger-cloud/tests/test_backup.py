@@ -5,7 +5,8 @@ import pytest
 
 from tiger_cloud.backup import (
     BackupIntegrityError, RestoreNotAuthorizedError, postgres_client_environment,
-    restore_postgres_backup, prune_postgres_backups,
+    restore_postgres_backup,
+    prune_postgres_backups, prune_postgres_backups,
 )
 
 
@@ -175,3 +176,57 @@ def test_backup_retention_requires_explicit_delete_confirmation():
         retention_days=30, now=now, confirm_delete=True,
     )
     assert s3.deleted == ["database-backups/tenant-a/old.dump"]
+
+
+def test_backup_retention_is_tenant_scoped_and_dry_run_by_default():
+    from datetime import datetime, timedelta, timezone
+
+    now = datetime(2026, 12, 10, tzinfo=timezone.utc)
+
+    class RetentionS3:
+        def __init__(self):
+            self.deleted = []
+            self.prefixes = []
+
+        def list_objects_v2(self, **kwargs):
+            self.prefixes.append(kwargs["Prefix"])
+            return {
+                "IsTruncated": False,
+                "Contents": [
+                    {"Key": "database-backups/tenant-a/old.dump", "LastModified": now - timedelta(days=40)},
+                    {"Key": "database-backups/tenant-a/recent.dump", "LastModified": now - timedelta(days=2)},
+                    {"Key": "database-backups/tenant-b/other.dump", "LastModified": now - timedelta(days=90)},
+                ],
+            }
+
+        def delete_object(self, **kwargs):
+            self.deleted.append(kwargs["Key"])
+
+    s3 = RetentionS3()
+    expired = prune_postgres_backups(
+        s3_client=s3, bucket="backups", tenant_id="tenant-a",
+        retention_days=30, now=now,
+    )
+    assert expired == ["database-backups/tenant-a/old.dump"]
+    assert s3.prefixes == ["database-backups/tenant-a/"]
+    assert s3.deleted == []
+    confirmed = prune_postgres_backups(
+        s3_client=s3, bucket="backups", tenant_id="tenant-a",
+        retention_days=30, now=now, confirm_delete=True,
+    )
+    assert confirmed == expired
+    assert s3.deleted == expired
+
+
+def test_backup_retention_rejects_invalid_retention_and_tenant():
+    from datetime import datetime, timezone
+    with pytest.raises(ValueError):
+        prune_postgres_backups(
+            s3_client=object(), bucket="backups", tenant_id="../tenant",
+            retention_days=30, now=datetime.now(timezone.utc),
+        )
+    with pytest.raises(ValueError):
+        prune_postgres_backups(
+            s3_client=object(), bucket="backups", tenant_id="tenant-a",
+            retention_days=0,
+        )
