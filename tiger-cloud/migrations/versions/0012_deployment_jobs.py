@@ -9,6 +9,9 @@ depends_on = None
 
 
 def upgrade():
+    op.create_unique_constraint(
+        "uq_cloud_deployments_id_tenant", "cloud_deployments", ["deployment_id", "tenant_id"],
+    )
     op.create_table(
         "cloud_deployment_jobs",
         sa.Column("job_id", sa.String(128), primary_key=True),
@@ -64,3 +67,4 @@ def downgrade():
     op.drop_index("ix_cloud_deployment_jobs_lease", table_name="cloud_deployment_jobs")
     op.drop_index("ix_cloud_deployment_jobs_claim", table_name="cloud_deployment_jobs")
     op.drop_table("cloud_deployment_jobs")
+    op.drop_constraint("uq_cloud_deployments_id_tenant", "cloud_deployments", type_="unique")
