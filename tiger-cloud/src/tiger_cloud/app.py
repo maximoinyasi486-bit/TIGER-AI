@@ -76,6 +76,12 @@ def require_model_runtime() -> OllamaRuntime:
     return model_runtime
 
 
+def require_model_cache() -> ModelArtifactCache:
+    if model_cache is None:
+        raise HTTPException(status_code=503, detail="model artifact cache is not configured")
+    return model_cache
+
+
 class ModelRegisterRequest(BaseModel):
     manifest: ModelManifest
     runtime_model_name: str = Field(min_length=1, max_length=256)
@@ -238,12 +244,6 @@ async def acquire_model_artifact(
         return ArtifactInstallResult(model_id=payload.manifest.model_id, revision=payload.manifest.revision, size_bytes=size)
     except ModelDownloadError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-def require_model_cache() -> ModelArtifactCache:
-    if model_cache is None:
-        raise HTTPException(status_code=503, detail="model artifact cache is not configured")
-    return model_cache
-
 
 @app.put("/api/v1/models/artifacts/{model_id}/{revision}", response_model=ArtifactInstallResult, tags=["models"])
 async def install_model_artifact(
