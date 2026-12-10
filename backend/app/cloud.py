@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import create_engine, text as sql_text
 from .auth import UserRecord, require_user
 from .openai_compatible import OpenAICompatibleProvider
+from .object_storage import ObjectStorageNotConfigured, S3ObjectStorage
 
 router = APIRouter(prefix="/cloud", tags=["cloud"])
 def require_active_user(request: Request, user: UserRecord = Depends(require_user)) -> UserRecord:
@@ -92,6 +93,21 @@ def _object_storage_configured() -> bool:
     # before this API advertises a configured object-store connection.
     return bool(settings["bucket"] and settings["access_key"] and settings["secret_key"])
 
+def _object_storage_connectivity() -> str:
+    try:
+        return S3ObjectStorage.from_env().check()
+    except ObjectStorageNotConfigured:
+        return "not_configured"
+    except Exception:
+        return "unreachable"
+
+def _persistent_storage_path_configured() -> bool:
+    configured = os.getenv("TIGER_CLOUD_STORAGE_PATH", "").strip()
+    if not configured:
+        return False
+    path = Path(configured).expanduser()
+    return path.exists() and path.is_dir()
+
 def _now(): return datetime.now(timezone.utc).isoformat()
 def _workspace(user: UserRecord): return str(user.workspace_id)
 class WorkerCreate(BaseModel):
@@ -127,8 +143,8 @@ async def cloud_status(request: Request, user: UserRecord = Depends(require_acti
       "compute":{"status":"online" if active_workers else "not_connected","registered_workers":len(workers),"online_workers":active_workers,"gpu_inventory":[]},
       "models":{"status":"configured" if model_configured else "not_configured","runtime":"openai_compatible" if model_configured else None,"model_id":os.getenv("TIGER_AI_MODEL_NAME") if model_configured else None,"deployments":len(deployments),"running_deployments":sum(x["status"]=="running" for x in deployments)},
       "database":{"status":"sqlite_runtime","engine":"sqlite","runtime_engine":"sqlite","postgres_target_configured":postgres,"postgres_connectivity":postgres_connectivity,"note":"The application control plane still runs on SQLite; a reachable PostgreSQL target is not a runtime cutover." if postgres else "SQLite control-plane metadata; PostgreSQL target is not configured."},
-      "storage":{"status":"configured" if s3 else "local_only","provider":"s3_compatible" if s3 else "local_workspace"},
-      "services":{"api":"online","gpu_registry":"online","gpu_scheduler":"not_implemented","model_deployer":"registry_only","database_manager":"not_implemented","storage_manager":"not_implemented"},
+      "storage":{"status":"configured" if s3 else "local_only","provider":"s3_compatible" if s3 else "local_workspace","object_storage_connectivity":_object_storage_connectivity()},
+      "services":{"api":"online","gpu_registry":"online","gpu_scheduler":"not_implemented","model_deployer":"registry_only","database_manager":"not_implemented","storage_manager":"configured" if s3 else "not_configured"},
     }
 @router.get("/gpu/workers")
 async def list_gpu_workers(user: UserRecord = Depends(require_active_user)):
@@ -194,8 +210,8 @@ async def storage_status(user: UserRecord = Depends(require_active_user)):
         "provider": provider,
         "configured": configured,
         "bucket_configured": bool(settings["bucket"]),
-        "persistent_volume_configured": bool(os.getenv("TIGER_CLOUD_STORAGE_PATH", "").strip()),
-        "object_storage_connectivity": "not_checked",
+        "persistent_volume_configured": _persistent_storage_path_configured(),
+        "object_storage_connectivity": _object_storage_connectivity(),
     }
 
 def _authenticate_worker(db, worker_id: UUID, authorization: str | None):
