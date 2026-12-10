@@ -66,7 +66,11 @@
     "Hardened model artifact cache with aggregate quota, malformed-port rejection and atomic exclusive no-overwrite installation",
     "Added cgroup-aware effective CPU, RAM and disk resource telemetry with honest unknown GPU/VRAM reporting",
     "Connected measured host resources to capability-aware model selection and added resource regression tests",
-    "Added deterministic non-executing coding smoke-evaluation cases and an AST-based syntax/function/import evaluator"
+    "Added deterministic non-executing coding smoke-evaluation cases and an AST-based syntax/function/import evaluator",
+    "Connected persistent cloud_models registry to in-memory and SQL repositories with tenant-scoped register/list/get APIs",
+    "Added checksum validation and transactional model registration audit events",
+    "Added SQLite API/persistence and PostgreSQL least-privilege RLS model registry tests",
+    "Corrected a PostgreSQL integration test that incorrectly assumed a clean tenant catalog when previous tests had inserted a row"
   ],
   "not_claimed_complete": [
     "Model weights downloaded and verified on a target host",
@@ -83,11 +87,11 @@
     "Model weights and live self-hosted inference remain unconfigured; no free unlimited compute is assumed"
   ],
   "next_actions": [
-    "Verify full C3 CI runs 48491624126 and 48491630225; repair any failures before proceeding",
+    "Verify C3 model registry CI run 48492343698; repair any remaining failures",
+    "Document the persistent model registry API and the no-live-model limitation",
     "Choose a license-compatible small quantized model only after a permitted host's RAM, VRAM, CPU, disk and free-tier limits are measured",
     "Run real prompt and coding smoke tests through TIGER's endpoint on an isolated host",
-    "Connect verified self-hosted inference to the planner only after live smoke tests pass",
-    "Keep paid compute disabled unless the user explicitly authorizes it"
+    "Connect verified self-hosted inference to the planner only after live smoke tests pass"
   ],
   "safety_policy": {
     "no_direct_main_push": true,
@@ -158,14 +162,13 @@
     "tenant_data_schema": "passed",
     "object_storage": "local_and_s3_compatible_adapters_tested",
     "live_s3": "not_configured",
-    "latest_model_engine_commit": "c3bb4c3ef850db566cb81ca003f65e779ec232c1",
+    "latest_model_engine_commit": "72b246f20da5b6e0af4939e48a4d707ad3598f06",
     "model_engine_pr": "https://github.com/maximoinyasi486-bit/TIGER-AI/pull/9",
     "initial_c3_ci_run_id": 48490470580,
     "initial_c3_ci_url": "https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48490470580",
     "initial_c3_ci_conclusion": "success",
     "latest_c3_ci_run_ids": [
-      48491624126,
-      48491630225
+      48492343698
     ],
     "latest_c3_ci_conclusion": "in_progress",
     "model_artifact_download": "library_implemented_not_deployed",
