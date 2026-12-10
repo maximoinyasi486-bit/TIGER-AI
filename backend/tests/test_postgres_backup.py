@@ -26,4 +26,4 @@ def test_database_arguments_reject_invalid_urls(url):
 def test_sha256_file_reads_complete_file(tmp_path):
     path = tmp_path / "archive.dump"
     path.write_bytes(b"tiger-cloud-backup")
-    assert sha256_file(path) == "b8a0b0dbe5e4f0e3a9c5f6e8f6f5bcae4f0f1e7f8d3c0c0f0f0f0f0f0f0f0f0f"
+    assert sha256_file(path) == "bf875080cc3a877fbbc78a41e7b910df5d99a3a60cb9bc06fec6d361edb7c62b"
