@@ -250,6 +250,9 @@ async def get_object(
     except ObjectIntegrityError as exc:
         Path(path).unlink(missing_ok=True)
         raise HTTPException(status_code=502, detail="Stored object failed integrity verification") from exc
+    except Exception:
+        Path(path).unlink(missing_ok=True)
+        raise
     return StreamingResponse(
         _stream_and_remove(path),
         media_type=record.content_type,
