@@ -9,6 +9,9 @@ class FakeS3:
   body=Path(filename).read_bytes(); self.objects[key]={"Body":body,"Metadata":ExtraArgs["Metadata"],"ServerSideEncryption":ExtraArgs["ServerSideEncryption"],"ContentLength":len(body),"ChecksumSHA256":base64.b64encode(hashlib.sha256(body).digest()).decode(),"LastModified":datetime.now(timezone.utc)}
   if "SSEKMSKeyId" in ExtraArgs:self.objects[key]["SSEKMSKeyId"]=ExtraArgs["SSEKMSKeyId"]
  def head_object(self,Bucket,Key,ChecksumMode=None):return {k:v for k,v in self.objects[Key].items() if k!="Body"}
+ def get_object(self,Bucket,Key):
+  from io import BytesIO
+  return {"Body":BytesIO(self.objects[Key]["Body"])}
  def download_file(self,bucket,key,filename):Path(filename).write_bytes(self.objects[key]["Body"])
  def list_objects_v2(self,**kw):return {"Contents":[{"Key":k,"LastModified":v["LastModified"]} for k,v in self.objects.items() if k.startswith(kw["Prefix"])],"IsTruncated":False}
  def delete_objects(self,Bucket,Delete):

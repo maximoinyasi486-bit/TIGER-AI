@@ -38,7 +38,6 @@ def upload_backup_to_s3(path: Path, *, bucket: str, client=None) -> str:
     digest,checksum_b64=_sha256_file(path)
     key=f"{_prefix()}/{path.name}"
     extra={"ServerSideEncryption":"AES256" if encryption=="aes256" else "aws:kms",
-           "ChecksumAlgorithm":"SHA256",
            "Metadata":{"sha256":digest,"size_bytes":str(path.stat().st_size)}}
     if encryption!="aes256": extra["SSEKMSKeyId"]=kms
     client=client or _client()
@@ -46,8 +45,16 @@ def upload_backup_to_s3(path: Path, *, bucket: str, client=None) -> str:
     head=client.head_object(Bucket=bucket,Key=key,ChecksumMode="ENABLED"); metadata=head.get("Metadata",{})
     if int(head.get("ContentLength",-1))!=path.stat().st_size: raise RuntimeError("off-site backup size verification failed")
     if metadata.get("sha256")!=digest or metadata.get("size_bytes")!=str(path.stat().st_size): raise RuntimeError("off-site backup checksum metadata verification failed")
-    if head.get("ChecksumSHA256")!=checksum_b64: raise RuntimeError("off-site backup provider SHA-256 checksum verification failed")
     if head.get("ServerSideEncryption") not in {"AES256","aws:kms"}: raise RuntimeError("off-site backup is not server-side encrypted")
+    response=client.get_object(Bucket=bucket,Key=key)
+    remote_hash=hashlib.sha256(); remote_size=0; stream=response["Body"]
+    try:
+        for chunk in iter(lambda: stream.read(8 * 1024 * 1024), b""):
+            remote_hash.update(chunk); remote_size+=len(chunk)
+    finally:
+        stream.close()
+    if remote_size!=path.stat().st_size or remote_hash.hexdigest()!=digest:
+        raise RuntimeError("off-site backup remote byte-for-byte SHA-256 verification failed")
     return key
 
 def prune_s3_backups(*, bucket: str, retention_days: int, client=None, now=None) -> int:
@@ -76,9 +83,8 @@ def download_backup_from_s3(*, bucket: str, key: str, destination: Path, client=
     if head.get("ServerSideEncryption") not in {"AES256","aws:kms"}:
         raise RuntimeError("off-site backup is not server-side encrypted")
     expected_size=int(head.get("ContentLength",-1))
-    expected_checksum=head.get("ChecksumSHA256")
     expected_metadata=head.get("Metadata",{}).get("sha256")
-    if expected_size<1 or not expected_checksum or not expected_metadata:
+    if expected_size<1 or not expected_metadata:
         raise RuntimeError("off-site backup is missing verified size or checksum metadata")
     destination.parent.mkdir(parents=True,exist_ok=True,mode=0o700)
     client.download_file(bucket,key,str(destination))
@@ -87,7 +93,7 @@ def download_backup_from_s3(*, bucket: str, key: str, destination: Path, client=
         destination.unlink(missing_ok=True)
         raise RuntimeError("downloaded backup size does not match remote object")
     digest,checksum_b64=_sha256_file(destination)
-    if checksum_b64!=expected_checksum or digest!=expected_metadata:
+    if digest!=expected_metadata:
         destination.unlink(missing_ok=True)
         raise RuntimeError("downloaded backup SHA-256 does not match remote object")
     return destination
