@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import subprocess
@@ -11,6 +10,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+from backend.app.database import normalize_postgres_url
 from backend.scripts.backup_postgres_to_s3 import _s3_client, database_arguments, sha256_file
 
 
@@ -31,7 +31,7 @@ def _assert_empty_target(database_url: str) -> None:
     import psycopg
 
     with psycopg.connect(
-        database_url.replace("postgresql+psycopg://", "postgresql://", 1),
+        normalize_postgres_url(database_url),
         connect_timeout=5,
     ) as connection:
         count = connection.execute(
@@ -88,7 +88,7 @@ def main() -> int:
             restore_args, environment = _restore_arguments(target_url, dump_path)
             subprocess.run(restore_args, env=environment, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=3600)
         import psycopg
-        normalized = target_url.replace("postgresql+psycopg://", "postgresql://", 1)
+        normalized = normalize_postgres_url(target_url)
         with psycopg.connect(normalized, connect_timeout=5) as connection:
             rows = connection.execute(
                 "SELECT table_name FROM information_schema.tables "
