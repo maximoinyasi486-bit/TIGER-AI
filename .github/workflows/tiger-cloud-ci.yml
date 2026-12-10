@@ -101,7 +101,7 @@ jobs:
           OLLAMA_MEMORY_LIMIT: 24g
           OLLAMA_CPU_LIMIT: "8"
         run: |
-          docker compose --file compose.tiger-cloud-stack.yaml config --format json > "$RUNNER_TEMP/tiger-cloud-full-stack.json"
+          docker compose --profile gpu-node --file compose.tiger-cloud-stack.yaml config --format json > "$RUNNER_TEMP/tiger-cloud-full-stack.json"
           python - <<'PY'
           import json, os
           path = os.path.join(os.environ["RUNNER_TEMP"], "tiger-cloud-full-stack.json")
