@@ -14,6 +14,9 @@ The `compose.tiger-cloud-stack.yaml` stack defines:
 - `tiger_cloud_model_artifacts` and `tiger_cloud_ollama_models`: separate persistent model storage; model weights never belong in PostgreSQL tables.
 - `model-runtime`: Ollama requests NVIDIA GPUs with the `compute,utility` driver capabilities. Deployment requires a Linux host with a compatible NVIDIA driver and NVIDIA Container Toolkit. CI validates the configuration declaration only; it does not supply or emulate a GPU.
 - `api`: connects to `tiger-db` using the restricted runtime account, not the bootstrap administrator.
+- `host-agent`: optional `gpu-node` profile service. It reads measured host CPU/RAM/disk/NVIDIA VRAM, checks the live Ollama endpoint, and sends authenticated heartbeats every 30 seconds.
+
+The database/API control plane can start without a GPU. `model-runtime` and `host-agent` are isolated in the `gpu-node` Compose profile so a missing GPU does not prevent database migrations, API startup or operator enrollment.
 
 The model runtime requests all NVIDIA GPUs exposed to Docker. A model must be admitted using measured host capacity and a successful runtime probe; a configured VRAM value is not proof of a real GPU. The database uses a separate volume from model weights so large model downloads cannot consume database data space. Database storage is physically limited by the host filesystem / attached disk. A Docker named volume does not create extra disk capacity and does not automatically expand a cloud disk. Operators must provision a persistent disk with headroom, monitor free bytes/inodes, and expand the underlying disk before it fills. Never report a configured quota as measured free capacity.
 
@@ -25,8 +28,10 @@ The model runtime requests all NVIDIA GPUs exposed to Docker. A model must be ad
 4. Start PostgreSQL and wait for its health check.
 5. Run Alembic migrations with a separate schema-owner/migration credential.
 6. Run `scripts/provision_postgres_roles.sql` using the documented environment variables to create/reconcile the restricted API role and separate backup role. Do not give the API account ownership, superuser or BYPASSRLS.
-7. Start the API. Confirm it uses the internal `tiger-db` hostname and the restricted role.
-8. Verify tenant RLS, migration version, backup and restore before accepting production traffic.
+7. Start the default control plane (database and API) and confirm it uses the internal tiger-db hostname and restricted role. The API must be migrated and the restricted role provisioned before production use.
+8. Enroll a GPU host through POST /api/v1/model-hosts/enroll using a tenant bearer token and the operator X-Host-Enrollment-Token. Save the returned per-host credential securely; it is shown only once.
+9. On the GPU host, set TIGER_CLOUD_NODE_ID, TIGER_CLOUD_TENANT_TOKEN and the returned TIGER_CLOUD_HOST_TOKEN in the host secret manager. Start model-runtime and host-agent with Compose profile gpu-node. The agent sends authenticated measured heartbeats and marks the runtime ready only after a successful Ollama /api/tags probe.
+10. Confirm /api/v1/model-hosts reports the expected GPU, free VRAM, RAM, disk and fresh heartbeat. Verify tenant RLS, migration version, backup and restore before accepting production traffic.
 
 Do not expose port 5432 publicly. Administrative access should use a private network or authenticated SSH tunnel. Do not put credentials in source control, logs, command-line arguments or screenshots.
 
@@ -42,4 +47,4 @@ Use `scripts/backup_postgres.py` with the dedicated backup account and a protect
 
 ## Current status and limitations
 
-This file and Compose stack define the self-hosted deployment path in code. They do not provision a physical GPU server, create disk capacity, start containers, configure secrets, migrate a live production database, or prove a live backup/restore. Those gates require an actual host and measured storage. No paid resource is provisioned by this change. The existing CI PostgreSQL service is ephemeral test infrastructure, not the production TIGER CLOUD database.
+This file and Compose stack define the self-hosted deployment path in code. They do not provision a physical GPU server, create disk capacity, start containers, configure secrets, migrate a live production database, or prove a live backup/restore. Those gates require an actual host and measured storage. No paid resource is provisioned by this change. The existing CI PostgreSQL service is ephemeral test infrastructure, not the production TIGER CLOUD database. CI checks Compose syntax and policy; it does not prove a live NVIDIA GPU, real persistent disk, model download or inference.
