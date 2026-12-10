@@ -65,7 +65,7 @@ class InMemoryRegistry(CloudRepository):
             updated = current.model_copy(update={"last_heartbeat": occurred_at})
             self._services[service_id] = updated
             self._audit_events.append(AuditEventRecord(
-                event_type="service.heartbeat", aggregate_type="service", aggregate_id=service_id,
+                event_type="service.heartbeat", aggregate_type="service", aggregate_id=service_id, tenant_id=tenant_id,
                 occurred_at=occurred_at,
             ))
             return updated
