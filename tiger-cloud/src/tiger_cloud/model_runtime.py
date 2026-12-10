@@ -72,26 +72,6 @@ class ModelRuntimeError(RuntimeError):
 class ModelRuntime(Protocol):
     async def create_model(self, model_name: str, model_file_path: str) -> None: ...
 
-    async def create_model(self, model_name: str, model_file_path: str) -> None:
-        """Import a verified GGUF file already mounted read-only in the private runtime."""
-        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", model_name):
-            raise ValueError("runtime model name is invalid")
-        path = PurePosixPath(model_file_path)
-        if not path.is_absolute() or ".." in path.parts or not re.fullmatch(r"/[A-Za-z0-9._/-]+", model_file_path):
-            raise ValueError("runtime model path is invalid")
-        try:
-            async with self._client() as client:
-                response = await client.post(
-                    "/api/create",
-                    json={"name": model_name, "modelfile": f"FROM {path}", "stream": False},
-                )
-                response.raise_for_status()
-                data = response.json()
-                if data.get("status") != "success":
-                    raise ValueError("runtime model creation was not confirmed")
-        except (httpx.HTTPError, ValueError, TypeError, AttributeError) as exc:
-            raise ModelRuntimeError("model runtime activation failed") from exc
-
     async def probe(self) -> RuntimeProbeResult: ...
 
     async def generate(self, request: GenerationRequest) -> GenerationResult: ...
@@ -126,6 +106,26 @@ class OllamaRuntime:
             follow_redirects=False,
             limits=httpx.Limits(max_connections=10, max_keepalive_connections=5),
         )
+
+    async def create_model(self, model_name: str, model_file_path: str) -> None:
+        """Import a verified GGUF file already mounted read-only in the private runtime."""
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", model_name):
+            raise ValueError("runtime model name is invalid")
+        path = PurePosixPath(model_file_path)
+        if not path.is_absolute() or ".." in path.parts or not re.fullmatch(r"/[A-Za-z0-9._/-]+", model_file_path):
+            raise ValueError("runtime model path is invalid")
+        try:
+            async with self._client() as client:
+                response = await client.post(
+                    "/api/create",
+                    json={"name": model_name, "modelfile": f"FROM {path}", "stream": False},
+                )
+                response.raise_for_status()
+                data = response.json()
+                if data.get("status") != "success":
+                    raise ValueError("runtime model creation was not confirmed")
+        except (httpx.HTTPError, ValueError, TypeError, AttributeError) as exc:
+            raise ModelRuntimeError("model runtime activation failed") from exc
 
     async def probe(self) -> RuntimeProbeResult:
         """Check the private Ollama process without running a generation request."""
