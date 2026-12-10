@@ -8,7 +8,7 @@ from tiger_cloud.registry import registry
 @pytest.fixture(autouse=True)
 def reset_registry(monkeypatch):
     registry._services.clear()
-    registry._deployments.clear()
+    registry._deployments.clear()\n    registry._audit_events.clear()
     monkeypatch.setenv("TIGER_CLOUD_API_TOKEN", "test-secret-token")
 
 
