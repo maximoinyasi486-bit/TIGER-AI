@@ -129,3 +129,22 @@ def test_postgres_row_level_security_blocks_cross_tenant_rows():
     finally:
         repository.close()
         engine.dispose()
+
+
+def test_sql_repository_enforces_tenant_service_and_deployment_quotas(monkeypatch, tmp_path):
+    import json
+    repository = SqlAlchemyRepository(f"sqlite:///{tmp_path / 'quota.db'}", create_schema=True)
+    monkeypatch.setattr(app_module, "repository", repository)
+    monkeypatch.setenv("TIGER_CLOUD_TENANT_TOKENS", json.dumps({"tenant-q": "sql-quota-secret"}))
+    monkeypatch.setenv("TIGER_CLOUD_TENANT_QUOTAS", json.dumps({
+        "tenant-q": {"max_services": 1, "max_deployments": 1, "max_active_deployments": 1}
+    }))
+    client = TestClient(app_module.app)
+    auth = {"Authorization": "Bearer sql-quota-secret"}
+    try:
+        assert client.post("/api/v1/services", json={"service_id": "sql-quota-svc", "name": "Quota"}, headers=auth).status_code == 201
+        assert client.post("/api/v1/services", json={"service_id": "sql-quota-svc-2", "name": "Over"}, headers=auth).status_code == 429
+        assert client.post("/api/v1/deployments", json={"deployment_id": "sql-quota-d1", "service_id": "sql-quota-svc"}, headers=auth).status_code == 201
+        assert client.post("/api/v1/deployments", json={"deployment_id": "sql-quota-d2", "service_id": "sql-quota-svc"}, headers=auth).status_code == 429
+    finally:
+        repository.close()
