@@ -1,6 +1,7 @@
 """Quota-bounded model artifact cache with HTTPS-only download and SHA-256 verification."""
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import os
 import shutil
@@ -34,6 +35,7 @@ class ModelArtifactCache:
         self.max_cache_bytes = max_cache_bytes
         self.max_artifact_bytes = max_artifact_bytes
         self.transport = transport
+        self._download_lock = asyncio.Lock()
 
     @staticmethod
     def _key(manifest: ModelManifest) -> str:
@@ -66,6 +68,10 @@ class ModelArtifactCache:
         return path
 
     async def download(self, manifest: ModelManifest) -> Path:
+        async with self._download_lock:
+            return await self._download_locked(manifest)
+
+    async def _download_locked(self, manifest: ModelManifest) -> Path:
         if manifest.source_url is None:
             raise ModelArtifactError("model manifest has no artifact source URL")
         source_url = str(manifest.source_url)
@@ -97,7 +103,8 @@ class ModelArtifactCache:
                             raise ModelArtifactError(f"model download returned HTTP {response.status_code}")
                         async for chunk in response.aiter_bytes(1024 * 1024):
                             size += len(chunk)
-                            if size > self.max_artifact_bytes or size + self._used_bytes() > self.max_cache_bytes:
+                            if (size > self.max_artifact_bytes or size + self._used_bytes() > self.max_cache_bytes
+                                    or shutil.disk_usage(self.root).free < len(chunk)):
                                 raise ModelArtifactError("model download exceeded the configured disk quota")
                             digest.update(chunk)
                             output.write(chunk)
