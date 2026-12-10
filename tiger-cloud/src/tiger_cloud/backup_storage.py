@@ -1,6 +1,6 @@
 """Off-host encrypted PostgreSQL backup storage for S3-compatible providers."""
 from __future__ import annotations
-import hashlib, os
+import base64, hashlib, os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
 
@@ -20,6 +20,14 @@ def _prefix() -> str:
         raise ValueError("invalid off-site backup prefix")
     return str(path)
 
+def _sha256_file(path: Path) -> tuple[str, str]:
+    digest=hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(8 * 1024 * 1024), b""):
+            digest.update(chunk)
+    raw=digest.digest()
+    return digest.hexdigest(), base64.b64encode(raw).decode("ascii")
+
 def upload_backup_to_s3(path: Path, *, bucket: str, client=None) -> str:
     if not path.is_file() or path.stat().st_size<1: raise ValueError("backup file must exist and be non-empty")
     if not bucket or len(bucket)>255: raise ValueError("a valid off-site bucket is required")
@@ -27,16 +35,18 @@ def upload_backup_to_s3(path: Path, *, bucket: str, client=None) -> str:
     if encryption not in {"aes256","aws:kms","aws_kms"}: raise ValueError("backup encryption must be AES256 or aws:kms")
     kms=os.getenv("TIGER_CLOUD_BACKUP_KMS_KEY_ID")
     if encryption!="aes256" and not kms: raise ValueError("KMS key ID is required for SSE-KMS backups")
-    digest=hashlib.sha256(path.read_bytes()).hexdigest()
+    digest,checksum_b64=_sha256_file(path)
     key=f"{_prefix()}/{path.name}"
     extra={"ServerSideEncryption":"AES256" if encryption=="aes256" else "aws:kms",
+           "ChecksumAlgorithm":"SHA256",
            "Metadata":{"sha256":digest,"size_bytes":str(path.stat().st_size)}}
     if encryption!="aes256": extra["SSEKMSKeyId"]=kms
     client=client or _client()
     client.upload_file(str(path),bucket,key,ExtraArgs=extra)
-    head=client.head_object(Bucket=bucket,Key=key); metadata=head.get("Metadata",{})
+    head=client.head_object(Bucket=bucket,Key=key,ChecksumMode="ENABLED"); metadata=head.get("Metadata",{})
     if int(head.get("ContentLength",-1))!=path.stat().st_size: raise RuntimeError("off-site backup size verification failed")
     if metadata.get("sha256")!=digest or metadata.get("size_bytes")!=str(path.stat().st_size): raise RuntimeError("off-site backup checksum metadata verification failed")
+    if head.get("ChecksumSHA256")!=checksum_b64: raise RuntimeError("off-site backup provider SHA-256 checksum verification failed")
     if head.get("ServerSideEncryption") not in {"AES256","aws:kms"}: raise RuntimeError("off-site backup is not server-side encrypted")
     return key
 

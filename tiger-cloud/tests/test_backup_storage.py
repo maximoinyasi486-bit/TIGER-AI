@@ -7,7 +7,7 @@ class FakeS3:
  def upload_file(self,filename,bucket,key,ExtraArgs):
   body=Path(filename).read_bytes(); self.objects[key]={"Body":body,"Metadata":ExtraArgs["Metadata"],"ServerSideEncryption":ExtraArgs["ServerSideEncryption"],"ContentLength":len(body),"LastModified":datetime.now(timezone.utc)}
   if "SSEKMSKeyId" in ExtraArgs:self.objects[key]["SSEKMSKeyId"]=ExtraArgs["SSEKMSKeyId"]
- def head_object(self,Bucket,Key):return {k:v for k,v in self.objects[Key].items() if k!="Body"}
+ def head_object(self,Bucket,Key,ChecksumMode=None):return {k:v for k,v in self.objects[Key].items() if k!="Body"}
  def list_objects_v2(self,**kw):return {"Contents":[{"Key":k,"LastModified":v["LastModified"]} for k,v in self.objects.items() if k.startswith(kw["Prefix"])],"IsTruncated":False}
  def delete_objects(self,Bucket,Delete):
   for x in Delete["Objects"]:self.objects.pop(x["Key"],None)
