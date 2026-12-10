@@ -18,6 +18,7 @@ from .tool_gateway import ToolGateway
 from .workspace_files import register_workspace_file_tools
 from .document_files import register_workspace_document_tool
 from .workspace_artifacts import WorkspaceArtifactStore,MAX_ARTIFACT_BYTES,register_workspace_artifact_tools
+from .object_storage import ObjectStorageSettings,S3ObjectStorage
 from .worker import TaskWorker
 from .supervisor import create_plan_task_executor
 from .memory import MemoryCreate,ProjectMemory
@@ -33,7 +34,9 @@ async def initialize_task_store():
  if getattr(app.state,"tool_gateway",None) is None:
   gateway=ToolGateway()
   workspace_files=register_workspace_file_tools(gateway,os.getenv("TIGER_AI_WORKSPACE_ROOT"))
-  artifact_store=WorkspaceArtifactStore(workspace_files)
+  storage_settings=ObjectStorageSettings.from_env()
+  object_storage=S3ObjectStorage(storage_settings) if storage_settings is not None else None
+  artifact_store=WorkspaceArtifactStore(workspace_files,object_storage)
   register_workspace_document_tool(gateway,workspace_files,artifact_store)
   register_workspace_artifact_tools(gateway,artifact_store)
   app.state.workspace_files=workspace_files
@@ -177,7 +180,9 @@ def get_artifact_store(request:Request):
    from .workspace_files import WorkspaceFileService
    files=WorkspaceFileService(os.getenv("TIGER_AI_WORKSPACE_ROOT"))
    request.app.state.workspace_files=files
-  store=WorkspaceArtifactStore(files);request.app.state.artifact_store=store
+  storage_settings=ObjectStorageSettings.from_env()
+  object_storage=S3ObjectStorage(storage_settings) if storage_settings is not None else None
+  store=WorkspaceArtifactStore(files,object_storage);request.app.state.artifact_store=store
  return store
 @app.post("/artifacts",status_code=201,tags=["artifacts"])
 async def upload_artifact(request:Request,filename:str=Query(min_length=1,max_length=180),user:UserRecord=Depends(require_user)):
