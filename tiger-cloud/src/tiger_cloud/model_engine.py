@@ -96,6 +96,23 @@ class OpenAICompatibleRuntime:
         self._timeout = timeout_seconds
         self._client = client
 
+    def check_health(self) -> bool:
+        """Check the configured server without returning provider response details."""
+        headers = {"Authorization": f"Bearer {self._api_key}"} if self._api_key else {}
+        try:
+            if self._client is not None:
+                response = self._client.get(
+                    f"{self._base_url}/v1/models", headers=headers,
+                    timeout=min(self._timeout, 5.0),
+                )
+            else:
+                with httpx.Client(timeout=min(self._timeout, 5.0)) as client:
+                    response = client.get(f"{self._base_url}/v1/models", headers=headers)
+            response.raise_for_status()
+            return True
+        except httpx.HTTPError:
+            return False
+
     def generate(self, request: InferenceRequest) -> InferenceResult:
         messages = []
         if request.system_prompt:
