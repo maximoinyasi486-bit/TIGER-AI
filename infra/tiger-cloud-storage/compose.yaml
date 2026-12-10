@@ -10,6 +10,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
       - tiger_postgres_data:/var/lib/postgresql/data
+      - ./init-multiple-databases.sh:/docker-entrypoint-initdb.d/10-create-tiger-ai-db.sh:ro
     networks: [tiger_private]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tiger_cloud} -d ${POSTGRES_DB:-tiger_cloud}"]
@@ -17,6 +18,32 @@ services:
       timeout: 5s
       retries: 10
       start_period: 20s
+    security_opt:
+      - no-new-privileges:true
+
+
+  postgres-backup:
+    profiles: ["offsite-backup"]
+    build:
+      context: ../..
+      dockerfile: infra/tiger-cloud-storage/backup.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      TIGER_AI_POSTGRES_URL: postgresql://\${POSTGRES_USER:-tiger_cloud}:\${POSTGRES_PASSWORD}@postgres:5432/tiger_ai
+      TIGER_CLOUD_POSTGRES_URL: postgresql://\${POSTGRES_USER:-tiger_cloud}:\${POSTGRES_PASSWORD}@postgres:5432/\${POSTGRES_DB:-tiger_cloud}
+      TIGER_CLOUD_BACKUP_BUCKET: \${TIGER_CLOUD_BACKUP_BUCKET:-}
+      TIGER_CLOUD_BACKUP_ENDPOINT_URL: \${TIGER_CLOUD_BACKUP_ENDPOINT_URL:-}
+      TIGER_CLOUD_BACKUP_ACCESS_KEY_ID: \${TIGER_CLOUD_BACKUP_ACCESS_KEY_ID:-}
+      TIGER_CLOUD_BACKUP_SECRET_ACCESS_KEY: \${TIGER_CLOUD_BACKUP_SECRET_ACCESS_KEY:-}
+      TIGER_CLOUD_BACKUP_REGION: \${TIGER_CLOUD_BACKUP_REGION:-us-east-1}
+      TIGER_CLOUD_BACKUP_PREFIX: \${TIGER_CLOUD_BACKUP_PREFIX:-tiger-cloud/postgres}
+      TIGER_CLOUD_BACKUP_RETENTION: \${TIGER_CLOUD_BACKUP_RETENTION:-14}
+      TIGER_CLOUD_BACKUP_SSE: \${TIGER_CLOUD_BACKUP_SSE:-AES256}
+      TIGER_CLOUD_BACKUP_INTERVAL_SECONDS: \${TIGER_CLOUD_BACKUP_INTERVAL_SECONDS:-86400}
+    networks: [tiger_private]
     security_opt:
       - no-new-privileges:true
 
