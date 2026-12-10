@@ -229,6 +229,14 @@ class ModelReservationRow(Base):
     released_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class StorageUsageRow(Base):
+    __tablename__ = "cloud_storage_usage"
+
+    tenant_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    used_bytes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class SqlAlchemyRepository:
     """Durable implementation; every read and mutation is scoped to one tenant."""
 
@@ -751,6 +759,61 @@ class SqlAlchemyRepository:
                 "required_cpu_count": row.required_cpu_count,
                 "required_disk_gb": row.required_disk_gb,
             } for row in rows]
+
+    def reserve_storage_bytes(self, *, tenant_id: str, delta_bytes: int, quota_bytes: int, now: datetime) -> bool:
+        """Atomically account a tenant's storage delta before an object write."""
+        if not tenant_id or delta_bytes < 0 or quota_bytes < 1:
+            raise ValueError("invalid tenant storage reservation")
+        with self.sessions.begin() as session:
+            self._set_tenant(session, tenant_id)
+            if session.get_bind().dialect.name == "postgresql":
+                lock_key = int.from_bytes(
+                    hashlib.sha256(("storage:" + tenant_id).encode("utf-8")).digest()[:8],
+                    "big", signed=True,
+                )
+                session.execute(text("SELECT pg_advisory_xact_lock(:lock_key)"), {"lock_key": lock_key})
+            row = session.scalar(
+                select(StorageUsageRow).where(StorageUsageRow.tenant_id == tenant_id).with_for_update()
+            )
+            if row is None:
+                row = StorageUsageRow(tenant_id=tenant_id, used_bytes=0, updated_at=now)
+                session.add(row)
+                session.flush()
+            if row.used_bytes + delta_bytes > quota_bytes:
+                return False
+            row.used_bytes += delta_bytes
+            row.updated_at = now
+            session.flush()
+            return True
+
+    def release_storage_bytes(self, *, tenant_id: str, size_bytes: int, now: datetime) -> int:
+        """Release accounted bytes without allowing a tenant balance to go negative."""
+        if not tenant_id or size_bytes < 0:
+            raise ValueError("invalid tenant storage release")
+        with self.sessions.begin() as session:
+            self._set_tenant(session, tenant_id)
+            if session.get_bind().dialect.name == "postgresql":
+                lock_key = int.from_bytes(
+                    hashlib.sha256(("storage:" + tenant_id).encode("utf-8")).digest()[:8],
+                    "big", signed=True,
+                )
+                session.execute(text("SELECT pg_advisory_xact_lock(:lock_key)"), {"lock_key": lock_key})
+            row = session.scalar(
+                select(StorageUsageRow).where(StorageUsageRow.tenant_id == tenant_id).with_for_update()
+            )
+            if row is None:
+                return 0
+            released = min(row.used_bytes, size_bytes)
+            row.used_bytes -= released
+            row.updated_at = now
+            session.flush()
+            return row.used_bytes
+
+    def get_storage_usage(self, *, tenant_id: str) -> int:
+        with self.sessions() as session:
+            self._set_tenant(session, tenant_id)
+            row = session.get(StorageUsageRow, tenant_id)
+            return row.used_bytes if row is not None else 0
 
     def close(self) -> None:
         self.engine.dispose()
