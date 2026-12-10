@@ -53,6 +53,23 @@ def _init():
         cols={x["name"] for x in db.execute("PRAGMA table_info(model_deployments)")}
         if "error_text" not in cols: db.execute("ALTER TABLE model_deployments ADD COLUMN error_text TEXT")
         db.execute("CREATE INDEX IF NOT EXISTS idx_model_deployments_workspace ON model_deployments(workspace_id,created_at)")
+def _database_url() -> str:
+    return (os.getenv("TIGER_CLOUD_DATABASE_URL") or os.getenv("DATABASE_URL") or "").strip()
+
+def _object_storage_settings() -> dict[str, str]:
+    return {
+        "endpoint": (os.getenv("TIGER_CLOUD_OBJECT_ENDPOINT_URL") or os.getenv("TIGER_CLOUD_S3_ENDPOINT_URL") or os.getenv("TIGER_CLOUD_S3_ENDPOINT") or "").strip(),
+        "bucket": (os.getenv("TIGER_CLOUD_OBJECT_BUCKET") or os.getenv("TIGER_CLOUD_S3_BUCKET") or "").strip(),
+        "access_key": (os.getenv("TIGER_CLOUD_OBJECT_ACCESS_KEY_ID") or os.getenv("TIGER_CLOUD_S3_ACCESS_KEY") or os.getenv("AWS_ACCESS_KEY_ID") or "").strip(),
+        "secret_key": (os.getenv("TIGER_CLOUD_OBJECT_SECRET_ACCESS_KEY") or os.getenv("TIGER_CLOUD_S3_SECRET_KEY") or os.getenv("AWS_SECRET_ACCESS_KEY") or "").strip(),
+    }
+
+def _object_storage_configured() -> bool:
+    settings = _object_storage_settings()
+    # Endpoint is optional for AWS S3; bucket and explicit credentials are required
+    # before this API advertises a configured object-store connection.
+    return bool(settings["bucket"] and settings["access_key"] and settings["secret_key"])
+
 def _now(): return datetime.now(timezone.utc).isoformat()
 def _workspace(user: UserRecord): return str(user.workspace_id)
 class WorkerCreate(BaseModel):
@@ -79,8 +96,8 @@ async def cloud_status(request: Request, user: UserRecord = Depends(require_acti
         workers = db.execute("SELECT status,last_seen FROM gpu_workers WHERE workspace_id=?", (_workspace(user),)).fetchall()
         deployments = db.execute("SELECT status FROM model_deployments WHERE workspace_id=?", (_workspace(user),)).fetchall()
     model_configured = bool(os.getenv("TIGER_AI_MODEL_BASE_URL","").strip() and os.getenv("TIGER_AI_MODEL_NAME","").strip())
-    postgres = bool(os.getenv("DATABASE_URL","").strip())
-    s3 = all(os.getenv(k,"").strip() for k in ("TIGER_CLOUD_S3_ENDPOINT","TIGER_CLOUD_S3_BUCKET","TIGER_CLOUD_S3_ACCESS_KEY","TIGER_CLOUD_S3_SECRET_KEY"))
+    postgres = bool(_database_url())
+    s3 = _object_storage_configured()
     active_workers = sum(1 for w in workers if w["status"]=="online" and w["last_seen"] and datetime.fromisoformat(w["last_seen"]) > datetime.now(timezone.utc)-timedelta(seconds=90))
     return {
       "control_plane":{"status":"online","version":"0.2.0"},
@@ -139,13 +156,21 @@ async def create_model_deployment(payload: ModelDeploymentCreate,user: UserRecor
 @router.get("/database/status")
 async def database_status(user: UserRecord = Depends(require_active_user)):
     _init()
-    postgres=os.getenv("DATABASE_URL","").strip()
+    postgres=_database_url()
     return {"engine":"postgresql" if postgres else "sqlite","configured":bool(postgres),"connectivity":"not_checked","production_ready":False,"note":"PostgreSQL adapter, migrations and backup verification remain required." if not postgres else "Configured only; verify connectivity and migrations before production use."}
 @router.get("/storage/status")
 async def storage_status(user: UserRecord = Depends(require_active_user)):
     _init()
-    keys=("TIGER_CLOUD_S3_ENDPOINT","TIGER_CLOUD_S3_BUCKET","TIGER_CLOUD_S3_ACCESS_KEY","TIGER_CLOUD_S3_SECRET_KEY")
-    return {"provider":"s3_compatible" if all(os.getenv(k,"").strip() for k in keys) else "local_workspace","configured":all(os.getenv(k,"").strip() for k in keys),"persistent_volume_configured":bool(os.getenv("TIGER_CLOUD_STORAGE_PATH","").strip()),"object_storage_connectivity":"not_checked"}
+    settings = _object_storage_settings()
+    configured = _object_storage_configured()
+    provider = ("s3_compatible" if settings["endpoint"] else "aws_s3") if configured else "local_workspace"
+    return {
+        "provider": provider,
+        "configured": configured,
+        "bucket_configured": bool(settings["bucket"]),
+        "persistent_volume_configured": bool(os.getenv("TIGER_CLOUD_STORAGE_PATH", "").strip()),
+        "object_storage_connectivity": "not_checked",
+    }
 
 def _authenticate_worker(db, worker_id: UUID, authorization: str | None):
     if not authorization or not authorization.lower().startswith("bearer "):
