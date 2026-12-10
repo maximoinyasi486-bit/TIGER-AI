@@ -603,3 +603,12 @@ Branch: `implementation/c1-c2-control-plane-storage` (based on `architecture/tig
 - [ ] Verify the latest branch-head CI including PostgreSQL migrations, RLS integration tests, complete test suite and Docker build.
 - [ ] Production C1 still requires least-privilege DB role provisioning, RBAC, rate limits, node-agent lifecycle and independently reviewed security configuration.
 - [ ] Production C2 still requires a live approved bucket/IAM policy, resumable retry orchestration, scheduled retention/backups and clean-target restore drills.
+
+
+### C1 role-based authorization increment
+
+- [x] Added tenant roles `owner`, `admin`, `operator`, `viewer` via `TIGER_CLOUD_TENANT_ROLES`.
+- [x] Read-only routes permit viewers; service/deployment writes require operator or above; service retirement requires admin/owner.
+- [x] Unknown role configuration fails closed; readiness validates tenant roles.
+- [x] Added tests for viewer denial, operator capabilities/admin-only retirement and invalid roles.
+- [ ] Role assignments are currently environment-configured; production should use a durable identity/role store and audited role administration.
