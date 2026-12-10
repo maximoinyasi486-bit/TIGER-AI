@@ -107,6 +107,11 @@ def test_postgres_row_level_security_blocks_cross_tenant_rows():
         )
         node_id = f"rls-node-{uuid4().hex}"
         repository.register_node(NodeRecord(node_id=node_id, hostname="rls-node"), tenant_id="tenant-a")
+        object_name = f"rls-object-{uuid4().hex}"
+        repository.register_object(ObjectRecord(
+            tenant_id="tenant-a", object_name=object_name, revision="v1",
+            sha256="b" * 64, size_bytes=4, content_type="application/octet-stream",
+        ), tenant_id="tenant-a")
         with engine.connect() as connection:
             transaction = connection.begin()
             connection.execute(text("SET ROLE tiger_rls_test"))
@@ -115,6 +120,14 @@ def test_postgres_row_level_security_blocks_cross_tenant_rows():
                 "SELECT count(*) FROM cloud_nodes WHERE node_id = :node_id"
             ), {"node_id": node_id})
             assert visible_node == 1
+            visible_object = connection.scalar(text(
+                "SELECT count(*) FROM cloud_objects WHERE object_name = :object_name"
+            ), {"object_name": object_name})
+            hidden_object = connection.scalar(text(
+                "SELECT count(*) FROM cloud_objects WHERE tenant_id = 'tenant-b'"
+            ))
+            assert visible_object == 1
+            assert hidden_object == 0
             visible = connection.scalar(text(
                 "SELECT count(*) FROM cloud_services WHERE service_id = :service_id"
             ), {"service_id": service_id})
