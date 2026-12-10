@@ -6,8 +6,8 @@
   "branch": "security/tiger-cloud-tenant-isolation",
   "base_branch": "feature/backend-ollama-deployment",
   "main_protected": true,
-  "status": "c2_security_backup_restore_and_least_privilege_ci_passed",
-  "current_phase": "C2_verified_core_persistence_security_recovery_remaining_object_storage_and_domain_schema",
+  "status": "c2_persistence_and_object_storage_complete_ci_passed",
+  "current_phase": "C3_model_engine_and_self_hosted_inference",
   "completed_in_this_branch": [
     "Created isolated roadmap/tiger-cloud-foundation branch",
     "Added self-hosted TIGER CLOUD architecture and phases C0-C8 to DEVELOPMENT_ROADMAP.md",
@@ -48,7 +48,12 @@
     "Added secure PostgreSQL custom-format backup utility with archive validation, atomic file writes, owner-only permissions and retention",
     "Added disposable PostgreSQL restore verifier checking Alembic revision and required tables",
     "Integrated real backup and restore verification into PostgreSQL CI",
-    "Verified 24 TIGER CLOUD tests, migrations, role provisioning, backup/restore, and Docker image build in runs 48486772582 and 48486780390"
+    "Verified 24 TIGER CLOUD tests, migrations, role provisioning, backup/restore, and Docker image build in runs 48486772582 and 48486780390",
+    "Added tenant-scoped external user, workspace, task, event, checkpoint, approval and model registry records",
+    "Added composite tenant foreign keys and RLS policies for all new tenant tables",
+    "Added append-only task event and checkpoint triggers and least-privilege runtime/backup role grants",
+    "Added local filesystem and S3-compatible object storage adapters, environment factory, optional boto3 dependency and safety tests",
+    "Passed 36 tests, PostgreSQL migrations, role provisioning, backup/restore and Docker build in runs 48488589574 and 48488581883"
   ],
   "not_claimed_complete": [
     "Cloud control plane implementation",
@@ -69,7 +74,8 @@
     "Production backup/restore drill and operational recovery validation",
     "Production database role provisioning and automated backup/restore drill",
     "Full C2 exit gate: broader workspace/task/event/checkpoint/approval/model metadata schema and object-storage interface",
-    "Production cloud deployment and live model inference"
+    "Production cloud deployment and live model inference",
+    "Task/model HTTP upload integration, live S3 service integration, production cloud deployment and live inference"
   ],
   "blockers": [
     "No verified free cloud host with sufficient RAM/VRAM for a large model",
@@ -78,10 +84,10 @@
     "Persistent production database migration and backup/restore tests are still required"
   ],
   "next_actions": [
-    "Extend durable PostgreSQL schema to workspaces, tasks, events, checkpoints, approvals and model registry with tenant ownership",
-    "Add object-storage interface with local test adapter and S3-compatible implementation",
-    "Add resource inventory, quotas and bounded deployment scheduling before C3 model runtime deployment",
-    "Measure free-host CPU/RAM/disk constraints before choosing the self-hosted inference runtime"
+    "Define model runtime/provider contracts and signed model manifests with license, revision, format, quantization, checksum and measured RAM/VRAM requirements",
+    "Implement an isolated local inference runtime with bounded timeouts, streaming and cancellation",
+    "Add safe model download/cache, checksum verification, disk quotas and resource measurement",
+    "Integrate object storage into artifact endpoints only after task auth, quotas and lifecycle controls are ready"
   ],
   "safety_policy": {
     "no_direct_main_push": true,
@@ -135,18 +141,22 @@
     "latest_tenant_code_commit": "f76f6a5f052632dc5b26db87f2ac3304c96badb8",
     "postgresql_rls": "passed_non_owner_runtime_role",
     "sqlite_portability_fix": "passed",
-    "test_count": 24,
+    "test_count": 36,
     "runtime_role": "least_privilege_no_superuser_no_bypassrls",
     "backup_role": "separate_non_superuser_createdb_bypassrls",
-    "backup_restore": "passed_real_postgresql_disposable_restore",
+    "backup_restore": "passed",
     "ci_run_ids": [
-      48486772582,
-      48486780390
+      48488589574,
+      48488581883
     ],
     "ci_urls": [
-      "https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48486772582",
-      "https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48486780390"
+      "https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48488589574",
+      "https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48488581883"
     ],
-    "ci_conclusion": "success"
+    "ci_conclusion": "success",
+    "c2_phase": "complete",
+    "tenant_data_schema": "passed",
+    "object_storage": "local_and_s3_compatible_adapters_tested",
+    "live_s3": "not_configured"
   }
 }
