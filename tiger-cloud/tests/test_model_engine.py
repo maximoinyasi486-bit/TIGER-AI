@@ -19,7 +19,10 @@ def manifest(model_id="small", ram=2048, vram=0, capabilities=None):
 
 def test_manifest_rejects_invalid_checksum():
     with pytest.raises(ValueError):
-        manifest().model_copy(update={"checksum_sha256": "bad"})
+        ModelManifest(
+            model_id="broken", license="Apache-2.0", context_length=4096,
+            checksum_sha256="bad", minimum_ram_mb=1024,
+        )
 
 
 def test_model_selection_obeys_memory_and_capability():
