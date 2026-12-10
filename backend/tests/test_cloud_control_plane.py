@@ -88,6 +88,17 @@ def test_model_deployment_requires_live_worker_and_worker_can_claim_job(tmp_path
         assert rejected.status_code == 409
 
         worker = connect_worker(client, user)
+        unsupported = client.post(
+            "/cloud/models/deployments",
+            headers=user,
+            json={
+                "model_id": "Qwen/Qwen2.5-Coder-7B-Instruct",
+                "runtime": "vllm",
+                "worker_id": worker["worker_id"],
+            },
+        )
+        assert unsupported.status_code == 409
+
         queued = client.post(
             "/cloud/models/deployments",
             headers=user,
