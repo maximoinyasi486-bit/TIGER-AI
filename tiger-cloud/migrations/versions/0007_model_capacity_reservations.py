@@ -22,7 +22,12 @@ def upgrade():
         sa.Column("status", sa.String(24), nullable=False, server_default="active"),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("released_at", sa.DateTime(timezone=True), nullable=True),
-        sa.UniqueConstraint("tenant_id", "model_id", name="uq_cloud_model_reservations_tenant_model"),
+    )
+    op.create_index(
+        "uq_cloud_model_reservations_active_tenant_model", "cloud_model_reservations",
+        ["tenant_id", "model_id"], unique=True,
+        postgresql_where=sa.text("status = 'active'"),
+        sqlite_where=sa.text("status = 'active'"),
     )
     op.create_index("ix_cloud_model_reservations_tenant_id", "cloud_model_reservations", ["tenant_id"])
     op.create_index("ix_cloud_model_reservations_node_id", "cloud_model_reservations", ["node_id"])
@@ -42,5 +47,6 @@ def downgrade():
         op.execute("ALTER TABLE cloud_model_reservations NO FORCE ROW LEVEL SECURITY")
         op.execute("ALTER TABLE cloud_model_reservations DISABLE ROW LEVEL SECURITY")
     op.drop_index("ix_cloud_model_reservations_node_id", table_name="cloud_model_reservations")
+    op.drop_index("uq_cloud_model_reservations_active_tenant_model", table_name="cloud_model_reservations")
     op.drop_index("ix_cloud_model_reservations_tenant_id", table_name="cloud_model_reservations")
     op.drop_table("cloud_model_reservations")
