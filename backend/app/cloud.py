@@ -33,7 +33,7 @@ def _db_path() -> str:
     base = os.getenv("TIGER_AI_DATABASE_PATH", "data/tiger_ai.sqlite3")
     return str(Path(base).with_name("tiger_cloud_control.sqlite3"))
 def _connect():
-    postgres_url = _database_url()
+    postgres_url = os.getenv("TIGER_CLOUD_POSTGRES_URL", "").strip()
     if postgres_url:
         return connect_database(postgres_url)
     return connect_database(_db_path())
@@ -135,7 +135,8 @@ async def cloud_status(request: Request, user: UserRecord = Depends(require_acti
     postgres = bool(_database_url())
     postgres_connectivity = _postgres_connectivity()
     task_postgres = bool(os.getenv("TIGER_AI_POSTGRES_URL", "").strip())
-    runtime_database_engine = "postgresql" if task_postgres and postgres else ("mixed" if task_postgres or postgres else "sqlite")
+    control_postgres = bool(os.getenv("TIGER_CLOUD_POSTGRES_URL", "").strip())
+    runtime_database_engine = "postgresql" if task_postgres and control_postgres else ("mixed" if task_postgres or control_postgres else "sqlite")
     s3 = _object_storage_configured()
     active_workers = sum(1 for w in workers if w["status"]=="online" and w["last_seen"] and datetime.fromisoformat(w["last_seen"]) > datetime.now(timezone.utc)-timedelta(seconds=90))
     return {
@@ -200,7 +201,8 @@ async def database_status(user: UserRecord = Depends(require_active_user)):
     postgres=bool(_database_url())
     connectivity=_postgres_connectivity()
     task_postgres=bool(os.getenv("TIGER_AI_POSTGRES_URL", "").strip())
-    engine="postgresql" if task_postgres and postgres else ("mixed" if task_postgres or postgres else "sqlite")
+    control_postgres=bool(os.getenv("TIGER_CLOUD_POSTGRES_URL", "").strip())
+    engine="postgresql" if task_postgres and control_postgres else ("mixed" if task_postgres or control_postgres else "sqlite")
     return {"engine":engine,"runtime_engine":engine,"postgres_target_configured":postgres,"postgres_connectivity":connectivity,"connectivity":connectivity,"configured":postgres,"production_ready":False,"note":"PostgreSQL runtime is active for both stores; production_ready remains false until migration parity, backups and restore drill are verified." if engine == "postgresql" else ("Only one runtime store is configured for PostgreSQL; both task and cloud control stores must be configured." if engine == "mixed" else "SQLiteTaskStore and cloud control-plane are active; PostgreSQL runtime URLs are not configured.")}
 @router.get("/storage/status")
 async def storage_status(user: UserRecord = Depends(require_active_user)):
