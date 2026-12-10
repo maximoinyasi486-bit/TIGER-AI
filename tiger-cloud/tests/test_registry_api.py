@@ -289,9 +289,20 @@ def test_node_registration_validates_and_persists_resource_inventory(client):
     }, headers=auth)
     assert response.status_code == 201
     assert response.json()["gpu_count"] == 2
+    node_token = response.json()["agent_token"]
+    assert "agent_token_hash" not in response.json()
     listed = client.get("/api/v1/nodes", headers=auth)
     assert listed.status_code == 200
     assert listed.json()[0]["node_id"] == "node-local-01"
+    assert "agent_token_hash" not in listed.json()[0]
+    assert client.post(
+        "/api/v1/nodes/node-local-01/heartbeat",
+        headers={**auth, "X-Node-Token": "wrong-token"},
+    ).status_code == 404
+    assert client.post(
+        "/api/v1/nodes/node-local-01/heartbeat",
+        headers={**auth, "X-Node-Token": node_token},
+    ).status_code == 200
 
 
 class MemoryObjectStore:
