@@ -1,0 +1,38 @@
+name: TIGER CLOUD CI
+
+on:
+  push:
+    paths:
+      - "tiger-cloud/**"
+      - ".github/workflows/tiger-cloud-ci.yml"
+  pull_request:
+    paths:
+      - "tiger-cloud/**"
+      - ".github/workflows/tiger-cloud-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tiger-cloud
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: tiger-cloud/pyproject.toml
+      - name: Install project and test dependencies
+        run: pip install -e ".[dev]"
+      - name: Run TIGER CLOUD tests
+        run: pytest
+      - name: Build independent Docker image
+        working-directory: .
+        run: docker build --file tiger-cloud/Dockerfile --tag tiger-cloud:ci .
