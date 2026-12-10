@@ -478,3 +478,17 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [ ] Runtime tests and Docker build have not yet been executed in CI; do not call scaffold validated until CI evidence exists.
 - [ ] Persistent registry, authentication, PostgreSQL, deployment state machine, resource monitoring and model-serving orchestration remain unimplemented.
 - [ ] No cloud resource was provisioned and no model was deployed.
+
+
+## TIGER CLOUD C1 implementation increment — 2026-12-10
+- [x] Added dedicated GitHub Actions workflow `.github/workflows/tiger-cloud-ci.yml` for TIGER CLOUD test and Docker build.
+- [x] Added in-memory service registry development adapter with duplicate detection and thread lock.
+- [x] Added deployment lifecycle state machine with explicit allowed transitions and terminal-state checks.
+- [x] Added bearer-token protection to management endpoints; missing server token fails closed with HTTP 503.
+- [x] Added API endpoints to register/list services, create deployments and transition deployment state.
+- [x] Added tests for auth, fail-closed configuration, service registration, deployment creation, invalid transitions and terminal states.
+- [x] Documented the management API and required environment variable.
+- [ ] Registry is still in-memory only and resets on restart; PostgreSQL persistence is not implemented.
+- [ ] Tenant isolation, rate limiting, audit events, durable job queue, real deployment executor and resource monitoring remain pending.
+- [ ] CI run was observed queued for earlier code commit; final commit validation must be checked before treating this increment as passing.
+- [ ] No cloud service was deployed and no model inference was run.
