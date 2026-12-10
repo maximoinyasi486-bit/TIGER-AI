@@ -9,7 +9,7 @@ TIGER CLOUD is an independently buildable and deployable cloud control plane ins
 - Validated deployment lifecycle: requested → validating → building → deploying → healthy, with failure and rollback paths.
 - Repository protocol with an in-memory development adapter and SQLAlchemy durable adapter.
 - PostgreSQL support through `TIGER_CLOUD_DATABASE_URL`; SQLite is used for local persistence tests.
-- Alembic migration for service, deployment and audit-event tables.
+- Alembic migrations for service, deployment and audit-event tables plus persisted service heartbeat timestamps.
 - Audit events written in the same transaction as service/deployment mutations and exposed through a read-only API.
 - Dedicated CI runs PostgreSQL migrations, pytest (including PostgreSQL integration), and Docker image build.
 
@@ -40,7 +40,7 @@ All management endpoints require `Authorization: Bearer <token>`. If `TIGER_CLOU
 
 - `GET /health` — liveness.
 - `GET /api/v1` — API identity/version.
-- `POST /api/v1/services` and `GET /api/v1/services` — service registry.
+- `POST /api/v1/services`, `GET /api/v1/services`, `PUT /api/v1/services/{service_id}` and `DELETE /api/v1/services/{service_id}` — service registry lifecycle.\n- `POST /api/v1/services/{service_id}/heartbeat` — authenticated, persisted and audited service heartbeat.
 - `POST /api/v1/deployments` — create a deployment record.
 - `POST /api/v1/deployments/{deployment_id}/transitions` — validated lifecycle transition.
 - `GET /api/v1/audit-events?limit=100` — recent audit events; limit is 1–500.
