@@ -12,6 +12,7 @@ from tiger_cloud.registry import InvalidTransition, registry
 from tiger_cloud.repository import CloudRepository
 from tiger_cloud.security import _role_for_tenant, _tenant_tokens, require_control_admin, require_control_operator, require_control_reader
 from tiger_cloud.sql_repository import SqlAlchemyRepository
+from tiger_cloud.quotas import QuotaExceededError
 
 
 database_url = os.getenv("TIGER_CLOUD_DATABASE_URL")
@@ -74,6 +75,8 @@ def api_root() -> dict[str, str]:
 def register_service(service: ServiceRecord, tenant_id: str = Depends(require_control_operator)) -> ServiceRecord:
     try:
         return repository.register_service(service, tenant_id)
+    except QuotaExceededError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
@@ -138,6 +141,8 @@ def create_deployment(payload: DeploymentCreate, tenant_id: str = Depends(requir
     deployment = DeploymentRecord(**payload.model_dump())
     try:
         return repository.create_deployment(deployment, tenant_id)
+    except QuotaExceededError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except KeyError as exc:
