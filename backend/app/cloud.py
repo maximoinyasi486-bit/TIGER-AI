@@ -67,6 +67,7 @@ class DeploymentStatusUpdate(BaseModel):
     status: str = Field(pattern="^(deploying|running|failed)$")
     endpoint: str | None = Field(default=None, max_length=500)
     error: str | None = Field(default=None, max_length=1000)
+
 class ModelDeploymentCreate(BaseModel):
     model_id: str = Field(min_length=1, max_length=200)
     runtime: str = Field(default="ollama", pattern="^(ollama|vllm|openai_compatible)$")
