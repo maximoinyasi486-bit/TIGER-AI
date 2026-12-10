@@ -95,13 +95,13 @@ class InMemoryRegistry(CloudRepository):
         with self._lock:
             if deployment.deployment_id in self._deployments:
                 raise ValueError("deployment already exists")
-            tenant_deployments = [item for item in self._deployments.values() if item.tenant_id == tenant_id]
-            active_count = sum(1 for item in tenant_deployments if item.state not in {DeploymentState.FAILED, DeploymentState.ROLLED_BACK})
-            check_deployment_quota(tenant_id, len(tenant_deployments), active_count)
             deployment = deployment.model_copy(update={"tenant_id": tenant_id})
             service = self._services.get(deployment.service_id)
             if service is None or service.tenant_id != tenant_id or service.status == "retired":
                 raise KeyError("active service not found")
+            tenant_deployments = [item for item in self._deployments.values() if item.tenant_id == tenant_id]
+            active_count = sum(1 for item in tenant_deployments if item.state not in {DeploymentState.FAILED, DeploymentState.ROLLED_BACK})
+            check_deployment_quota(tenant_id, len(tenant_deployments), active_count)
             self._deployments[deployment.deployment_id] = deployment
             self._audit_events.append(AuditEventRecord(
                 event_type="deployment.created", aggregate_type="deployment",
