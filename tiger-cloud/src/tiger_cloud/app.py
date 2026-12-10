@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from tiger_cloud.model_runtime import GenerationRequest, GenerationResult, ModelManifest, ModelRuntimeError, OllamaRuntime, RuntimeProbeResult
 from tiger_cloud.model_artifacts import ModelArtifactCache, ModelArtifactError
 from tiger_cloud.model_download import AllowlistedModelDownloader, ModelDownloadError
-from tiger_cloud.host_capacity import HostCapacityReport
+from tiger_cloud.host_capacity import HostCapacityReport, ModelPlacementRequest
 from tiger_cloud.host_security import issue_host_credential, hash_host_credential
 
 from tiger_cloud import __version__
@@ -161,6 +161,59 @@ def model_host_heartbeat(
     if not record(tenant_id=tenant_id, credential_hash=digest, report=report):
         raise HTTPException(status_code=401, detail="Host credential is invalid, inactive, or not bound to this node")
     return {"accepted": True}
+
+
+@app.post("/api/v1/model-hosts/{node_id}/reservations", status_code=status.HTTP_201_CREATED, tags=["model-hosts"])
+def reserve_model_host_capacity(
+    node_id: str,
+    payload: ModelPlacementRequest,
+    tenant_id: str = Depends(require_tenant_id),
+) -> dict:
+    """Reserve capacity only for a model registered to the authenticated tenant."""
+    get_model = getattr(repository, "get_model", None)
+    reserve = getattr(repository, "reserve_model_capacity", None)
+    if not callable(get_model) or not callable(reserve):
+        raise HTTPException(status_code=503, detail="Persistent model capacity scheduler is unavailable")
+    model = get_model(payload.model_id, tenant_id=tenant_id)
+    if model is None:
+        raise HTTPException(status_code=404, detail="Registered model not found")
+    if model.status not in {"registered", "active", "ready"}:
+        raise HTTPException(status_code=409, detail="Model is not eligible for placement")
+    if model.required_ram_mb is not None and payload.required_ram_mb < model.required_ram_mb:
+        raise HTTPException(status_code=422, detail="Requested RAM is below the model manifest requirement")
+    if model.required_vram_mb is not None and payload.required_vram_mb < model.required_vram_mb:
+        raise HTTPException(status_code=422, detail="Requested VRAM is below the model manifest requirement")
+    if (model.required_vram_mb or 0) > 0 and not payload.require_gpu:
+        raise HTTPException(status_code=422, detail="This model requires a GPU")
+    reservation_id = uuid4().hex
+    decision = reserve(
+        reservation_id=reservation_id, tenant_id=tenant_id, node_id=node_id,
+        request=payload, now=datetime.now(timezone.utc),
+    )
+    if not decision.accepted:
+        raise HTTPException(status_code=409, detail={"reasons": decision.reasons})
+    return {"reservation_id": reservation_id, **decision.model_dump()}
+
+
+@app.delete("/api/v1/model-hosts/reservations/{reservation_id}", tags=["model-hosts"])
+def release_model_host_capacity(
+    reservation_id: str,
+    tenant_id: str = Depends(require_tenant_id),
+) -> dict[str, bool]:
+    release = getattr(repository, "release_model_capacity", None)
+    if not callable(release):
+        raise HTTPException(status_code=503, detail="Persistent model capacity scheduler is unavailable")
+    if not release(tenant_id=tenant_id, reservation_id=reservation_id, now=datetime.now(timezone.utc)):
+        raise HTTPException(status_code=404, detail="Active model capacity reservation not found")
+    return {"released": True}
+
+
+@app.get("/api/v1/model-hosts/reservations", tags=["model-hosts"])
+def list_model_host_reservations(tenant_id: str = Depends(require_tenant_id)) -> list[dict]:
+    listing = getattr(repository, "list_model_reservations", None)
+    if not callable(listing):
+        raise HTTPException(status_code=503, detail="Persistent model capacity scheduler is unavailable")
+    return listing(tenant_id=tenant_id)
 
 
 @app.get("/api/v1/model-hosts", tags=["model-hosts"])
