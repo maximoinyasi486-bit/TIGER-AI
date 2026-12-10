@@ -204,7 +204,8 @@ Configure `TIGER_CLOUD_TENANT_QUOTAS` as JSON, for example:
   "tenant-a": {
     "max_services": 10,
     "max_deployments": 30,
-    "max_active_deployments": 5
+    "max_active_deployments": 5,
+    "max_storage_bytes": 10737418240
   }
 }
 ```
@@ -326,3 +327,12 @@ Retention is a dry run unless `--confirm-delete` is explicitly supplied. The ima
 built in CI. A protected external scheduler/cron service must invoke these commands,
 capture exit status, and alert on failures; this repository does not provision or
 activate a scheduler automatically.
+
+
+Object uploads are also registered in the tenant-scoped PostgreSQL object metadata
+catalog (migrations `0009_object_metadata` and `0010_object_rls`). The catalog records
+revision, SHA-256, byte size and content type; PostgreSQL RLS protects the catalog.
+`max_storage_bytes` in `TIGER_CLOUD_TENANT_QUOTAS` limits a tenant's total registered
+object bytes. Quota admission is serialized in PostgreSQL, and a rejected upload is
+removed from object storage. Downloads require a matching catalog record and compare
+the stored bytes against both S3 checksum metadata and the PostgreSQL catalog.
