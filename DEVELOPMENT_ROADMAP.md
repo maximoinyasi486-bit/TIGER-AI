@@ -453,3 +453,11 @@ Local development:
 - [x] Added regression tests for tenant quota enforcement and configuration bounds.
 - [x] GitHub Actions run [48501677540](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48501677540) passed **79 tests**, PostgreSQL migrations, role provisioning, backup/restore and Docker build.
 - [ ] Live model host, verified model activation and inference evaluation remain open.
+
+
+### C3 verified tenant GGUF activation — 2026-12-10
+- [x] Added `POST /api/v1/models/{model_id}/activate`: validates tenant ownership, re-hashes the tenant artifact, imports it through the private Ollama API and assigns a deterministic tenant-specific runtime alias.
+- [x] Registry status becomes `ready` only after Ollama confirms model creation; generate/stream reject models that have not completed activation.
+- [x] Shared the artifact volume read-only with Ollama and blocked symlink traversal across tenant cache paths.
+- [x] GitHub Actions run [48503205253](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48503205253) passed **88 tests**, PostgreSQL migrations, least-privilege role provisioning, backup/restore and Docker build.
+- [ ] No production model host or real upstream model artifact has been provisioned; live inference and coding-quality measurements remain open.
