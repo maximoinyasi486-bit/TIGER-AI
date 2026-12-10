@@ -77,8 +77,11 @@ def collect_host_facts(
 ) -> dict[str, Any]:
     available = _mem_available_mb(meminfo)
     cgroup_limit = _cgroup_memory_limit_mb(cgroup_v2, cgroup_v1)
+    disk_target = Path(disk_path)
+    while not disk_target.exists() and disk_target != disk_target.parent:
+        disk_target = disk_target.parent
     try:
-        disk = shutil.disk_usage(disk_path)
+        disk = shutil.disk_usage(disk_target)
         disk_free_gb = round(disk.free / (1024 ** 3), 2)
     except OSError:
         disk_free_gb = None
