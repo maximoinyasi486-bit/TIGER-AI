@@ -2,7 +2,7 @@
 import hmac
 import json
 import os
-from fastapi import Header, HTTPException, status
+from fastapi import Depends, Header, HTTPException, status
 
 
 def _tenant_tokens() -> dict[str, list[str]]:
@@ -58,3 +58,35 @@ def require_control_token(authorization: str | None = Header(default=None)) -> s
     if matched_tenant is None:
         raise HTTPException(status_code=401, detail="Invalid or missing bearer token", headers={"WWW-Authenticate": "Bearer"})
     return matched_tenant
+
+
+def _role_for_tenant(tenant_id: str) -> str:
+    raw = os.getenv("TIGER_CLOUD_TENANT_ROLES", "{}")
+    try:
+        roles = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise HTTPException(status_code=503, detail="Tenant role configuration is invalid") from exc
+    if not isinstance(roles, dict) or any(
+        not isinstance(key, str) or not isinstance(value, str)
+        or value not in {"owner", "admin", "operator", "viewer"}
+        for key, value in roles.items()
+    ):
+        raise HTTPException(status_code=503, detail="Tenant role configuration is invalid")
+    return roles.get(tenant_id, "admin")
+
+
+def require_control_reader(tenant_id: str = Depends(require_control_token)) -> str:
+    _role_for_tenant(tenant_id)
+    return tenant_id
+
+
+def require_control_operator(tenant_id: str = __import__("fastapi").Depends(require_control_token)) -> str:
+    if _role_for_tenant(tenant_id) not in {"owner", "admin", "operator"}:
+        raise HTTPException(status_code=403, detail="Tenant role does not permit this operation")
+    return tenant_id
+
+
+def require_control_admin(tenant_id: str = __import__("fastapi").Depends(require_control_token)) -> str:
+    if _role_for_tenant(tenant_id) not in {"owner", "admin"}:
+        raise HTTPException(status_code=403, detail="Tenant administrator role is required")
+    return tenant_id
