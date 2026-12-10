@@ -122,7 +122,7 @@ def test_model_artifact_cache_downloads_verifies_and_deletes(tmp_path):
         return httpx.Response(200, content=body)
 
     cache = ModelArtifactCache(
-        tmp_path / "cache", max_cache_bytes=1024, max_artifact_bytes=512,
+        tmp_path / "cache", max_cache_bytes=1024, max_artifact_bytes=512, allowed_hosts={"models.example.invalid"},
         transport=httpx.MockTransport(handler),
     )
 
@@ -145,7 +145,7 @@ def test_model_artifact_cache_rejects_checksum_and_quota_failures(tmp_path):
         return httpx.Response(200, content=body)
 
     cache = ModelArtifactCache(
-        tmp_path / "cache", max_cache_bytes=64, max_artifact_bytes=32,
+        tmp_path / "cache", max_cache_bytes=64, max_artifact_bytes=32, allowed_hosts={"models.example.invalid"},
         transport=httpx.MockTransport(handler),
     )
 
@@ -162,6 +162,13 @@ def test_model_artifact_cache_rejects_checksum_and_quota_failures(tmp_path):
 
 def test_model_artifact_cache_requires_https_source(tmp_path):
     model = manifest(source_url="http://models.example.invalid/model.gguf")
-    cache = ModelArtifactCache(tmp_path / "cache", max_cache_bytes=1024, max_artifact_bytes=512)
+    cache = ModelArtifactCache(tmp_path / "cache", max_cache_bytes=1024, max_artifact_bytes=512, allowed_hosts={"models.example.invalid"})
     with pytest.raises(ModelArtifactError, match="HTTPS"):
+        asyncio.run(cache.download(model))
+
+
+def test_model_artifact_cache_requires_host_allowlist(tmp_path):
+    model = manifest()
+    cache = ModelArtifactCache(tmp_path / "cache", max_cache_bytes=1024, max_artifact_bytes=512)
+    with pytest.raises(ModelArtifactError, match="allowlist"):
         asyncio.run(cache.download(model))
