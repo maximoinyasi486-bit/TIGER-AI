@@ -62,3 +62,38 @@ def test_restore_rejects_corrupted_backup_before_invoking_pg_restore():
             runner=lambda *args, **kwargs: called.append(args),
         )
     assert called == []
+
+
+def test_backup_uploads_custom_dump_with_checksum_and_server_side_encryption(tmp_path):
+    from tiger_cloud.backup import create_postgres_backup
+
+    class BackupS3:
+        def __init__(self):
+            self.objects = {}
+
+        def upload_file(self, filename, bucket, key, ExtraArgs):
+            self.objects[(bucket, key)] = {
+                "body": open(filename, "rb").read(),
+                "metadata": ExtraArgs["Metadata"],
+                "encryption": ExtraArgs["ServerSideEncryption"],
+            }
+
+        def head_object(self, *, Bucket, Key):
+            return {"Metadata": self.objects[(Bucket, Key)]["metadata"]}
+
+    def fake_pg_dump(args, *, check, env, capture_output, text):
+        output = args[args.index("--file") + 1]
+        with open(output, "wb") as handle:
+            handle.write(b"postgres custom dump")
+
+    s3 = BackupS3()
+    result = create_postgres_backup(
+        database_url="postgresql://backup:secret@db.example/tiger",
+        s3_client=s3, bucket="tiger-backups", tenant_id="tenant-a",
+        runner=fake_pg_dump,
+    )
+    stored = s3.objects[("tiger-backups", result["key"])]
+    assert stored["body"] == b"postgres custom dump"
+    assert stored["encryption"] == "AES256"
+    assert stored["metadata"]["sha256"] == hashlib.sha256(b"postgres custom dump").hexdigest()
+    assert result["sha256"] == stored["metadata"]["sha256"]
