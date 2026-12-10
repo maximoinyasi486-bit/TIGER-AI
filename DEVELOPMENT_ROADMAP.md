@@ -488,3 +488,12 @@ Local development:
 - [x] Updated `AUTONOMOUS_CHECKPOINT.json` with the latest verified commit and CI evidence.
 - [ ] Live end-to-end planner inference remains unverified: no production model host or activated coding model is available. Do not treat the mock CI bridge as proof of live inference.
 - [ ] Continue C4 contract and planner integration work while keeping the real-host inference gate explicit; no paid compute is provisioned without approval.
+
+
+### C3 host availability audit — 2026-12-10
+- [x] Re-audited connected infrastructure: Render workspace contains only `tiger-ai-api-free` (free web service); no dedicated model runtime or PostgreSQL instance is present.
+- [x] Railway account connection currently exposes zero projects.
+- [x] Latest branch CI [48510296613](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48510296613) passed for `e34c407e6b1ee99fd25baa13a3111c9484ec29cf`; this validates code and mocked contracts only, not live inference.
+- [ ] C3 remains the active phase. No host with verified RAM/VRAM and persistent model storage is connected, so live artifact activation, inference and performance measurements are blocked.
+- [ ] Do not deploy a coding model to the existing Render free web service: its available plan is not a verified model-serving host and it has no measured resource budget/persistent model volume.
+- [ ] No paid compute or paid inference API may be substituted. Resume C3 deployment when a user-owned or otherwise explicitly approved machine with measured resources is available.
