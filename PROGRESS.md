@@ -452,3 +452,17 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Corrected the canonical project blueprint to match the implemented authenticated live model-list reachability probe (five-second cap, no redirects, secret-safe `reachable`/`unreachable` result).
 - [x] Re-ran Backend CI for the blueprint change: [48359069394](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48359069394) passed **164 tests, 9 warnings, 6.84 seconds**.
 - [ ] This is still endpoint-reachability validation only. A real successful chat-completions inference smoke test, model quality/quota checks and live research-proxy DNS/IP enforcement remain blocked on an actual configured provider/proxy environment.
+
+
+### C11 PostgreSQL runtime, persistent MinIO and off-site backup — implementation in progress, 2026-12-10
+- [x] Added a PostgreSQL DB-API compatibility layer and explicit PostgresTaskStore; TIGER_AI_POSTGRES_URL selects PostgreSQL for accounts/tasks/events/checkpoints/approvals/memory.
+- [x] Added PostgreSQL selection for the Cloud Control plane through TIGER_CLOUD_POSTGRES_URL; connectivity-only variables do not silently switch runtime stores.
+- [x] Added PostgreSQL 17 service-container integration coverage in Backend CI. A live CI run passed **202 tests, 9 warnings**; coverage includes account creation/case-insensitive lookup, task creation/claim/lease/heartbeat/completion, checkpoints/events, and Cloud Control schema initialization.
+- [x] Added self-hosted Compose stack with PostgreSQL 17, separate tiger_ai and tiger_cloud databases, named persistent volumes for PostgreSQL and MinIO, private MinIO bucket, and least-privilege workspace-prefix application credentials.
+- [x] Added an optional daily off-site backup runner using pg_dump, S3-compatible upload, remote read-back SHA-256 verification, manifests and retention.
+- [x] Added a restore-drill utility that refuses non-empty targets, downloads and validates the remote archive, restores it with pg_restore --exit-on-error, and checks required application tables.
+- [x] Added CI validation/build steps for the self-hosted Compose stack and backup runner; latest run is pending/queued and must pass before merge.
+- [ ] PostgreSQL has not yet been provisioned in the Render workspace; no runtime migration/cutover has been executed against production data.
+- [ ] MinIO Compose stack has not been deployed to a VPS/dedicated host; named volumes are a deployment template, not a live persistent volume.
+- [ ] No off-site S3 bucket/credentials or scheduled backup has been provisioned; no real remote backup or restore drill has been executed.
+- [ ] Do not mark C11 production-ready or merge to main until infrastructure is approved/provisioned, both SQLite stores are migrated and verified, the backend is switched to both PostgreSQL URLs, and off-site backup/restore has passed against real cloud resources.
