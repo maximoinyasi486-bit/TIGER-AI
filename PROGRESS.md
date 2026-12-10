@@ -682,3 +682,39 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Added regression tests for memory ceilings, insufficient storage, unknown measurements, and optional GPU checks.
 - [ ] CI for this addition is running: [48521583659](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48521583659).
 - [ ] A real model host is still not connected; no download, activation, or live inference has been run.
+
+
+## TIGER CLOUD C1–C14 skipped-stage recovery — 2026-12-10
+
+The C1–C14 register has been added to `DEVELOPMENT_ROADMAP.md`. Stages are not marked 100% merely because foundations exist.
+
+### Verified software increments on `security/tiger-cloud-tenant-isolation`
+- [x] C1: tenant-authenticated service/deployment registry, lifecycle state validation, audit events, model-host enrollment/heartbeat, durable host registry and resource reporting are implemented with PostgreSQL/RLS tests.
+- [x] C2: PostgreSQL tenant data, least-privilege roles, backup/restore CI, local/S3 object adapters, tenant object upload/download/delete/list APIs, quotas and persistent Compose volumes are implemented.
+- [x] C2: tenant storage usage reconciliation and dashboard action are implemented; per-tenant and per-object PostgreSQL advisory locks serialize storage mutations. PostgreSQL concurrency tests cover quota reservations and lock serialization. Crash injection and automatic scheduled reconciliation remain acceptance items.
+- [x] C3: model runtime, strict manifests, allowlisted download/checksum, tenant registry, GGUF activation, resource gates, private runtime Compose and OpenAI-compatible bridge have CI contract coverage.
+- [x] C4: TIGER AI OpenAI-compatible adapter contract is implemented and tested; live planner/inference execution remains blocked on C3 live model hosting.
+- [x] C6/C7/C8: independent Docker build, self-hosted Compose, dashboard data views, tenant RLS, audit controls and Compose security policy have automated checks; live deployment, full dashboard controls and independent security review remain open.
+- [x] C9: remote host enrollment, one-time host credentials, authenticated heartbeat, hardware telemetry, capacity placement, durable reservations and expiring leases are implemented in code and CI tests.
+- [x] C10: deployment metadata and lifecycle APIs exist; an isolated build/launch/rollback worker has not been completed.
+- [x] C11: PostgreSQL/object-storage persistence, quota, inventory and reconciliation foundations are implemented; no live external object-store bucket or production database is configured.
+- [x] C12: tenant model registry/downloader/activation and model-server bridge are implemented; no real model host is connected and no live model inference is claimed.
+- [ ] C5: isolated Codex sandbox with enforceable resource/network limits and repository edit/test/PR workflow remains incomplete.
+- [ ] C13: Render-to-TIGER-CLOUD migration, data rehearsal, traffic switch and rollback remain not started.
+- [ ] C14: centralized metrics/alerts/traces, independent security review and disaster-recovery drills remain incomplete.
+
+### CI evidence and current correction
+- [x] Full CI run [48550318187](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48550318187) passed: PostgreSQL migrations, least-privilege role, TIGER CLOUD tests, backup/restore, Docker build and both Compose validations.
+- [x] Storage inventory/reconciliation work passed run [48550943300](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48550943300).
+- [ ] Run [48551637329](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48551637329) exposed a real configuration regression: the isolated Compose API omitted `TIGER_CLOUD_REQUIRE_PERSISTENT_MODEL_STORAGE=true`, so the fail-closed policy correctly rejected it. The environment flag has been added in commit `3994518efe7fe9f307e682d4c46baf6553b7343c`; rerun [48552032512](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48552032512) is in progress and is not yet counted as passed.
+- [ ] Live host, GPU/VRAM, real model inference, external persistent storage, deployment worker, Codex sandbox, Render migration and production operations remain unverified.
+
+### Next work order
+1. Close C11 storage reliability with successful CI for persistent-volume policy, crash-injection/reconciliation tests and scheduled reconciliation.
+2. Continue C9 live-node protocol and host-loss recovery tests without provisioning paid compute.
+3. Build C10 durable isolated deployment queue/worker and rollback contracts.
+4. Build C5 sandbox only with a verified isolation boundary; never expose a public Docker socket.
+5. Complete C14 operational observability and recovery runbooks.
+6. Resume C3/C4 live model work only when a genuinely available controlled host is connected; do not invent GPU capacity or use paid services without approval.
+7. C13 migration remains last: preserve Render as fallback until explicit cutover approval and tested rollback.
+
