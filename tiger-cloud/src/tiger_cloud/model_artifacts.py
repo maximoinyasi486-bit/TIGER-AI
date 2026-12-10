@@ -137,6 +137,29 @@ class ModelArtifactCache:
                 temporary.unlink(missing_ok=True)
                 raise
 
+    def usage_bytes(self, *, tenant_id: str) -> int:
+        """Return the current byte usage for one tenant without exposing other tenants."""
+        return self._used_bytes(self._component(tenant_id))
+
+    def inspect_artifact(self, manifest: ModelManifest, *, tenant_id: str) -> dict[str, int | str]:
+        """Report missing, verified or checksum-invalid state without returning filesystem paths."""
+        target = self._target(manifest, tenant_id)
+        ancestor = target.parent
+        while ancestor != self.root:
+            if ancestor.is_symlink():
+                return {"status": "invalid", "size_bytes": 0}
+            ancestor = ancestor.parent
+        if target.is_symlink():
+            return {"status": "invalid", "size_bytes": 0}
+        if not target.is_file():
+            return {"status": "missing", "size_bytes": 0}
+        size_bytes = target.stat().st_size
+        try:
+            self.verified_path(manifest, tenant_id=tenant_id)
+        except ModelArtifactError:
+            return {"status": "invalid", "size_bytes": size_bytes}
+        return {"status": "verified", "size_bytes": size_bytes}
+
     async def delete(self, model_id: str, revision: str, *, tenant_id: str = "shared") -> bool:
         tenant_id = self._component(tenant_id)
         model_id = self._component(model_id)
