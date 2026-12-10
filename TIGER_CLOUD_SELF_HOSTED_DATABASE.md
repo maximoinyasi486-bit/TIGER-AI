@@ -1,0 +1,44 @@
+# TIGER CLOUD self-hosted database
+
+## Decision
+
+TIGER CLOUD owns the database deployment and its data lifecycle. PostgreSQL is the database engine running as a private service inside the TIGER CLOUD deployment, not a Render-managed database. We deliberately use PostgreSQL rather than inventing a new database engine: it provides transactions, crash recovery, indexing, concurrency control, migrations and mature backup tooling while TIGER CLOUD owns the configuration, API, schema, access policy and operations.
+
+## Services and storage boundaries
+
+The `compose.tiger-cloud-stack.yaml` stack defines:
+
+- `tiger-db`: private PostgreSQL service; port 5432 is exposed only to the internal Compose network.
+- `tiger_cloud_postgres_data`: persistent database data volume.
+- `tiger_cloud_postgres_backups`: backup staging volume. Production backups must also be copied to a separate off-host destination.
+- `tiger_cloud_model_artifacts` and `tiger_cloud_ollama_models`: separate persistent model storage; model weights never belong in PostgreSQL tables.
+- `api`: connects to `tiger-db` using the restricted runtime account, not the bootstrap administrator.
+
+The database uses a separate volume from model weights so large model downloads cannot consume database data space. Database storage is physically limited by the host filesystem / attached disk. A Docker named volume does not create extra disk capacity and does not automatically expand a cloud disk. Operators must provision a persistent disk with headroom, monitor free bytes/inodes, and expand the underlying disk before it fills. Never report a configured quota as measured free capacity.
+
+## Bootstrap and migrations
+
+1. Provision a Linux host and persistent disk. Measure available disk, RAM and CPU before setting `POSTGRES_MEMORY_LIMIT`, `POSTGRES_CPU_LIMIT` and model runtime limits.
+2. Set `POSTGRES_IMAGE` to a verified PostgreSQL image pinned by immutable sha256 digest. Do not use floating tags in production.
+3. Set high-entropy `TIGER_CLOUD_POSTGRES_ADMIN_PASSWORD`, `TIGER_CLOUD_POSTGRES_APP_PASSWORD`, tenant credentials and other secrets in the host secret manager. Use URL-safe generated database passwords for the connection URL, or percent-encode reserved URL characters.
+4. Start PostgreSQL and wait for its health check.
+5. Run Alembic migrations with a separate schema-owner/migration credential.
+6. Run `scripts/provision_postgres_roles.sql` using the documented environment variables to create/reconcile the restricted API role and separate backup role. Do not give the API account ownership, superuser or BYPASSRLS.
+7. Start the API. Confirm it uses the internal `tiger-db` hostname and the restricted role.
+8. Verify tenant RLS, migration version, backup and restore before accepting production traffic.
+
+Do not expose port 5432 publicly. Administrative access should use a private network or authenticated SSH tunnel. Do not put credentials in source control, logs, command-line arguments or screenshots.
+
+## Capacity and growth policy
+
+There is no honest fixed storage promise independent of the host disk. Set an initial disk size from measured workload and retain at least 30% free space as operating headroom. Alert at 70% used, take action at 80%, and stop new large writes / expand the disk before 90%. These are operational thresholds, not cloud-provider guarantees. Track database bytes, WAL growth, backup size, model artifact bytes, filesystem free bytes and inode usage separately.
+
+Database tables hold structured metadata, tenant state, task history, model registry and audit records. Binary model weights, large uploads and generated artifacts belong in object/model storage. Use retention policies for temporary artifacts and task payloads; never delete audit or customer data merely to free space without an explicit retention policy.
+
+## Backups and recovery
+
+Use `scripts/backup_postgres.py` with the dedicated backup account and a protected backup directory. Copy completed backups off-host to an independent encrypted destination, enforce retention, and run `scripts/verify_postgres_restore.py` regularly. A backup stored only on the same disk as the database is not disaster recovery. Record restore duration and verify the restored Alembic revision and tenant isolation before calling recovery tested.
+
+## Current status and limitations
+
+This file and Compose stack define the self-hosted deployment path in code. They do not provision a physical server, create disk capacity, start containers, configure secrets, migrate a live production database, or prove a live backup/restore. Those gates require an actual host and measured storage. No paid resource is provisioned by this change. The existing CI PostgreSQL service is ephemeral test infrastructure, not the production TIGER CLOUD database.
