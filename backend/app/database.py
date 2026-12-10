@@ -37,8 +37,12 @@ def _translate_sql(sql: str) -> str:
         statement,
         flags=re.I,
     )
-    statement = re.sub(r"LOWER\(email\)\s*=\s*\?\s+COLLATE\s+NOCASE", "LOWER(email)=LOWER(?)", statement, flags=re.I)
-    statement = re.sub(r"email\s*=\s*\?\s+COLLATE\s+NOCASE", "LOWER(email)=LOWER(?)", statement, flags=re.I)
+    statement = re.sub(
+        r"((?:[A-Za-z_][A-Za-z0-9_]*\.)?email)\s*=\s*\?\s+COLLATE\s+NOCASE",
+        lambda match: f"LOWER({match.group(1)})=LOWER(?)",
+        statement,
+        flags=re.I,
+    )
     statement = re.sub(r"COLLATE\s+NOCASE", "", statement, flags=re.I)
     statement = re.sub(
         r"INTEGER\s+PRIMARY\s+KEY\s+AUTOINCREMENT",
