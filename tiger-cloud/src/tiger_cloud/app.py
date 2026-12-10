@@ -4,6 +4,9 @@ import os
 import asyncio
 import hashlib
 import hmac
+import json
+import logging
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Literal
 from uuid import uuid4
@@ -44,10 +47,54 @@ model_runtime = (
     else None
 )
 
+logger = logging.getLogger("tiger_cloud.reservation_reaper")
+
+
+async def _reservation_reaper_loop() -> None:
+    try:
+        interval = int(os.getenv("TIGER_CLOUD_RESERVATION_REAPER_INTERVAL_SECONDS", "60"))
+    except ValueError:
+        interval = 60
+    if not 10 <= interval <= 3600:
+        interval = 60
+    while True:
+        await asyncio.sleep(interval)
+        expire = getattr(repository, "expire_model_reservations", None)
+        if not callable(expire):
+            continue
+        try:
+            token_map = json.loads(os.getenv("TIGER_CLOUD_TENANT_TOKENS", "{}"))
+            tenant_ids = sorted({value for value in token_map.values() if isinstance(value, str) and value})
+        except (TypeError, ValueError):
+            logger.error("reservation reaper skipped: tenant token mapping is invalid")
+            continue
+        for tenant_id in tenant_ids:
+            try:
+                count = expire(tenant_id=tenant_id, now=datetime.now(timezone.utc))
+                if count:
+                    logger.info("expired %s abandoned model reservation(s)", count)
+            except Exception:
+                logger.exception("reservation reaper failed for one tenant")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    task = None
+    if callable(getattr(repository, "expire_model_reservations", None)):
+        task = asyncio.create_task(_reservation_reaper_loop())
+    try:
+        yield
+    finally:
+        if task is not None:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+
 app = FastAPI(
     title="TIGER CLOUD Control Plane",
     version=__version__,
     description="Independent cloud control plane for the TIGER platform.",
+    lifespan=lifespan,
 )
 
 
