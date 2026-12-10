@@ -99,6 +99,20 @@ def model_runtime_status(tenant_id: str = Depends(require_tenant_id)) -> dict[st
             "model_id": model_id or "", "runtime": "external-local-server"}
 
 
+@app.get("/api/v1/models/health", tags=["models"])
+def model_runtime_health(tenant_id: str = Depends(require_tenant_id)) -> dict[str, bool | str]:
+    """Probe the private model endpoint with a short timeout and safe output."""
+    del tenant_id
+    if model_runtime is None:
+        return {"configured": False, "reachable": False, "status": "not_configured"}
+    reachable = model_runtime.check_health()
+    return {
+        "configured": True,
+        "reachable": reachable,
+        "status": "ready" if reachable else "unreachable",
+    }
+
+
 @app.post("/api/v1/models/infer", response_model=InferenceResult, tags=["models"])
 def infer(payload: InferenceRequest, tenant_id: str = Depends(require_tenant_id)) -> InferenceResult:
     del tenant_id
