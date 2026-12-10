@@ -558,3 +558,14 @@ Branch: `implementation/c1-c2-control-plane-storage` (based on `architecture/tig
 - [ ] C1 is not 100%: tenant-bound identity/authorization, node registration/heartbeat, capacity reservations/quotas/scheduler, rate limiting, audit tamper controls and recovery tests remain.
 - [ ] C2 is not 100%: object-store deployment/IAM policy, tenant authorization (prefixes alone are not authorization), encryption policy verification, multipart/resumable transfer, quotas/lifecycle, automated backups, restore drills and destructive restart/redeploy evidence remain.
 - [ ] No production PostgreSQL/object-store service or paid cloud resource was provisioned. CI mocks do not establish live durability.
+
+
+### C1 follow-up: persisted service heartbeat
+
+- [x] Added `last_heartbeat` to the service domain contract and SQL model.
+- [x] Added authenticated `POST /api/v1/services/{service_id}/heartbeat`.
+- [x] Persisted heartbeat timestamps in SQL and in-memory adapters and append audit events.
+- [x] Reject heartbeat updates for retired or missing services.
+- [x] Added Alembic migration `0002_service_heartbeat` and API tests for memory and SQL adapters.
+- [ ] Node-agent registration/heartbeat, stale-node expiry, and alerting are still outstanding.
+- [ ] Latest migration/test/Docker CI run is pending at time of this update.
