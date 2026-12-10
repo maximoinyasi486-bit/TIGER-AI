@@ -14,6 +14,12 @@ on:
   pull_request:
     paths:
       - "tiger-cloud/**"
+      - "TIGER_MASTER_CAPABILITY_REGISTER.md"
+      - "DEVELOPMENT_ROADMAP.md"
+      - "AUTONOMOUS_CHECKPOINT.json"
+      - "PROGRESS.md"
+      - "README.md"
+      - "scripts/validate_capability_register.py"
       - ".github/workflows/tiger-cloud-ci.yml"
   workflow_dispatch:
 
