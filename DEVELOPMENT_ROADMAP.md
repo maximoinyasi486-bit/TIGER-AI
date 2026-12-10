@@ -469,3 +469,11 @@ Local development:
 - [x] GitHub Actions run [48503681608](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48503681608) passed **90 tests**, PostgreSQL migrations, least-privilege role provisioning, backup/restore and Docker build.
 - [ ] Host inventory: Render currently has only the older `tiger-ai-api-free` service on `feature/backend-ollama-deployment` and no Postgres instance; Railway has no connected projects. No suitable model host is provisioned.
 - [ ] Next C3 exit gate remains real host provisioning, verified model acquisition/activation, and measured live inference/coding evaluation.
+
+
+### C4 OpenAI-compatible TIGER AI bridge — 2026-12-10
+- [x] Added tenant-authenticated `GET /v1/models` and `POST /v1/chat/completions`, including streaming SSE.
+- [x] Model discovery returns only tenant-owned models that have passed verified activation.
+- [x] The request/response contract matches TIGER AI's existing `OpenAICompatibleProvider` and `ModelBackedPlanner`; configuration is documented in `tiger-cloud/OPENAI_COMPATIBLE_INTEGRATION.md`.
+- [x] GitHub Actions run [48504349925](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48504349925) passed **96 tests**, PostgreSQL migrations, least-privilege role provisioning, backup/restore and Docker build.
+- [ ] Live end-to-end planning is not verified because no suitable model host or activated production model is available.
