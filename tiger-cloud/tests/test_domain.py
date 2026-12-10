@@ -3,6 +3,7 @@ from pydantic import ValidationError
 
 from tiger_cloud.domain import DeploymentRecord, DeploymentState, ServiceRecord
 from tiger_cloud.registry import InMemoryRegistry, InvalidTransition
+from tiger_cloud.repository import CloudRepository
 
 
 def test_service_contract_rejects_empty_identifier():
@@ -36,3 +37,7 @@ def test_terminal_deployment_cannot_transition():
     registry.transition("d1", DeploymentState.FAILED)
     with pytest.raises(InvalidTransition):
         registry.transition("d1", DeploymentState.HEALTHY)
+
+
+def test_in_memory_registry_implements_repository_contract():
+    assert isinstance(InMemoryRegistry(), CloudRepository)
