@@ -93,3 +93,35 @@ C1 through C14 are mandatory delivery phases, not optional suggestions. Each pha
 
 
 **Component-level audit:** [TIGER_CLOUD_COMPONENT_MATRIX.md](TIGER_CLOUD_COMPONENT_MATRIX.md) inventories each independently verifiable component in C1–C14, records its initial implementation/evidence status, and defines each phase's acceptance proof. Update this matrix together with PROGRESS.md whenever a component changes.
+
+
+## Self-hosted AI backend delivery contract
+
+The following requirements are mandatory for the TIGER CLOUD → TIGER AI hosting mission. They describe the target and acceptance evidence; they do not claim that unfinished components already work.
+
+### Model storage and lifecycle
+- Store model weights and metadata on durable, quota-controlled object or persistent storage owned/managed by TIGER CLOUD. Files must survive API restarts, container replacement and redeployment.
+- Support resumable downloads, publisher/revision/license metadata, cryptographic checksums, integrity verification, explicit deletion and safe cache eviction.
+- Keep model manifests separate from runtime instances. Track model states such as registered, downloading, verified, ready, loading, loaded, unloading, failed and unavailable.
+
+### Remote compute and GPU management
+- Register remote compute nodes and report measured CPU, RAM, disk, GPU, VRAM, driver/runtime versions, health and heartbeat freshness.
+- Perform resource admission before download/load/deployment. Reject requests that exceed measured capacity; never assume that cloud software creates RAM or GPU capacity.
+- Keep the Android 4GB phone as a lightweight control client. It is not a GPU worker and its GPU must not be represented as pooled remote VRAM.
+- Support approved remote GPU capacity. A free GPU may be used only while genuinely available and within its published limits; no permanent-free or unlimited-capacity promise is allowed.
+- Do not provision or incur charges for a GPU, server, storage, domain or other paid resource without the user's explicit approval.
+
+### Self-hosted inference
+- Define a runtime-neutral model lifecycle and inference contract covering load, unload, readiness, generation, streaming, cancellation, timeout and health.
+- Implement runtime adapters selected by hardware compatibility and measured performance. Evaluate vLLM for supported NVIDIA GPU deployments and llama.cpp/Ollama where appropriate; do not claim an adapter is production-ready before its tests pass.
+- Target open-weight models including Qwen, DeepSeek and Llama. The first large-model acceptance target is Qwen2.5-Coder-32B in a verified Q4 quantization, subject to its license, source integrity and actual node capacity.
+- Record actual model revision, quantization, context configuration, RAM/VRAM use, load time, latency and throughput. A successful mock or configuration test is not proof of live inference.
+
+### TIGER AI integration and cost guard
+- TIGER AI must use a versioned, authenticated TIGER CLOUD inference API, including streaming responses, bounded requests, cancellation, timeouts and safe error handling.
+- Connect the existing OpenAI-compatible TIGER AI provider adapter to that TIGER-owned endpoint without coupling the two projects' internal modules.
+- Disable paid third-party inference fallback by default. If no approved self-hosted provider is ready, return an explicit unavailable error; never silently route to a paid API or fabricate model output.
+- Add tests and network/audit evidence proving that unavailable self-hosted inference does not trigger paid-provider calls.
+
+### Required completion evidence
+A delivery is accepted only when code, documentation and automated tests are reviewed; storage survives restart/redeploy; tenant and authorization boundaries pass; resource admission rejects insufficient hardware; and a real approved remote node runs a licensed/checksummed model through the TIGER CLOUD endpoint and completes both a normal prompt and a coding task. Publish measured hardware/model metrics and a clear cost report. If no GPU node is available, complete and test the hardware-independent control-plane/runtime/API work, mark live inference as externally blocked, and do not claim the 32B model is running.
