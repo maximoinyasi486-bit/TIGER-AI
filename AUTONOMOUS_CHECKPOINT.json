@@ -6,7 +6,7 @@
   "branch": "security/tiger-cloud-tenant-isolation",
   "base_branch": "architecture/tiger-cloud-independent-project",
   "main_protected": true,
-  "status": "c3_ci_and_compose_security_passed_live_host_blocked",
+  "status": "c3_ci_passed_host_preflight_ci_pending_live_host_blocked",
   "current_phase": "C3_self_hosted_model_runtime",
   "completed_in_this_branch": [
     "Created isolated roadmap/tiger-cloud-foundation branch",
@@ -78,7 +78,8 @@
     "Connected the API contract to TIGER AI's existing OpenAICompatibleProvider and ModelBackedPlanner interface through documented environment configuration",
     "Added measured RAM/VRAM activation gates; latest validation includes the tenant-authenticated OpenAI-compatible bridge",
     "Validated isolated model-runtime Docker Compose configuration in both push and pull-request CI runs 48512736281 and 48512745937",
-    "Added fail-closed rendered Compose security policy validation and regression tests for immutable runtime image digest, private-only Ollama networking, loopback API binding, read-only artifact mount, persistent model volume, resource limits and no-new-privileges"
+    "Added fail-closed rendered Compose security policy validation and regression tests for immutable runtime image digest, private-only Ollama networking, loopback API binding, read-only artifact mount, persistent model volume, resource limits and no-new-privileges",
+    "Added read-only model-host hardware preflight with measured available RAM, cgroup memory ceiling, CPU count, model-storage free space, optional NVIDIA VRAM detection, fail-closed requirements, and regression tests"
   ],
   "not_claimed_complete": [
     "Cloud control plane implementation",
@@ -244,7 +245,7 @@
     "latest_c4_bridge_test_count": 96,
     "production_model_host": "not_provisioned",
     "openai_compatible_endpoints": "GET /v1/models, POST /v1/chat/completions, SSE streaming; tenant-authenticated; ready-model-only",
-    "latest_verified_head": "efc0129e3600cf80a74e52ab507c71691d0077b8",
+    "latest_verified_head": "fecd18089568273276f4dc64d9cd6440235755d4",
     "latest_full_ci_run_id": 48513219531,
     "latest_full_ci_url": "https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48513219531",
     "latest_full_ci_conclusion": "success",
@@ -282,6 +283,9 @@
     ],
     "live_model_download_activation_inference": "not_verified",
     "compose_security_policy": "passed",
-    "compose_security_tests": "passed"
+    "compose_security_tests": "passed",
+    "latest_model_host_preflight_ci_run_id": 48521583659,
+    "latest_model_host_preflight_ci_url": "https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48521583659",
+    "latest_model_host_preflight_ci_status": "pending"
   }
 }
