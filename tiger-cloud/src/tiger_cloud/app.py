@@ -1,6 +1,7 @@
 """TIGER CLOUD control-plane API."""
 
 import os
+from datetime import datetime, timezone
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
@@ -11,7 +12,7 @@ from tiger_cloud.model_artifacts import ModelArtifactCache, ModelArtifactError
 from tiger_cloud.model_download import AllowlistedModelDownloader, ModelDownloadError
 
 from tiger_cloud import __version__
-from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, ServiceRecord
+from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, ModelRegistryRecord, ServiceRecord
 from tiger_cloud.registry import InvalidTransition, registry
 from tiger_cloud.repository import CloudRepository
 from tiger_cloud.security import require_tenant_id
@@ -69,6 +70,47 @@ def require_model_runtime() -> OllamaRuntime:
     return model_runtime
 
 
+class ModelRegisterRequest(BaseModel):
+    manifest: ModelManifest
+    runtime_model_name: str = Field(min_length=1, max_length=256)
+
+
+@app.post("/api/v1/models", response_model=ModelRegistryRecord, status_code=status.HTTP_201_CREATED, tags=["models"])
+def register_tenant_model(
+    payload: ModelRegisterRequest,
+    tenant_id: str = Depends(require_tenant_id),
+) -> ModelRegistryRecord:
+    manifest = payload.manifest
+    record = ModelRegistryRecord(
+        model_id=manifest.model_id, tenant_id=tenant_id,
+        model_name=payload.runtime_model_name, provider=manifest.runtime,
+        revision=manifest.revision, license=manifest.license,
+        model_format=manifest.model_format, quantization=manifest.quantization,
+        context_length=manifest.context_length, checksum_sha256=manifest.checksum_sha256,
+        required_ram_mb=manifest.required_ram_mb, required_vram_mb=manifest.required_vram_mb,
+        capabilities=list(manifest.capabilities), status="registered",
+        created_at=datetime.now(timezone.utc),
+    )
+    try:
+        return repository.register_model(record)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail="model is already registered for this tenant") from exc
+
+
+@app.get("/api/v1/models", response_model=list[ModelRegistryRecord], tags=["models"])
+def list_tenant_models(tenant_id: str = Depends(require_tenant_id)) -> list[ModelRegistryRecord]:
+    return repository.list_models(tenant_id=tenant_id)
+
+
+def resolve_tenant_model(model_id: str, tenant_id: str, *, capability: str) -> ModelRegistryRecord:
+    model = repository.get_model(model_id, tenant_id=tenant_id)
+    if model is None or model.status not in {"registered", "ready"}:
+        raise HTTPException(status_code=404, detail="model is not registered for this tenant")
+    if capability not in model.capabilities and "chat" not in model.capabilities:
+        raise HTTPException(status_code=403, detail="model does not declare the required capability")
+    return model
+
+
 @app.get("/api/v1/models/probe", response_model=RuntimeProbeResult, tags=["models", "operations"])
 async def probe_model_runtime(
     tenant_id: str = Depends(require_tenant_id),
@@ -88,7 +130,8 @@ async def generate_with_model(
     tenant_id: str = Depends(require_tenant_id),
     runtime: OllamaRuntime = Depends(require_model_runtime),
 ) -> GenerationResult:
-    del tenant_id
+    model = resolve_tenant_model(payload.model, tenant_id, capability="code")
+    payload = payload.model_copy(update={"model": model.model_name})
     try:
         return await runtime.generate(payload)
     except ModelRuntimeError as exc:
@@ -101,7 +144,8 @@ async def stream_with_model(
     tenant_id: str = Depends(require_tenant_id),
     runtime: OllamaRuntime = Depends(require_model_runtime),
 ) -> StreamingResponse:
-    del tenant_id
+    model = resolve_tenant_model(payload.model, tenant_id, capability="code")
+    payload = payload.model_copy(update={"model": model.model_name})
     async def events():
         import json
         try:
