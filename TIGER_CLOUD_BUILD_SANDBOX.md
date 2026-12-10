@@ -1,0 +1,35 @@
+# TIGER CLOUD isolated build sandbox contract
+
+Status: policy and validation code only. No build sandbox is currently launched by TIGER CLOUD, and no untrusted repository code is executed by the deployment worker. This document is not evidence of a provisioned gVisor or Kata host.
+
+## Mandatory boundary
+
+A future build executor must run as a separate service/account from the public FastAPI process. It must use a dedicated sandbox manager with gVisor (runsc) or Kata Containers, and must never mount the public API's Docker/container socket, host filesystem, cloud credentials, Kubernetes credentials, or tenant secrets.
+
+The policy in tiger_cloud.sandbox_policy.SandboxPolicy is fail-closed:
+- Immutable OCI image reference pinned by a 64-character SHA-256 digest.
+- Non-root UID; read-only root filesystem; no-new-privileges.
+- Drop all Linux capabilities and apply the runtime default seccomp profile.
+- No network namespace connectivity (network=none) by default.
+- Bounded memory, CPU, PIDs, disk and wall-clock timeout.
+- Ephemeral workspace; no host mounts.
+- Reject environment variables that expose host container or Kubernetes control.
+
+## Required executor behavior before DEP-04 can pass
+
+1. Verify the selected runtime is installed, configured and actually active.
+2. Create a fresh disposable workspace and sandbox per job; never reuse tenant state.
+3. Fetch source using a narrowly scoped, short-lived credential broker. Do not put credentials in the build environment or image layers.
+4. Enforce cgroup v2 memory/CPU/PID limits, filesystem quota and hard timeout.
+5. Deny outbound network by default. If dependency fetching is required, use a separate allowlisted proxy with DNS/IP rebinding protections and byte/time limits.
+6. Capture bounded stdout/stderr, exit code, artifact digest and provenance.
+7. Destroy sandbox and workspace in a finally path, including cancellation and worker crash recovery. Reconcile leaked sandboxes after restart.
+8. Promote only immutable, scanned artifacts; never launch a mutable latest tag.
+9. Verify isolation with hostile build tests: fork bomb, memory exhaustion, filesystem escape, metadata-service access, DNS rebinding, credential search, daemon-socket access and cross-tenant artifact access.
+
+## Explicit non-claims
+
+- The policy module does not call Docker, containerd, runsc or Kata.
+- CI validation proves policy behavior, not kernel/runtime isolation.
+- DeploymentWorker is a queue-processing contract, not a running daemon.
+- A live build executor remains blocked until a dedicated sandbox host and independent security tests are available.
