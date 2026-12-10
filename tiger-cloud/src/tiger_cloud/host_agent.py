@@ -18,15 +18,44 @@ from pathlib import Path
 from tiger_cloud.host_capacity import GPUDevice, HostCapacityReport
 
 
-def _memory_mb() -> tuple[int, int]:
+def _memory_mb(
+    meminfo_path: Path = Path("/proc/meminfo"),
+    cgroup_root: Path = Path("/sys/fs/cgroup"),
+) -> tuple[int, int]:
+    """Return effective RAM capacity, respecting container cgroup limits."""
     values: dict[str, int] = {}
-    for line in Path("/proc/meminfo").read_text(encoding="ascii").splitlines():
+    for line in meminfo_path.read_text(encoding="ascii").splitlines():
         key, _, remainder = line.partition(":")
         if key in {"MemTotal", "MemAvailable"}:
             values[key] = int(remainder.strip().split()[0]) // 1024
     if "MemTotal" not in values or "MemAvailable" not in values:
         raise RuntimeError("Linux memory measurements are incomplete")
-    return values["MemTotal"], values["MemAvailable"]
+
+    host_total, host_available = values["MemTotal"], values["MemAvailable"]
+    candidates = [
+        (cgroup_root / "memory.max", cgroup_root / "memory.current", True),
+        (cgroup_root / "memory" / "memory.limit_in_bytes", cgroup_root / "memory" / "memory.usage_in_bytes", False),
+    ]
+    for limit_path, usage_path, v2 in candidates:
+        try:
+            raw_limit = limit_path.read_text(encoding="ascii").strip()
+            raw_usage = usage_path.read_text(encoding="ascii").strip()
+            if v2 and raw_limit == "max":
+                continue
+            limit_bytes, usage_bytes = int(raw_limit), int(raw_usage)
+            # cgroup v1 commonly represents unlimited memory with a huge sentinel.
+            if limit_bytes <= 0 or limit_bytes >= (1 << 60):
+                continue
+            effective_total = min(host_total, limit_bytes // 1024**2)
+            effective_available = min(host_available, max(0, limit_bytes - usage_bytes) // 1024**2)
+            if effective_total < 1:
+                raise RuntimeError("container memory limit is below one MiB")
+            return effective_total, min(effective_total, effective_available)
+        except FileNotFoundError:
+            continue
+        except (ValueError, OSError) as exc:
+            raise RuntimeError("container memory measurements are invalid") from exc
+    return host_total, host_available
 
 
 def _gpus() -> tuple[list[GPUDevice], str, str | None]:
