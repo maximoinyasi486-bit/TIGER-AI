@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -135,3 +135,45 @@ def test_reservation_does_not_combine_fragmented_vram_across_gpus(repository):
     )
     assert decision.accepted is False
     assert "insufficient free GPU VRAM" in decision.reasons
+
+
+def test_reservation_lease_renewal_and_expiry(repository):
+    now = enroll_ready_gpu_host(repository)
+    decision = repository.reserve_model_capacity(
+        reservation_id="lease-a", tenant_id="tenant-a",
+        node_id="gpu-node-a", request=request(), now=now,
+        lease_ttl_seconds=30,
+    )
+    assert decision.accepted
+    assert decision.expires_at == now + timedelta(seconds=30)
+    renewed_at = now + __import__("datetime").timedelta(seconds=10)
+    expiry = repository.renew_model_capacity(
+        tenant_id="tenant-a", reservation_id="lease-a", now=renewed_at,
+        lease_ttl_seconds=60,
+    )
+    assert expiry == renewed_at + __import__("datetime").timedelta(seconds=60)
+    expired_at = expiry + __import__("datetime").timedelta(seconds=1)
+    assert repository.renew_model_capacity(
+        tenant_id="tenant-a", reservation_id="lease-a", now=expired_at,
+    ) is None
+    assert repository.list_model_reservations(tenant_id="tenant-a")[0]["status"] == "expired"
+
+
+def test_expired_lease_releases_capacity_for_another_model(repository):
+    now = enroll_ready_gpu_host(repository)
+    first = repository.reserve_model_capacity(
+        reservation_id="lease-a", tenant_id="tenant-a",
+        node_id="gpu-node-a", request=request("model-a", vram=15000), now=now,
+        lease_ttl_seconds=30,
+    )
+    assert first.accepted
+    second = repository.reserve_model_capacity(
+        reservation_id="lease-b", tenant_id="tenant-a",
+        node_id="gpu-node-a", request=request("model-b", vram=15000),
+        now=now + __import__("datetime").timedelta(seconds=31),
+        lease_ttl_seconds=60,
+    )
+    assert second.accepted
+    rows = {row["reservation_id"]: row for row in repository.list_model_reservations(tenant_id="tenant-a")}
+    assert rows["lease-a"]["status"] == "expired"
+    assert rows["lease-b"]["status"] == "active"
