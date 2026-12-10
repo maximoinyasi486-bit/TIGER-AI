@@ -146,7 +146,7 @@ class HostCapacityScheduler:
                 used_cpu = sum(item.request.required_cpu_count for item in reservations)
                 used_disk = sum(item.request.required_disk_gb for item in reservations)
                 safe_ram = int(node.ram_available_mb * (1 - self.ram_safety_margin))
-                free_vram = sum(gpu.vram_free_mb for gpu in node.gpus)
+                free_vram = max((gpu.vram_free_mb for gpu in node.gpus), default=0)
                 remaining = (
                     safe_ram - used_ram - request.required_ram_mb,
                     free_vram - used_vram - request.required_vram_mb,
