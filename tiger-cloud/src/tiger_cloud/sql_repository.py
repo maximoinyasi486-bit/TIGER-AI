@@ -10,7 +10,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
 from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, ModelRegistryRecord, ServiceRecord
 from tiger_cloud.registry import InvalidTransition
-from tiger_cloud.host_capacity import HostCapacityReport
+from tiger_cloud.host_capacity import HostCapacityReport, ModelPlacementRequest, PlacementDecision
 
 
 class Base(DeclarativeBase):
@@ -202,6 +202,25 @@ class ModelHostRow(Base):
     capacity_report: Mapped[dict | None] = mapped_column(JSON)
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ModelReservationRow(Base):
+    __tablename__ = "cloud_model_reservations"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "model_id", name="uq_cloud_model_reservations_tenant_model"),
+    )
+
+    reservation_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    model_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    node_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    required_ram_mb: Mapped[int] = mapped_column(Integer, nullable=False)
+    required_vram_mb: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    required_cpu_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    required_disk_gb: Mapped[float] = mapped_column(nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="active")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    released_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class SqlAlchemyRepository:
@@ -466,6 +485,109 @@ class SqlAlchemyRepository:
                 "host_id": row.host_id, "node_id": row.node_id,
                 "status": row.status, "capacity_report": row.capacity_report,
                 "last_seen_at": row.last_seen_at,
+            } for row in rows]
+
+
+    def reserve_model_capacity(
+        self, *, reservation_id: str, tenant_id: str, node_id: str,
+        request: ModelPlacementRequest, now: datetime,
+        heartbeat_ttl_seconds: int = 90, ram_safety_margin: float = 0.15,
+    ) -> PlacementDecision:
+        """Atomically reserve measured capacity while holding the host row lock.
+
+        PostgreSQL serializes competing reservations for the same host through
+        SELECT FOR UPDATE. Tenant/model uniqueness prevents duplicate placements.
+        SQLite is for functional tests, not production concurrency guarantees.
+        """
+        if not 0 <= ram_safety_margin < 1 or heartbeat_ttl_seconds < 1:
+            raise ValueError("invalid reservation safety settings")
+        with self.sessions.begin() as session:
+            self._set_tenant(session, tenant_id)
+            host = session.scalar(select(ModelHostRow).where(
+                ModelHostRow.tenant_id == tenant_id,
+                ModelHostRow.node_id == node_id,
+                ModelHostRow.status == "active",
+            ).with_for_update())
+            if host is None or not host.capacity_report or not host.last_seen_at:
+                return PlacementDecision(accepted=False, reasons=["host is not active or has no capacity report"])
+            observed = host.last_seen_at
+            if observed.tzinfo is None:
+                observed = observed.replace(tzinfo=timezone.utc)
+            age = now.astimezone(timezone.utc) - observed.astimezone(timezone.utc)
+            if age.total_seconds() < -30 or age.total_seconds() > heartbeat_ttl_seconds:
+                return PlacementDecision(accepted=False, reasons=["host heartbeat is stale or from the future"])
+            report = host.capacity_report
+            if not report.get("runtime_ready", False):
+                return PlacementDecision(accepted=False, reasons=["model runtime is not ready"])
+            gpus = report.get("gpus") or []
+            if (request.require_gpu or request.required_vram_mb > 0) and not gpus:
+                return PlacementDecision(accepted=False, reasons=["GPU required but not detected"])
+
+            reservations = session.scalars(select(ModelReservationRow).where(
+                ModelReservationRow.node_id == node_id,
+                ModelReservationRow.status == "active",
+            )).all()
+            used_ram = sum(row.required_ram_mb for row in reservations)
+            used_vram = sum(row.required_vram_mb for row in reservations)
+            used_cpu = sum(row.required_cpu_count for row in reservations)
+            used_disk = sum(row.required_disk_gb for row in reservations)
+            safe_ram = int(int(report["ram_available_mb"]) * (1 - ram_safety_margin))
+            free_vram = sum(int(gpu["vram_free_mb"]) for gpu in gpus)
+            checks = [
+                (safe_ram - used_ram - request.required_ram_mb, "insufficient safe RAM headroom"),
+                (free_vram - used_vram - request.required_vram_mb, "insufficient free GPU VRAM"),
+                (int(report["cpu_count"]) - used_cpu - request.required_cpu_count, "insufficient CPU capacity"),
+                (float(report["disk_free_gb"]) - used_disk - request.required_disk_gb, "insufficient persistent disk capacity"),
+            ]
+            failures = [message for remaining, message in checks if remaining < 0]
+            if failures:
+                return PlacementDecision(accepted=False, reasons=failures)
+            session.add(ModelReservationRow(
+                reservation_id=reservation_id, tenant_id=tenant_id,
+                model_id=request.model_id, node_id=node_id,
+                required_ram_mb=request.required_ram_mb,
+                required_vram_mb=request.required_vram_mb,
+                required_cpu_count=request.required_cpu_count,
+                required_disk_gb=request.required_disk_gb,
+                status="active", created_at=now,
+            ))
+            session.flush()
+            return PlacementDecision(
+                accepted=True, node_id=node_id, reserved_ram_mb=request.required_ram_mb,
+                reserved_vram_mb=request.required_vram_mb,
+                reserved_cpu_count=request.required_cpu_count,
+                reserved_disk_gb=request.required_disk_gb,
+            )
+
+    def release_model_capacity(self, *, tenant_id: str, reservation_id: str, now: datetime) -> bool:
+        """Release only the caller tenant's reservation; repeated release is safe."""
+        with self.sessions.begin() as session:
+            self._set_tenant(session, tenant_id)
+            row = session.scalar(select(ModelReservationRow).where(
+                ModelReservationRow.tenant_id == tenant_id,
+                ModelReservationRow.reservation_id == reservation_id,
+                ModelReservationRow.status == "active",
+            ).with_for_update())
+            if row is None:
+                return False
+            row.status = "released"
+            row.released_at = now
+            session.flush()
+            return True
+
+    def list_model_reservations(self, *, tenant_id: str) -> list[dict]:
+        with self.sessions() as session:
+            self._set_tenant(session, tenant_id)
+            rows = session.scalars(select(ModelReservationRow).where(
+                ModelReservationRow.tenant_id == tenant_id,
+            ).order_by(ModelReservationRow.created_at, ModelReservationRow.reservation_id)).all()
+            return [{
+                "reservation_id": row.reservation_id, "model_id": row.model_id,
+                "node_id": row.node_id, "status": row.status,
+                "required_ram_mb": row.required_ram_mb,
+                "required_vram_mb": row.required_vram_mb,
+                "required_cpu_count": row.required_cpu_count,
+                "required_disk_gb": row.required_disk_gb,
             } for row in rows]
 
     def close(self) -> None:
