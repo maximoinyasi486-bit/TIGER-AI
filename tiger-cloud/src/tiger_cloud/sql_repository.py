@@ -121,8 +121,11 @@ class SqlAlchemyRepository:
     @staticmethod
     def _node(row: NodeRow, *, stale_after_seconds: int = 90) -> NodeRecord:
         from datetime import datetime, timezone
-        stale = row.last_heartbeat is not None and (
-            datetime.now(timezone.utc) - row.last_heartbeat
+        heartbeat = row.last_heartbeat
+        if heartbeat is not None and heartbeat.tzinfo is None:
+            heartbeat = heartbeat.replace(tzinfo=timezone.utc)
+        stale = heartbeat is not None and (
+            datetime.now(timezone.utc) - heartbeat
         ).total_seconds() > stale_after_seconds
         status = "stale" if stale and row.status == "online" else row.status
         return NodeRecord(
@@ -130,7 +133,7 @@ class SqlAlchemyRepository:
             status=status, cpu_cores=row.cpu_cores, memory_mb=row.memory_mb,
             gpu_count=row.gpu_count, gpu_memory_mb=row.gpu_memory_mb,
             labels=row.labels, registered_at=row.registered_at,
-            last_heartbeat=row.last_heartbeat,
+            last_heartbeat=heartbeat,
         )
 
     def register_node(self, node: NodeRecord, tenant_id: str = "default") -> NodeRecord:
