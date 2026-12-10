@@ -193,3 +193,25 @@ admins/owners can also retire services. Unknown roles fail closed with HTTP 503 
 unauthorized actions return HTTP 403. Configure roles deliberately before issuing
 tenant credentials; production should move role assignments to a durable identity
 store with auditable administration.
+
+
+### Tenant quotas and admission
+
+Configure `TIGER_CLOUD_TENANT_QUOTAS` as JSON, for example:
+
+```json
+{
+  "tenant-a": {
+    "max_services": 10,
+    "max_deployments": 30,
+    "max_active_deployments": 5
+  }
+}
+```
+
+Unset limits are unlimited. Service/deployment admission checks run inside repository
+transactions; PostgreSQL uses a tenant-scoped advisory transaction lock so concurrent
+create requests cannot race past the configured count limits. Quota exhaustion returns
+HTTP 429. Invalid quota configuration makes readiness fail closed. These are tenant
+object-count limits, not measured CPU/GPU/memory reservations; node resource scheduling
+and capacity admission remain separate work.
