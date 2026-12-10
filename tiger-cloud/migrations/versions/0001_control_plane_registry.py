@@ -20,7 +20,7 @@ def upgrade():
     op.create_table(
         "cloud_deployments",
         sa.Column("deployment_id", sa.String(128), primary_key=True),
-        sa.Column("service_id", sa.String(128), nullable=False),
+        sa.Column("service_id", sa.String(128), sa.ForeignKey("cloud_services.service_id", ondelete="RESTRICT"), nullable=False),
         sa.Column("state", sa.String(32), nullable=False),
         sa.Column("revision", sa.String(128)),
         sa.Column("message", sa.String(2048)),
