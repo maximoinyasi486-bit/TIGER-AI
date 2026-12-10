@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 
 from tiger_cloud.model_runtime import GenerationRequest, GenerationResult, ModelManifest, ModelRuntimeError, OllamaRuntime
 from tiger_cloud.model_artifacts import ModelArtifactCache, ModelArtifactError
+from tiger_cloud.model_download import AllowlistedModelDownloader, ModelDownloadError
 
 from tiger_cloud import __version__
 from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, ServiceRecord
@@ -35,6 +36,21 @@ app = FastAPI(
     version=__version__,
     description="Independent cloud control plane for the TIGER platform.",
 )
+
+
+model_downloader = (
+    AllowlistedModelDownloader(
+        model_cache,
+        allowed_hosts=set(filter(None, os.getenv("TIGER_CLOUD_MODEL_SOURCE_HOSTS", "huggingface.co,cdn-lfs.huggingface.co,cas-bridge.xethub.hf.co").split(","))),
+    )
+    if model_cache is not None
+    else None
+)
+
+
+class ModelAcquireRequest(BaseModel):
+    manifest: ModelManifest
+    source_url: str = Field(min_length=1, max_length=2048)
 
 
 class DeploymentCreate(BaseModel):
@@ -89,6 +105,24 @@ class ArtifactInstallResult(BaseModel):
     size_bytes: int
     status: str = "verified_cached"
 
+
+def require_model_downloader() -> AllowlistedModelDownloader:
+    if model_downloader is None:
+        raise HTTPException(status_code=503, detail="model artifact cache/downloader is not configured")
+    return model_downloader
+
+
+@app.post("/api/v1/models/acquire", response_model=ArtifactInstallResult, tags=["models"])
+async def acquire_model_artifact(
+    payload: ModelAcquireRequest,
+    tenant_id: str = Depends(require_tenant_id),
+    downloader: AllowlistedModelDownloader = Depends(require_model_downloader),
+) -> ArtifactInstallResult:
+    try:
+        size = await downloader.acquire(payload.manifest, payload.source_url, tenant_id=tenant_id)
+        return ArtifactInstallResult(model_id=payload.manifest.model_id, revision=payload.manifest.revision, size_bytes=size)
+    except ModelDownloadError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 def require_model_cache() -> ModelArtifactCache:
     if model_cache is None:
