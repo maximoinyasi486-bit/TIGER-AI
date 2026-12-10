@@ -111,3 +111,27 @@ def test_released_model_can_be_reserved_again(repository):
         node_id="gpu-node-a", request=request(), now=now,
     )
     assert second.accepted
+
+
+def test_reservation_does_not_combine_fragmented_vram_across_gpus(repository):
+    now = enroll_ready_gpu_host(repository)
+    report = HostCapacityReport(
+        node_id="gpu-node-a", observed_at=now, cpu_count=32,
+        ram_total_mb=131072, ram_available_mb=64000,
+        disk_total_gb=1000, disk_free_gb=500,
+        gpus=[
+            GPUDevice(name="gpu-0", vram_total_mb=6144, vram_free_mb=6000),
+            GPUDevice(name="gpu-1", vram_total_mb=6144, vram_free_mb=6000),
+        ],
+        gpu_runtime="cuda", runtime_ready=True,
+    )
+    credential = ("tenant-a".encode().hex() + "0" * 64)[:64]
+    assert repository.record_model_host_heartbeat(
+        tenant_id="tenant-a", credential_hash=credential, report=report,
+    )
+    decision = repository.reserve_model_capacity(
+        reservation_id="reservation-fragmented", tenant_id="tenant-a",
+        node_id="gpu-node-a", request=request("large-model", vram=10000), now=now,
+    )
+    assert decision.accepted is False
+    assert "insufficient free GPU VRAM" in decision.reasons
