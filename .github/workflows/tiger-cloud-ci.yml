@@ -81,6 +81,8 @@ jobs:
           TIGER_CLOUD_APP_DB_PASSWORD: ci-test-password
           TIGER_CLOUD_BACKUP_DB_PASSWORD: ci-backup-password
         run: psql --no-psqlrc --file scripts/provision_postgres_roles.sql
+      - name: Compile operational scripts
+        run: python -m py_compile scripts/*.py src/tiger_cloud/*.py
       - name: Run TIGER CLOUD tests
         run: pytest
       - name: Install PostgreSQL client tools
@@ -133,6 +135,7 @@ jobs:
               "database not publicly published": not services.get("tiger-db", {}).get("ports"),
               "model-runtime NVIDIA GPU": services.get("model-runtime", {}).get("deploy", {}).get("resources", {}).get("reservations", {}).get("devices", [{}])[0].get("capabilities") == ["gpu"],
               "database persistent volume": "tiger_cloud_postgres_data" in [v["source"] for v in services.get("tiger-db", {}).get("volumes", [])],
+              "object data persistent volume": "tiger_cloud_objects" in [v["source"] for v in services.get("api", {}).get("volumes", [])],
               "model weights persistent volume": "tiger_cloud_ollama_models" in [v["source"] for v in services.get("model-runtime", {}).get("volumes", [])],
               "backup worker uses separate DB backup identity": "tiger_cloud_backup" in services.get("backup-worker", {}).get("environment", {}).get("TIGER_CLOUD_BACKUP_DATABASE_URL", ""),
               "backup worker requires independent bucket": services.get("backup-worker", {}).get("environment", {}).get("TIGER_CLOUD_BACKUP_S3_BUCKET") == "ci-offsite-backup-bucket",
