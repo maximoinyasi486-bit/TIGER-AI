@@ -658,3 +658,6 @@ Branch: `implementation/c1-c2-control-plane-storage` (based on `architecture/tig
 - [x] SQL write transactions serialize per tenant while appending events to avoid concurrent hash-chain forks.
 - [x] Added tests for in-memory/SQL tamper detection and PostgreSQL append-only trigger behavior.
 - [ ] External chain-head anchoring and protection against privileged database-host administrators remain production hardening requirements.
+
+
+- [x] Audit chain ordering now uses a unique monotonic per-tenant event sequence rather than wall-clock ordering; migration backfills sequence numbers and enforces uniqueness.
