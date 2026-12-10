@@ -43,6 +43,10 @@ class FakeS3Client:
         return {"ETag": '"etag-1"'}
 
     def get_object(self, **kwargs):
+        if kwargs["Key"] not in self.objects:
+            error = RuntimeError("not found")
+            error.response = {"Error": {"Code": "NoSuchKey"}, "ResponseMetadata": {"HTTPStatusCode": 404}}
+            raise error
         item = self.objects[kwargs["Key"]]
         return {
             "Body": BytesIO(item["Body"]),
@@ -90,3 +94,9 @@ def test_object_store_factory_requires_bucket_for_s3(monkeypatch):
     monkeypatch.delenv("TIGER_CLOUD_S3_BUCKET", raising=False)
     with pytest.raises(RuntimeError, match="TIGER_CLOUD_S3_BUCKET"):
         object_store_from_env()
+
+
+def test_s3_missing_object_uses_store_not_found_contract():
+    store = S3ObjectStore("tiger-artifacts", client=FakeS3Client())
+    with pytest.raises(FileNotFoundError, match="missing/object"):
+        store.get("missing/object")
