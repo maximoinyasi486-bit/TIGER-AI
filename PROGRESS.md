@@ -498,4 +498,6 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] GitHub Actions run 48481682236 started for TIGER CLOUD CI.
 - [x] Dependency installation completed successfully.
 - [x] TIGER CLOUD pytest step completed successfully.
-- [ ] Docker image build was still in progress at the latest observed job status; full workflow conclusion remains pending.
+- [x] Docker image build completed successfully.
+- [x] Full GitHub Actions run `48481682236` completed with conclusion `success` (pytest and Docker image build both passed).
+- [ ] PostgreSQL persistence, tenant isolation and audit events are the next implementation increment; the current registry remains memory-only.
