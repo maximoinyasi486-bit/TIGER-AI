@@ -2,7 +2,7 @@ from io import BytesIO
 
 import pytest
 
-from tiger_cloud.object_store import LocalObjectStore, S3ObjectStore
+from tiger_cloud.object_store import LocalObjectStore, S3ObjectStore, object_store_from_env
 
 
 def test_local_object_store_round_trip_and_distinct_metadata_keys(tmp_path):
@@ -73,3 +73,20 @@ def test_s3_adapter_uses_compatible_client_contract():
     assert store.exists("tenant-a/models/model.gguf")
     store.delete("tenant-a/models/model.gguf")
     assert not store.exists("tenant-a/models/model.gguf")
+
+
+def test_object_store_factory_defaults_to_local_and_rejects_unknown_backend(monkeypatch, tmp_path):
+    monkeypatch.delenv("TIGER_CLOUD_OBJECT_STORE", raising=False)
+    monkeypatch.setenv("TIGER_CLOUD_OBJECT_ROOT", str(tmp_path / "configured"))
+    store = object_store_from_env()
+    assert isinstance(store, LocalObjectStore)
+    monkeypatch.setenv("TIGER_CLOUD_OBJECT_STORE", "unknown")
+    with pytest.raises(ValueError, match="unsupported"):
+        object_store_from_env()
+
+
+def test_object_store_factory_requires_bucket_for_s3(monkeypatch):
+    monkeypatch.setenv("TIGER_CLOUD_OBJECT_STORE", "s3")
+    monkeypatch.delenv("TIGER_CLOUD_S3_BUCKET", raising=False)
+    with pytest.raises(RuntimeError, match="TIGER_CLOUD_S3_BUCKET"):
+        object_store_from_env()
