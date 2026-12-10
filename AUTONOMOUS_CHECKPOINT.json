@@ -63,7 +63,9 @@
     "Initial C3 foundation CI run 48490470580 passed tests, PostgreSQL migrations, role provisioning, backup/restore and Docker build",
     "Added SSE streaming inference and authenticated streaming endpoint with upstream cancellation cleanup",
     "Added tests for streaming delta parsing, client cancellation, safe stream errors and authenticated SSE API",
-    "Hardened model artifact cache with aggregate quota, malformed-port rejection and atomic exclusive no-overwrite installation"
+    "Hardened model artifact cache with aggregate quota, malformed-port rejection and atomic exclusive no-overwrite installation",
+    "Added cgroup-aware effective CPU, RAM and disk resource telemetry with honest unknown GPU/VRAM reporting",
+    "Connected measured host resources to capability-aware model selection and added resource regression tests"
   ],
   "not_claimed_complete": [
     "Cloud control plane implementation",
@@ -86,7 +88,6 @@
     "Full C2 exit gate: broader workspace/task/event/checkpoint/approval/model metadata schema and object-storage interface",
     "Production cloud deployment and live model inference",
     "Task/model HTTP upload integration, live S3 service integration, production cloud deployment and live inference",
-    "Measured model resource telemetry and coding evaluation set",
     "Model weights downloaded and verified on a target host",
     "Live self-hosted inference and deployment"
   ],
@@ -96,8 +97,8 @@
     "Model weights and live self-hosted inference remain unconfigured; no free unlimited compute is assumed"
   ],
   "next_actions": [
-    "Verify C3 streaming/cache CI runs 48491204588 and 48491212896; fix any failures",
-    "Add measured CPU/RAM/VRAM telemetry and deterministic coding evaluation set",
+    "Verify latest C3 CI run 48491500588 and repair any test, migration or Docker failure",
+    "Add a small deterministic coding-task evaluation set with expected outputs and pass criteria",
     "Select a license-compatible small quantized model only after target-host RAM, VRAM, disk and free-tier limits are measured",
     "Run real inference and coding smoke tests on a permitted controlled host; do not enable paid resources without explicit approval"
   ],
@@ -170,14 +171,13 @@
     "tenant_data_schema": "passed",
     "object_storage": "local_and_s3_compatible_adapters_tested",
     "live_s3": "not_configured",
-    "latest_model_engine_commit": "bc1ae0b61c3a4fb00a97ef7f4d1bd1b457293c18",
+    "latest_model_engine_commit": "f99a008b281143b9566a455a89e8d131163a69f0",
     "model_engine_pr": "https://github.com/maximoinyasi486-bit/TIGER-AI/pull/9",
     "initial_c3_ci_run_id": 48490470580,
     "initial_c3_ci_url": "https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48490470580",
     "initial_c3_ci_conclusion": "success",
     "latest_c3_ci_run_ids": [
-      48491204588,
-      48491212896
+      48491500588
     ],
     "latest_c3_ci_conclusion": "in_progress",
     "model_artifact_download": "library_implemented_not_deployed"
