@@ -77,7 +77,7 @@ class ModelRuntime(Protocol):
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", model_name):
             raise ValueError("runtime model name is invalid")
         path = PurePosixPath(model_file_path)
-        if not path.is_absolute() or not re.fullmatch(r"/[A-Za-z0-9._/-]+", model_file_path):
+        if not path.is_absolute() or ".." in path.parts or not re.fullmatch(r"/[A-Za-z0-9._/-]+", model_file_path):
             raise ValueError("runtime model path is invalid")
         try:
             async with self._client() as client:
