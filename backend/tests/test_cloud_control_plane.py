@@ -10,6 +10,8 @@ def make_client(tmp_path, monkeypatch):
     monkeypatch.setenv("TIGER_CLOUD_CONTROL_DB", str(tmp_path / "cloud-control.sqlite3"))
     for key in (
         "DATABASE_URL",
+        "TIGER_AI_POSTGRES_URL",
+        "TIGER_CLOUD_POSTGRES_URL",
         "TIGER_CLOUD_DATABASE_URL",
         "TIGER_CLOUD_OBJECT_ENDPOINT_URL",
         "TIGER_CLOUD_OBJECT_BUCKET",
