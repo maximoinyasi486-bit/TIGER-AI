@@ -101,3 +101,14 @@ async def test_verified_path_rechecks_checksum_after_install(tmp_path):
     path.write_bytes(b"tampered")
     with pytest.raises(ModelArtifactError, match="no longer matches"):
         cache.verified_path(item, tenant_id="tenant-a")
+
+
+@pytest.mark.asyncio
+async def test_verified_path_rejects_tenant_directory_symlink(tmp_path):
+    payload = b"tenant-model"
+    cache = ModelArtifactCache(tmp_path / "models", max_bytes=1024)
+    item = manifest(payload=payload)
+    await cache.install(item, chunks(payload), tenant_id="tenant-b")
+    (cache.root / "tenant-a").symlink_to(cache.root / "tenant-b", target_is_directory=True)
+    with pytest.raises(ModelArtifactError, match="symlinks"):
+        cache.verified_path(item, tenant_id="tenant-a")
