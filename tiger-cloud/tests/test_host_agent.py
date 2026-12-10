@@ -53,3 +53,17 @@ def test_memory_measurement_respects_cgroup_v1_limit(tmp_path):
     total, available = host_agent._memory_mb(meminfo, tmp_path)
     assert total == 6144
     assert available == 4096
+
+
+def test_cpu_count_respects_cgroup_v2_quota_and_cpuset(tmp_path):
+    (tmp_path / "cpu.max").write_text("200000 100000", encoding="ascii")
+    (tmp_path / "cpuset.cpus.effective").write_text("0-3", encoding="ascii")
+    assert host_agent._cpu_count(tmp_path, host_count=16) == 2
+
+
+def test_cpu_count_respects_cgroup_v1_quota(tmp_path):
+    cpu = tmp_path / "cpu"
+    cpu.mkdir()
+    (cpu / "cpu.cfs_quota_us").write_text("150000", encoding="ascii")
+    (cpu / "cpu.cfs_period_us").write_text("100000", encoding="ascii")
+    assert host_agent._cpu_count(tmp_path, host_count=16) == 1
