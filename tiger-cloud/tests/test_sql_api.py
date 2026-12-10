@@ -70,3 +70,43 @@ def test_sql_api_queues_and_lists_deployment_jobs_per_tenant(monkeypatch, tmp_pa
         assert client.get("/api/v1/deployment-jobs", headers=headers_b).json() == []
     finally:
         repository.close()
+
+
+def test_artifact_attestation_api_is_authenticated_and_tenant_scoped(monkeypatch, tmp_path):
+    from datetime import datetime, timezone
+
+    repository = SqlAlchemyRepository(f"sqlite:///{tmp_path / 'artifact-attestations.db'}", create_schema=True)
+    monkeypatch.setattr(app_module, "repository", repository)
+    monkeypatch.setenv("TIGER_CLOUD_TENANT_TOKENS", json.dumps({
+        "tenant-a-token": "tenant-a", "tenant-b-token": "tenant-b",
+    }))
+    client = TestClient(app_module.app)
+    digest = "d" * 64
+    record = {
+        "tenant_id": "tenant-a", "artifact_sha256": digest, "size_bytes": 256,
+        "content_type": "application/zip", "builder_id": "trusted-builder",
+        "source_revision": "revision-123",
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "key_id": "key-v2", "signature": "e" * 64,
+    }
+    try:
+        repository.store_artifact_attestation(tenant_id="tenant-a", attestation=record)
+        own = client.get(
+            f"/api/v1/deployment-artifacts/{digest}/attestations",
+            headers={"Authorization": "Bearer tenant-a-token"},
+        )
+        other = client.get(
+            f"/api/v1/deployment-artifacts/{digest}/attestations",
+            headers={"Authorization": "Bearer tenant-b-token"},
+        )
+        assert own.status_code == 200 and len(own.json()) == 1
+        assert other.status_code == 200 and other.json() == []
+        invalid = client.get(
+            "/api/v1/deployment-artifacts/not-a-digest/attestations",
+            headers={"Authorization": "Bearer tenant-a-token"},
+        )
+        assert invalid.status_code == 422
+        unauthorized = client.get(f"/api/v1/deployment-artifacts/{digest}/attestations")
+        assert unauthorized.status_code == 401
+    finally:
+        repository.close()

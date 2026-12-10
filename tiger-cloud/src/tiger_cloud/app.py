@@ -1004,6 +1004,21 @@ def enqueue_deployment_job(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
+@app.get("/api/v1/deployment-artifacts/{artifact_sha256}/attestations", tags=["deployment-artifacts"])
+def list_deployment_artifact_attestations(
+    artifact_sha256: str,
+    limit: int = Query(default=100, ge=1, le=500),
+    tenant_id: str = Depends(require_tenant_id),
+) -> list[dict]:
+    """List immutable attestations for one digest within the authenticated tenant."""
+    if not re.fullmatch(r"[a-f0-9]{64}", artifact_sha256):
+        raise HTTPException(status_code=422, detail="Artifact SHA-256 must be 64 lowercase hexadecimal characters")
+    listing = getattr(repository, "list_artifact_attestations", None)
+    if not callable(listing):
+        raise HTTPException(status_code=503, detail="Durable artifact attestation registry is unavailable")
+    return listing(tenant_id=tenant_id, artifact_sha256=artifact_sha256, limit=limit)
+
+
 @app.get("/api/v1/deployment-jobs", response_model=list[DeploymentJobRecord], tags=["deployment-jobs"])
 def list_deployment_jobs(
     limit: int = Query(default=100, ge=1, le=500),
