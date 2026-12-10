@@ -334,11 +334,11 @@ This roadmap extends the existing TIGER AI Manus/Codex plan. It does not mark ex
 ### Cloud Phase C2 — Persistent data and object storage
 - [x] Introduce a database repository interface and PostgreSQL implementation (SQLAlchemy repository with PostgreSQL migrations).
 - [x] Preserve SQLite only as a development/test adapter; explicitly prohibit multi-worker production on SQLite.
-- [ ] Create migrations for users, workspaces, tasks, events, checkpoints, approvals, model registry and deployment metadata.
-- [ ] Add object-storage interface with local test adapter and S3-compatible implementation.
+- [x] Create tenant-scoped migrations for external users, workspaces, tasks, events, checkpoints, approvals, model registry and deployment metadata.
+- [x] Add object-storage interface with private local test adapter and S3-compatible implementation.
 - [x] Add PostgreSQL backup, disposable restore verification, retention, tenant isolation and audit-integrity tests.
 - [x] Keep Supabase optional through standard PostgreSQL connectivity; core data access uses standard PostgreSQL URLs.
-**Verified evidence (2026-12-10):** PostgreSQL integration tests, restart persistence, forced row-level security under a non-owner runtime role, append-only audit guard, and backup/restore verification all pass in CI. Remaining C2 work: broader user/workspace/task/event/checkpoint/approval/model metadata schema and object-storage interface. **Exit gate remains open** until those are implemented and tested.
+**Implementation complete; latest CI validation pending:** PostgreSQL integration tests cover restart persistence, forced row-level security under the non-owner runtime role, append-only audit/checkpoint/event guards, cross-tenant foreign keys, and backup/restore. Object storage has local and S3-compatible adapters with traversal and metadata tests. **Exit gate remains open** until the current migration, expanded schema tests, object-store tests, backup/restore and Docker build all pass together.
 
 ### Cloud Phase C3 — Model Engine and self-hosted inference
 - [ ] Define a provider/runtime contract independent of a single inference server.
