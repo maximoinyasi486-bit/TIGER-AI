@@ -85,8 +85,9 @@ class OllamaRuntime(ModelRuntime):
         if not messages or len(messages) > 128 or any(
             not isinstance(item, dict)
             or set(item) != {"role", "content"}
-            or item["role"] not in {"system", "user", "assistant"}
-            or not isinstance(item["content"], str)
+            or not isinstance(item.get("role"), str)
+            or item.get("role") not in {"system", "user", "assistant"}
+            or not isinstance(item.get("content"), str)
             for item in messages
         ) or sum(len(item["content"]) for item in messages) > 2_000_000:
             raise ValueError("messages must contain bounded role/content chat entries")
