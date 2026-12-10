@@ -648,3 +648,13 @@ Branch: `implementation/c1-c2-control-plane-storage` (based on `architecture/tig
 - [x] Retention defaults to dry-run; deletion requires explicit `confirm_delete=True`.
 - [x] Added tests for tenant isolation, dry-run behavior, explicit deletion and invalid retention settings.
 - [ ] Production scheduler, protected backup credentials, alerts, retention policy approval and isolated restore drills remain outstanding.
+
+
+### C1 audit-integrity increment
+
+- [x] Added per-tenant SHA-256 chained audit event hashes in memory and SQL repositories.
+- [x] Added tenant-scoped `GET /api/v1/audit-events/verify`.
+- [x] Added migration `0007_audit_hash_chain` to backfill existing events and install a PostgreSQL trigger rejecting audit UPDATE/DELETE.
+- [x] SQL write transactions serialize per tenant while appending events to avoid concurrent hash-chain forks.
+- [x] Added tests for in-memory/SQL tamper detection and PostgreSQL append-only trigger behavior.
+- [ ] External chain-head anchoring and protection against privileged database-host administrators remain production hardening requirements.
