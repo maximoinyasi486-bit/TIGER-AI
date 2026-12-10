@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import JSON, DateTime, ForeignKey, String, create_engine, select
+from sqlalchemy import JSON, DateTime, ForeignKey, String, create_engine, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
@@ -76,6 +76,12 @@ class SqlAlchemyRepository:
             Base.metadata.create_all(self.engine)
 
     @staticmethod
+    def _set_tenant(session, tenant_id: str) -> None:
+        # PostgreSQL RLS policies read this transaction-local value. Explicit
+        # tenant predicates remain in place as defense in depth and for SQLite.
+        session.execute(text("SELECT set_config('app.tenant_id', :tenant_id, true)"), {"tenant_id": tenant_id})
+
+    @staticmethod
     def _service(row: ServiceRow) -> ServiceRecord:
         return ServiceRecord(service_id=row.service_id, tenant_id=row.tenant_id, name=row.name,
                              endpoint=row.endpoint, status=row.status, labels=row.labels)
@@ -99,6 +105,7 @@ class SqlAlchemyRepository:
 
     def list_audit_events(self, limit: int = 100, tenant_id: str = "default") -> list[AuditEventRecord]:
         with self.sessions() as session:
+            self._set_tenant(session, tenant_id)
             rows = session.scalars(
                 select(AuditEventRow).where(AuditEventRow.tenant_id == tenant_id)
                 .order_by(AuditEventRow.occurred_at.desc(), AuditEventRow.event_id.desc())
@@ -109,6 +116,7 @@ class SqlAlchemyRepository:
     def register_service(self, service: ServiceRecord) -> ServiceRecord:
         try:
             with self.sessions.begin() as session:
+                self._set_tenant(session, service.tenant_id)
                 session.add(ServiceRow(**service.model_dump()))
                 self._append_audit(session, AuditEventRecord(
                     tenant_id=service.tenant_id, event_type="service.registered",
@@ -122,6 +130,7 @@ class SqlAlchemyRepository:
 
     def list_services(self, tenant_id: str = "default") -> list[ServiceRecord]:
         with self.sessions() as session:
+            self._set_tenant(session, tenant_id)
             rows = session.scalars(
                 select(ServiceRow).where(ServiceRow.tenant_id == tenant_id).order_by(ServiceRow.service_id)
             ).all()
@@ -130,6 +139,7 @@ class SqlAlchemyRepository:
     def create_deployment(self, deployment: DeploymentRecord) -> DeploymentRecord:
         try:
             with self.sessions.begin() as session:
+                self._set_tenant(session, deployment.tenant_id)
                 service = session.scalar(select(ServiceRow).where(
                     ServiceRow.service_id == deployment.service_id,
                     ServiceRow.tenant_id == deployment.tenant_id,
@@ -149,6 +159,7 @@ class SqlAlchemyRepository:
 
     def get_deployment(self, deployment_id: str, tenant_id: str = "default") -> DeploymentRecord | None:
         with self.sessions() as session:
+            self._set_tenant(session, tenant_id)
             row = session.scalar(select(DeploymentRow).where(
                 DeploymentRow.deployment_id == deployment_id,
                 DeploymentRow.tenant_id == tenant_id,
@@ -157,6 +168,7 @@ class SqlAlchemyRepository:
 
     def transition(self, deployment_id: str, target: DeploymentState, tenant_id: str = "default") -> DeploymentRecord:
         with self.sessions.begin() as session:
+            self._set_tenant(session, tenant_id)
             statement = select(DeploymentRow).where(
                 DeploymentRow.deployment_id == deployment_id,
                 DeploymentRow.tenant_id == tenant_id,
