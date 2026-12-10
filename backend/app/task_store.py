@@ -7,6 +7,7 @@ from uuid import UUID,uuid4
 from .tasking import TaskCheckpoint,TaskRecord,TaskStatus,transition_task
 from .planning import TaskPlan
 from .approvals import ApprovalRequest,ApprovalStatus
+from .database import connect_database
 class TaskNotFoundError(LookupError): pass
 class UserAlreadyExistsError(LookupError): pass
 class CheckpointNotFoundError(LookupError): pass
@@ -14,7 +15,9 @@ class PlanNotFoundError(LookupError): pass
 class ApprovalNotFoundError(LookupError): pass
 class SQLiteTaskStore:
  def __init__(self,database_path):
-  self.database_path=str(database_path);Path(self.database_path).parent.mkdir(parents=True,exist_ok=True)
+  self.database_path=str(database_path)
+  if not self.database_path.startswith(("postgres://","postgresql://","postgresql+psycopg://")):
+   Path(self.database_path).parent.mkdir(parents=True,exist_ok=True)
   with self._connect() as c:
    c.execute("CREATE TABLE IF NOT EXISTS users(user_id TEXT PRIMARY KEY,email TEXT NOT NULL UNIQUE COLLATE NOCASE,password_hash TEXT NOT NULL,created_at TEXT NOT NULL,token_version INTEGER NOT NULL DEFAULT 0)")
    user_cols={x["name"] for x in c.execute("PRAGMA table_info(users)")}
@@ -40,12 +43,14 @@ class SQLiteTaskStore:
    c.execute("CREATE TABLE IF NOT EXISTS project_memory(memory_id TEXT PRIMARY KEY,owner_user_id TEXT NOT NULL,workspace_id TEXT NOT NULL,memory_key TEXT NOT NULL,value TEXT NOT NULL,category TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,expires_at TEXT NOT NULL,UNIQUE(owner_user_id,workspace_id,memory_key),FOREIGN KEY(owner_user_id) REFERENCES users(user_id),FOREIGN KEY(workspace_id) REFERENCES workspaces(workspace_id))")
    c.execute("CREATE INDEX IF NOT EXISTS idx_project_memory_expiry ON project_memory(owner_user_id,workspace_id,expires_at)")
  def _connect(self):
-  c=sqlite3.connect(self.database_path,timeout=10);c.row_factory=sqlite3.Row;c.execute("PRAGMA foreign_keys=ON");return c
+  return connect_database(self.database_path)
  def create_user(self,email,password_hash,created_at):
   uid,wid=uuid4(),uuid4()
   with self._connect() as c:
    try:c.execute("INSERT INTO users(user_id,email,password_hash,created_at) VALUES(?,?,?,?)",(str(uid),email.strip().lower(),password_hash,created_at))
-   except sqlite3.IntegrityError as e:raise UserAlreadyExistsError(email) from e
+   except Exception as e:
+    if not isinstance(e,sqlite3.IntegrityError) and getattr(e,"sqlstate",None)!="23505":raise
+    raise UserAlreadyExistsError(email) from e
    c.execute("INSERT INTO workspaces VALUES(?,?,?)",(str(wid),str(uid),created_at))
   return uid,wid
  def get_user_by_email(self,email):
