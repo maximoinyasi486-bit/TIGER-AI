@@ -185,3 +185,25 @@ def test_model_runtime_and_cache_environment_factories(monkeypatch, tmp_path):
     cache = model_artifact_cache_from_env()
     assert cache.max_cache_bytes == 2048
     assert cache.allowed_hosts == {"huggingface.co", "cdn-lfs.huggingface.co"}
+
+
+def test_ollama_runtime_rejects_malformed_messages_and_incomplete_streams():
+    runtime = OllamaRuntime("http://localhost:11434")
+    async def invalid_input():
+        return [chunk async for chunk in runtime.stream_chat(
+            manifest(), [{"role": ["user"], "content": "hello"}],
+            max_tokens=32, timeout_seconds=5,
+        )]
+    with pytest.raises(ValueError, match="messages"):
+        asyncio.run(invalid_input())
+
+    async def handler(request):
+        return httpx.Response(200, content=b'{"message":{"content":"partial"},"done":false}\\n')
+    incomplete = OllamaRuntime("http://localhost:11434", transport=httpx.MockTransport(handler))
+    async def collect():
+        return [chunk async for chunk in incomplete.stream_chat(
+            manifest(), [{"role": "user", "content": "hello"}],
+            max_tokens=32, timeout_seconds=5,
+        )]
+    with pytest.raises(ModelRuntimeError, match="ended before completion"):
+        asyncio.run(collect())
