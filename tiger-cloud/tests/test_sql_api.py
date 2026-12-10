@@ -1,7 +1,7 @@
 import tiger_cloud.app as app_module
 from fastapi.testclient import TestClient
 
-from tiger_cloud.domain import ServiceRecord
+from tiger_cloud.domain import NodeRecord, ServiceRecord
 from tiger_cloud.sql_repository import SqlAlchemyRepository
 
 
@@ -93,7 +93,7 @@ def test_postgres_row_level_security_blocks_cross_tenant_rows():
             "THEN CREATE ROLE tiger_rls_test NOLOGIN; END IF; END $$"
         ))
         connection.execute(text(
-            "GRANT SELECT, INSERT ON cloud_services, cloud_deployments, cloud_audit_events TO tiger_rls_test"
+            "GRANT SELECT, INSERT ON cloud_services, cloud_deployments, cloud_audit_events, cloud_nodes TO tiger_rls_test"
         ))
     repository = SqlAlchemyRepository(database_url)
     try:
@@ -103,10 +103,16 @@ def test_postgres_row_level_security_blocks_cross_tenant_rows():
             ),
             tenant_id="tenant-a",
         )
+        node_id = f"rls-node-{uuid4().hex}"
+        repository.register_node(NodeRecord(node_id=node_id, hostname="rls-node"), tenant_id="tenant-a")
         with engine.connect() as connection:
             transaction = connection.begin()
             connection.execute(text("SET ROLE tiger_rls_test"))
             connection.execute(text("SELECT set_config('app.tenant_id', 'tenant-a', true)"))
+            visible_node = connection.scalar(text(
+                "SELECT count(*) FROM cloud_nodes WHERE node_id = :node_id"
+            ), {"node_id": node_id})
+            assert visible_node == 1
             visible = connection.scalar(text(
                 "SELECT count(*) FROM cloud_services WHERE service_id = :service_id"
             ), {"service_id": service_id})
@@ -182,3 +188,17 @@ def test_sql_node_inventory_persists_and_is_tenant_scoped(monkeypatch, tmp_path)
             repository.close()
         except Exception:
             pass
+
+
+def test_sql_node_staleness_is_derived_from_persisted_heartbeat(tmp_path):
+    from datetime import datetime, timedelta, timezone
+    repository = SqlAlchemyRepository(f"sqlite:///{tmp_path / 'stale-nodes.db'}", create_schema=True)
+    try:
+        repository.register_node(NodeRecord(
+            node_id="stale-sql-node", hostname="old-worker",
+            last_heartbeat=datetime.now(timezone.utc) - timedelta(minutes=10),
+        ), tenant_id="tenant-stale")
+        nodes = repository.list_nodes("tenant-stale", stale_after_seconds=30)
+        assert nodes[0].status == "stale"
+    finally:
+        repository.close()
