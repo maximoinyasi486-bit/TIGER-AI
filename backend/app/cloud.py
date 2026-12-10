@@ -42,6 +42,8 @@ def _init():
           runtime TEXT NOT NULL, worker_id TEXT, status TEXT NOT NULL,
           endpoint TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
           FOREIGN KEY(worker_id) REFERENCES gpu_workers(worker_id))""")
+        cols={x["name"] for x in db.execute("PRAGMA table_info(model_deployments)")}
+        if "error_text" not in cols: db.execute("ALTER TABLE model_deployments ADD COLUMN error_text TEXT")
         db.execute("CREATE INDEX IF NOT EXISTS idx_model_deployments_workspace ON model_deployments(workspace_id,created_at)")
 def _now(): return datetime.now(timezone.utc).isoformat()
 def _workspace(user: UserRecord): return str(user.workspace_id)
@@ -107,7 +109,7 @@ async def gpu_worker_heartbeat(worker_id: UUID, payload: WorkerHeartbeat, author
 async def list_model_deployments(user: UserRecord = Depends(require_user)):
     _init()
     with _connect() as db:
-        rows=db.execute("SELECT deployment_id,model_id,runtime,worker_id,status,endpoint,created_at,updated_at FROM model_deployments WHERE workspace_id=? ORDER BY created_at DESC",(_workspace(user),)).fetchall()
+        rows=db.execute("SELECT deployment_id,model_id,runtime,worker_id,status,endpoint,error_text,created_at,updated_at FROM model_deployments WHERE workspace_id=? ORDER BY created_at DESC",(_workspace(user),)).fetchall()
     return [dict(x) for x in rows]
 @router.post("/models/deployments",status_code=201)
 async def create_model_deployment(payload: ModelDeploymentCreate,user: UserRecord = Depends(require_user)):
@@ -161,5 +163,5 @@ async def update_worker_job(worker_id: UUID,deployment_id: UUID,payload: Deploym
         _authenticate_worker(db,worker_id,authorization)
         row=db.execute("SELECT deployment_id FROM model_deployments WHERE deployment_id=? AND worker_id=?",(str(deployment_id),str(worker_id))).fetchone()
         if row is None:raise HTTPException(404,"Deployment not found for this worker")
-        db.execute("UPDATE model_deployments SET status=?,endpoint=?,updated_at=? WHERE deployment_id=?",(payload.status,payload.endpoint,_now(),str(deployment_id)))
+        db.execute("UPDATE model_deployments SET status=?,endpoint=?,error_text=?,updated_at=? WHERE deployment_id=?",(payload.status,payload.endpoint,payload.error,_now(),str(deployment_id)))
     return {"deployment_id":str(deployment_id),"status":payload.status,"endpoint":payload.endpoint,"error":payload.error}
