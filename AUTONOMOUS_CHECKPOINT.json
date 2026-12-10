@@ -39,7 +39,8 @@
     "Added tenant-authenticated object API, object metadata catalog and tenant byte quota enforcement",
     "Added PostgreSQL backup/restore primitives, checksum verification, explicit destructive restore confirmation and dry-run-first retention",
     "Added per-tenant monotonic SHA-256 audit chain, verification endpoint and PostgreSQL append-only trigger",
-    "Verified latest C1/C2 GitHub Actions workflow run 48589226350 on commit 1353a2377999445495bb0d7df6ed9c176d2ee70b: test-and-build job succeeded"
+    "Verified latest C1/C2 GitHub Actions workflow run 48589226350 on commit 1353a2377999445495bb0d7df6ed9c176d2ee70b: test-and-build job succeeded",
+    "Added deterministic best-fit CPU/RAM/GPU placement primitive with freshness and draining/offline rejection plus unit tests"
   ],
   "not_claimed_complete": [
     "Cloud control plane implementation",
@@ -67,7 +68,7 @@
     "No paid infrastructure may be provisioned without explicit user approval"
   ],
   "next_actions": [
-    "Implement measured CPU/RAM/GPU resource reservations and tenant-aware scheduling with concurrency-safe admission tests",
+    "Integrate deterministic placement with durable PostgreSQL resource reservations, transactional capacity admission and idempotent release/recovery tests",
     "Add stale-node alert/event delivery and safe drain/eviction lifecycle with explicit operator controls",
     "Harden node identity with credential expiry, rotation/revocation, mTLS and signed agent attestation",
     "Add distributed rate limiting and durable role/token administration",
@@ -115,6 +116,8 @@
     "latest_c1_c2_workflow_url": "https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48589226350",
     "latest_c1_c2_ci": "success",
     "production_deployment": "not_performed",
-    "live_gpu_inference": "not_verified"
+    "live_gpu_inference": "not_verified",
+    "latest_scheduler_commit": "0e16b17e00bf4307d7888ac7054122fe1f035000",
+    "latest_scheduler_ci": "in_progress"
   }
 }
