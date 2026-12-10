@@ -44,10 +44,11 @@ class ModelArtifactCache:
             raise ModelArtifactError("model identity contains an unsafe path component")
         return value
 
-    def _target(self, manifest: ModelManifest) -> Path:
+    def _target(self, manifest: ModelManifest, tenant_id: str = "shared") -> Path:
+        tenant = self._component(tenant_id)
         model_id = self._component(manifest.model_id)
         revision = self._component(manifest.revision)
-        target = self.root / model_id / revision / "model.bin"
+        target = self.root / tenant / model_id / revision / "model.bin"
         if not target.resolve().is_relative_to(self.root):
             raise ModelArtifactError("model artifact path escapes cache root")
         return target
@@ -61,8 +62,8 @@ class ModelArtifactCache:
                 total += path.stat().st_size
         return total
 
-    async def install(self, manifest: ModelManifest, chunks: AsyncIterable[bytes]) -> Path:
-        target = self._target(manifest)
+    async def install(self, manifest: ModelManifest, chunks: AsyncIterable[bytes], *, tenant_id: str = "shared") -> Path:
+        target = self._target(manifest, tenant_id)
         async with self._lock:
             target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
             if target.parent.is_symlink() or target.exists() and target.is_symlink():
@@ -95,10 +96,11 @@ class ModelArtifactCache:
                 temporary.unlink(missing_ok=True)
                 raise
 
-    async def delete(self, model_id: str, revision: str) -> bool:
+    async def delete(self, model_id: str, revision: str, *, tenant_id: str = "shared") -> bool:
+        tenant_id = self._component(tenant_id)
         model_id = self._component(model_id)
         revision = self._component(revision)
-        target = self.root / model_id / revision / "model.bin"
+        target = self.root / tenant_id / model_id / revision / "model.bin"
         if not target.resolve().is_relative_to(self.root):
             raise ModelArtifactError("model artifact path escapes cache root")
         async with self._lock:
