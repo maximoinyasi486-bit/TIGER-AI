@@ -18,7 +18,11 @@ from tiger_cloud.sql_repository import SqlAlchemyRepository
 
 database_url = os.getenv("TIGER_CLOUD_DATABASE_URL")
 repository: CloudRepository = SqlAlchemyRepository(database_url) if database_url else registry
-model_runtime = (\n    OllamaRuntime(os.environ["TIGER_CLOUD_OLLAMA_URL"], timeout_seconds=float(os.getenv("TIGER_CLOUD_MODEL_TIMEOUT_SECONDS", "90")))\n    if os.getenv("TIGER_CLOUD_OLLAMA_URL")\n    else None\n)
+model_runtime = (
+    OllamaRuntime(os.environ["TIGER_CLOUD_OLLAMA_URL"], timeout_seconds=float(os.getenv("TIGER_CLOUD_MODEL_TIMEOUT_SECONDS", "90")))
+    if os.getenv("TIGER_CLOUD_OLLAMA_URL")
+    else None
+)
 
 app = FastAPI(
     title="TIGER CLOUD Control Plane",
