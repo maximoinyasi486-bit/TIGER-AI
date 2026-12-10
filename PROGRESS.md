@@ -634,3 +634,10 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Models remain unavailable to inference until activation succeeds and the registry is marked ready.
 - [x] CI run [48503205253](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48503205253) passed **88 tests**, migrations, least-privilege role provisioning, backup/restore and Docker build.
 - [ ] Actual host provisioning, live model download/activation and inference evaluation remain outstanding.
+
+
+### Measured model hardware gate — 2026-12-10
+- [x] Activation checks model RAM/VRAM estimates against measured host resource budgets before loading.
+- [x] Compose requires the model host RAM budget and exposes the VRAM budget setting.
+- [x] CI run [48503681608](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48503681608) passed **90 tests**, migrations, role provisioning, backup/restore and Docker build.
+- [ ] No suitable model host is currently provisioned: the connected Render workspace has only the legacy free API service and no Postgres instance; Railway has no connected projects.
