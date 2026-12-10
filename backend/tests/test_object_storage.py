@@ -82,3 +82,15 @@ def test_object_storage_configuration_is_optional(monkeypatch):
         monkeypatch.delenv(name, raising=False)
     with pytest.raises(ObjectStorageNotConfigured):
         S3ObjectStorage.from_env()
+
+
+def test_storage_health_check_reports_reachable_without_exposing_details():
+    assert storage().check() == "reachable"
+
+
+def test_storage_health_check_fails_closed():
+    class OfflineS3(FakeS3):
+        def head_bucket(self, **kwargs):
+            raise RuntimeError("sensitive provider error with credentials")
+
+    assert storage(OfflineS3()).check() == "unreachable"
