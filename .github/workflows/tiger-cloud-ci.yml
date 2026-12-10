@@ -56,3 +56,6 @@ jobs:
       - name: Build independent Docker image
         working-directory: .
         run: docker build --file tiger-cloud/Dockerfile --tag tiger-cloud:ci .
+      - name: Build backup maintenance image
+        working-directory: .
+        run: docker build --file tiger-cloud/Dockerfile.backup --tag tiger-cloud-backup:ci .
