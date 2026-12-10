@@ -4,10 +4,17 @@ import pytest
 from fastapi.testclient import TestClient
 
 import tiger_cloud.app as app_module
-from tiger_cloud.model_runtime import GenerationRequest, GenerationResult
+from tiger_cloud.model_runtime import GenerationRequest, GenerationResult, RuntimeProbeResult
 
 
 class StubRuntime:
+    async def probe(self) -> RuntimeProbeResult:
+        return RuntimeProbeResult(
+            status="ready", runtime="ollama",
+            models=["qwen-coder:latest"],
+            capabilities=["generate", "stream"],
+        )
+
     async def generate(self, request: GenerationRequest) -> GenerationResult:
         return GenerationResult(model=request.model, response="def add(a, b): return a + b")
 
@@ -63,3 +70,21 @@ def test_model_endpoint_rejects_invalid_generation_limits(client):
         headers=auth(),
     )
     assert response.status_code == 422
+
+
+
+def test_model_probe_requires_auth(client):
+    response = client.get("/api/v1/models/probe")
+    assert response.status_code == 401
+
+
+def test_model_probe_reports_models_and_capabilities_without_runtime_url(client):
+    response = client.get("/api/v1/models/probe", headers=auth())
+    assert response.status_code == 200
+    assert response.json() == {
+        "status": "ready",
+        "runtime": "ollama",
+        "models": ["qwen-coder:latest"],
+        "capabilities": ["generate", "stream"],
+    }
+    assert "url" not in response.json()
