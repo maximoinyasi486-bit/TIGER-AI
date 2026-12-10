@@ -3,7 +3,7 @@ import asyncio,json,os
 from datetime import datetime,timedelta,timezone
 from pathlib import Path
 from uuid import UUID
-from fastapi import Depends,FastAPI,HTTPException,Query,Request
+from fastapi import Depends,FastAPI,HTTPException,Query,Request\nfrom fastapi.middleware.cors import CORSMiddleware\nfrom .cloud import router as cloud_router
 from fastapi.responses import FileResponse,StreamingResponse
 from .auth import LoginRequest,RegisterRequest,UserRecord,hash_password,issue_token,require_user,verify_password
 from .tasking import CheckpointCreate,TaskCheckpoint,TaskCreate,TaskRecord,TaskStatus,transition_task
@@ -21,7 +21,7 @@ from .supervisor import create_plan_task_executor
 from .memory import MemoryCreate,ProjectMemory
 from .research import research_fetcher_from_env,register_research_tool
 from .browser import register_browser_tool
-app=FastAPI(title="TIGER AI API",description="Manus + Codex autonomous agent platform",version="0.5.0")
+app=FastAPI(title="TIGER AI API",description="Manus + Codex autonomous agent platform",version="0.6.0")\napp.add_middleware(CORSMiddleware,allow_origins=["https://tiger-cloud-dashboard.onrender.com"],allow_credentials=False,allow_methods=["GET","POST","PUT","PATCH","DELETE","OPTIONS"],allow_headers=["Authorization","Content-Type"])\napp.include_router(cloud_router)
 @app.on_event("startup")
 async def initialize_task_store():
  if getattr(app.state,"task_store",None) is None:
