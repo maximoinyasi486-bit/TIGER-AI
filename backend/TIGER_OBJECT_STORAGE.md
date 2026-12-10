@@ -30,7 +30,7 @@ Install backend dependencies with `pip install -r backend/requirements.txt`. The
 
 For a self-hosted deployment, mount a durable disk at the MinIO data directory (for example `/data`) and configure MinIO to use that path. Keep PostgreSQL data on its own durable volume. Keep encrypted backups in a separate failure domain or off-host destination; a second folder on the same disk is not disaster recovery.
 
-Do not place MinIO's data directory inside the application container's writable layer. Container replacement must not delete the mounted volume. Test restart, redeploy, backup and restore before treating the service as production-ready.
+Do not place MinIO's data directory inside the application container's writable layer. Container replacement must not delete the mounted volume. Test restart, redeploy, backup and restore before treating the service as production-ready. The authenticated storage status API reports a persistent volume only when the operator sets `TIGER_CLOUD_OBJECT_PERSISTENT_VOLUME=true` after verifying the actual MinIO data mount; this flag is an explicit operator confirmation, not automatic proof.
 
 ## Current limits
 
