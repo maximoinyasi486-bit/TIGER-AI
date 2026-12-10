@@ -132,8 +132,8 @@ def test_model_probe_reports_models_and_capabilities_without_runtime_url(client)
     body = response.json()
     assert body["status"] == "ready"
     assert body["runtime"] == "ollama"
-    assert "qwen-coder:latest" in body["models"]
-    assert any(name.startswith("tiger-") for name in body["models"])
+    assert len(body["models"]) == 1
+    assert body["models"][0].startswith("tiger-")
     assert body["capabilities"] == ["generate", "stream"]
     assert "url" not in body
 
