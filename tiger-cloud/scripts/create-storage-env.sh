@@ -5,8 +5,8 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ENV_FILE="$ROOT_DIR/.env"
 TENANT_ID="${1:-}"
 
-if [[ -z "$TENANT_ID" || "$TENANT_ID" == *"/"* || "$TENANT_ID" == *".."* ]]; then
-  echo "Usage: bash scripts/create-storage-env.sh <existing-tenant-id>" >&2
+if [[ ! "$TENANT_ID" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$ || "$TENANT_ID" == *".."* ]]; then
+  echo "Usage: bash scripts/create-storage-env.sh <existing-tenant-id> (letters, digits, dot, underscore and hyphen only)" >&2
   exit 2
 fi
 if [[ -e "$ENV_FILE" ]]; then
@@ -31,6 +31,7 @@ TIGER_CLOUD_HOST=0.0.0.0
 TIGER_CLOUD_PORT=8001
 TIGER_CLOUD_LOG_LEVEL=info
 TIGER_CLOUD_API_TOKEN=$API_TOKEN
+TIGER_CLOUD_TENANT_TOKENS={"$TENANT_ID":"$API_TOKEN"}
 POSTGRES_DB=tiger_cloud
 POSTGRES_USER=tiger_cloud
 POSTGRES_PASSWORD=$POSTGRES_PASSWORD
@@ -56,4 +57,5 @@ EOF
 chmod 600 "$ENV_FILE"
 echo "Created protected environment file: $ENV_FILE"
 echo "Secrets were generated locally and were not printed."
+echo "The API token is bound to tenant: $TENANT_ID"
 echo "Back up the MinIO KMS key securely; losing it can make encrypted objects unrecoverable."
