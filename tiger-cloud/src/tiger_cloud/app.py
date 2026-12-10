@@ -10,7 +10,7 @@ from tiger_cloud import __version__
 from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, ServiceRecord
 from tiger_cloud.registry import InvalidTransition, registry
 from tiger_cloud.repository import CloudRepository
-from tiger_cloud.security import require_control_token
+from tiger_cloud.security import _tenant_tokens, require_control_token
 from tiger_cloud.sql_repository import SqlAlchemyRepository
 
 
@@ -49,7 +49,7 @@ def health() -> dict[str, str]:
 @app.get("/ready", tags=["operations"])
 def readiness() -> dict[str, str]:
     """Readiness checks required configuration and the durable repository."""
-    if not (os.getenv("TIGER_CLOUD_API_TOKEN") or os.getenv("TIGER_CLOUD_TENANT_TOKENS")):
+    if not _tenant_tokens():
         raise HTTPException(status_code=503, detail="control-plane authentication is not configured")
     checker = getattr(repository, "check_ready", None)
     if checker is not None and not checker():
