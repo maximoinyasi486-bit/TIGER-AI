@@ -1,7 +1,7 @@
 import tiger_cloud.app as app_module
 from fastapi.testclient import TestClient
 
-from tiger_cloud.sql_repository import SqlAlchemyRepository
+from tiger_cloud.domain import ServiceRecord\nfrom tiger_cloud.sql_repository import SqlAlchemyRepository
 
 
 def test_api_uses_configured_durable_repository(monkeypatch, tmp_path):
@@ -97,7 +97,7 @@ def test_postgres_row_level_security_blocks_cross_tenant_rows():
     repository = SqlAlchemyRepository(database_url)
     try:
         repository.register_service(
-            __import__("tiger_cloud.domain", fromlist=["ServiceRecord"]).ServiceRecord(
+            ServiceRecord(
                 service_id=service_id, name="RLS test"
             ),
             tenant_id="tenant-a",
