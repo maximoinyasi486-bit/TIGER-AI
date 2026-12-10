@@ -57,6 +57,14 @@ jobs:
         run: alembic upgrade head
       - name: Run TIGER CLOUD tests
         run: pytest
+      - name: Install PostgreSQL client tools
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Verify PostgreSQL backup and restore
+        env:
+          TIGER_CLOUD_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/tiger_cloud_test
+        run: |
+          backup_path="$(python scripts/backup_postgres.py --directory \"$RUNNER_TEMP/tiger-cloud-backups\")"
+          python scripts/verify_postgres_restore.py "$backup_path"
       - name: Build independent Docker image
         working-directory: .
         run: docker build --file tiger-cloud/Dockerfile --tag tiger-cloud:ci .
