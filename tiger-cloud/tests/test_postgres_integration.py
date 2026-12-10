@@ -1,5 +1,7 @@
 import os
 from concurrent.futures import ThreadPoolExecutor
+import threading
+import time
 from datetime import datetime, timezone
 from uuid import uuid4
 
@@ -323,5 +325,31 @@ def test_postgresql_concurrent_storage_reservations_respect_tenant_quota():
             results = list(pool.map(reserve, [7, 7]))
         assert sum(bool(result) for result in results) == 1
         assert repository.get_storage_usage(tenant_id=tenant_id) == 7
+    finally:
+        repository.close()
+
+
+@pytest.mark.skipif(not os.getenv("TIGER_CLOUD_APP_TEST_DATABASE_URL"), reason="least-privilege PostgreSQL app role not configured")
+def test_postgresql_storage_object_lock_serializes_same_object_mutations():
+    repository = SqlAlchemyRepository(os.environ["TIGER_CLOUD_APP_TEST_DATABASE_URL"])
+    active = 0
+    overlap = []
+    guard = threading.Lock()
+
+    def mutate():
+        nonlocal active
+        with repository.storage_object_lock(tenant_id="storage-lock-tenant", object_key="docs/shared.bin"):
+            with guard:
+                active += 1
+                if active > 1:
+                    overlap.append(True)
+            time.sleep(0.08)
+            with guard:
+                active -= 1
+
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            list(pool.map(lambda _: mutate(), range(2)))
+        assert overlap == []
     finally:
         repository.close()
