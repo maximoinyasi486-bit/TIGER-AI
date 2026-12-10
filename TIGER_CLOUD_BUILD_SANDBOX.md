@@ -38,3 +38,10 @@ The policy in tiger_cloud.sandbox_policy.SandboxPolicy is fail-closed:
 ## Queue worker supervision
 
 `DeploymentWorker.serve(stop_event, idle_interval_seconds=...)` now provides bounded polling, retry after queue errors, and cooperative graceful shutdown for an injected worker instance. Lease renewal remains active while a job executor runs. This is a reusable service loop, not a configured process entrypoint: a trusted supervisor must still construct the tenant-scoped repository and inject a reviewed sandbox executor. The current module entrypoint intentionally exits rather than loading arbitrary executor modules.
+
+
+## Artifact attestation key lifecycle
+
+The ArtifactKeyring supports versioned HMAC keys. A trusted control-plane integration injects the key set and active key ID from a secret manager or KMS-backed service. Signing uses only the active key; verification accepts retained historical key IDs so rotation does not invalidate existing artifacts. Retire an old key only after the retention window and after dependent attestations have been expired or re-signed.
+
+This is a keyring interface and rotation behavior, not a deployed secret-manager integration. Do not put signing keys in tenant job payloads, repository files, container build arguments, dashboard storage, or ordinary application logs. Production acceptance still requires managed secret storage, access audit, rotation rehearsal, backup/recovery policy, and separation between builder and API identities.
