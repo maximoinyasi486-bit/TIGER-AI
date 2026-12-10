@@ -1,11 +1,16 @@
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from pathlib import Path
+
 from fastapi.testclient import TestClient
+
+import tiger_cloud.app as app_module
 
 from tiger_cloud.app import app
 from tiger_cloud.domain import NodeRecord
 from tiger_cloud.registry import registry
+from tiger_cloud.object_storage import ObjectAlreadyExistsError, ObjectNotFoundError, StoredObject
 
 
 @pytest.fixture(autouse=True)
@@ -287,3 +292,54 @@ def test_node_registration_validates_and_persists_resource_inventory(client):
     listed = client.get("/api/v1/nodes", headers=auth)
     assert listed.status_code == 200
     assert listed.json()[0]["node_id"] == "node-local-01"
+
+
+class MemoryObjectStore:
+    def __init__(self):
+        self.items = {}
+
+    def put_file_immutable(self, *, tenant_id, object_name, revision, file_path, content_type):
+        key = (tenant_id, object_name, revision)
+        if key in self.items:
+            raise ObjectAlreadyExistsError("revision exists")
+        body = Path(file_path).read_bytes()
+        self.items[key] = (body, content_type)
+        import hashlib
+        return StoredObject(tenant_id, object_name, revision, hashlib.sha256(body).hexdigest(), len(body), content_type)
+
+    def get_to_file(self, *, tenant_id, object_name, revision, destination_path):
+        import hashlib
+        key = (tenant_id, object_name, revision)
+        if key not in self.items:
+            raise ObjectNotFoundError(key)
+        body, content_type = self.items[key]
+        Path(destination_path).write_bytes(body)
+        return StoredObject(tenant_id, object_name, revision, hashlib.sha256(body).hexdigest(), len(body), content_type)
+
+    def delete(self, *, tenant_id, object_name, revision):
+        self.items.pop((tenant_id, object_name, revision), None)
+
+
+def test_object_storage_api_enforces_tenant_scope_and_streams_bytes(client, monkeypatch):
+    import json
+    store = MemoryObjectStore()
+    monkeypatch.setattr(app_module, "object_store", store)
+    monkeypatch.setenv("TIGER_CLOUD_TENANT_TOKENS", json.dumps({
+        "tenant-store-a": "store-a-secret", "tenant-store-b": "store-b-secret",
+    }))
+    auth_a = {"Authorization": "Bearer store-a-secret"}
+    auth_b = {"Authorization": "Bearer store-b-secret"}
+    uploaded = client.put(
+        "/api/v1/objects/models/qwen?revision=sha256-v1",
+        content=b"large model payload",
+        headers={**auth_a, "Content-Type": "application/octet-stream"},
+    )
+    assert uploaded.status_code == 200
+    assert uploaded.json()["tenant_id"] == "tenant-store-a"
+    assert client.get("/api/v1/objects/models/qwen?revision=sha256-v1", headers=auth_b).status_code == 404
+    downloaded = client.get("/api/v1/objects/models/qwen?revision=sha256-v1", headers=auth_a)
+    assert downloaded.status_code == 200
+    assert downloaded.content == b"large model payload"
+    assert downloaded.headers["x-tiger-sha256"]
+    deleted = client.delete("/api/v1/objects/models/qwen?revision=sha256-v1", headers=auth_a)
+    assert deleted.status_code == 204
