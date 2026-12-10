@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import hashlib
 
-from sqlalchemy import JSON, DateTime, ForeignKey, ForeignKeyConstraint, Integer, String, Text, UniqueConstraint, create_engine, select, text
+from sqlalchemy import JSON, DateTime, ForeignKey, ForeignKeyConstraint, Index, Integer, String, Text, UniqueConstraint, create_engine, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
@@ -207,7 +207,12 @@ class ModelHostRow(Base):
 class ModelReservationRow(Base):
     __tablename__ = "cloud_model_reservations"
     __table_args__ = (
-        UniqueConstraint("tenant_id", "model_id", name="uq_cloud_model_reservations_tenant_model"),
+        Index(
+            "uq_cloud_model_reservations_active_tenant_model",
+            "tenant_id", "model_id", unique=True,
+            postgresql_where=text("status = 'active'"),
+            sqlite_where=text("status = 'active'"),
+        ),
     )
 
     reservation_id: Mapped[str] = mapped_column(String(64), primary_key=True)
