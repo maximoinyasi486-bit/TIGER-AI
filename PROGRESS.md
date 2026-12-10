@@ -592,3 +592,14 @@ Branch: `implementation/c1-c2-control-plane-storage` (based on `architecture/tig
 - [x] Added API tests for cross-tenant visibility, deployment access and ambiguous token configuration, plus SQL-backed tenant isolation coverage.
 - [ ] High-assurance production still needs database-level tenant constraints/row-level security, independent authorization review, RBAC roles and rate limiting.
 - [ ] Verify the latest PostgreSQL migration and complete CI run before marking this increment verified.
+
+
+### C1/C2 follow-up hardening
+
+- [x] Added PostgreSQL transaction-local tenant context and FORCE ROW LEVEL SECURITY policies on services, deployments and audit events (migration `0004_tenant_rls`).
+- [x] Added a PostgreSQL integration test using a non-owner role to verify tenant filtering and rejection of cross-tenant writes.
+- [x] Readiness now validates tenant credential configuration and fails closed for malformed JSON.
+- [x] Added streaming S3 multipart upload for large model files, streaming SHA-256 calculation, conditional completion, S3 part-count/size guards and abort-on-failure tests.
+- [ ] Verify the latest branch-head CI including PostgreSQL migrations, RLS integration tests, complete test suite and Docker build.
+- [ ] Production C1 still requires least-privilege DB role provisioning, RBAC, rate limits, node-agent lifecycle and independently reviewed security configuration.
+- [ ] Production C2 still requires a live approved bucket/IAM policy, resumable retry orchestration, scheduled retention/backups and clean-target restore drills.
