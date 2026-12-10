@@ -44,3 +44,42 @@ This repository contains two independently buildable projects:
 - **TIGER CLOUD** — independent cloud control plane, service lifecycle and model-serving orchestration. See [tiger-cloud/README.md](tiger-cloud/README.md).
 
 Each project owns its dependencies, tests, container build and deployment lifecycle. They integrate through versioned, authenticated APIs; neither imports the other's internal application modules.
+
+
+## TIGER CLOUD: the hosting home for TIGER AI
+
+**Product requirement:** TIGER CLOUD must become the self-managed hosting and backend platform for TIGER AI. It is not only a model registry or a thin proxy to another cloud provider.
+
+The intended end state is for TIGER CLOUD to provide, through independently managed services:
+
+- **Application/web hosting:** deploy and serve TIGER AI's dashboard and other approved web applications.
+- **Backend/API hosting:** run TIGER AI's FastAPI backend, authenticated APIs, background workers and scheduled jobs.
+- **Database hosting:** operate PostgreSQL with migrations, tenant isolation, automated backups and tested restore procedures.
+- **Persistent object/file storage:** retain user uploads, project artifacts, logs and model files across restarts and redeployments.
+- **AI model hosting:** download, verify, store, load and serve permitted open-weight models such as Qwen, DeepSeek and Llama using a self-hosted inference runtime (for example vLLM or llama.cpp, selected according to measured hardware).
+- **Compute and operations:** inventory and allocate CPU, RAM, disk and GPU; provide health checks, logs, metrics, deployment history, rollback and resource limits.
+- **Deployment platform:** accept authorized source/build artifacts, build isolated images, deploy versioned services, route traffic and report readiness.
+
+TIGER AI must call models hosted by TIGER CLOUD through TIGER-owned authenticated APIs. **Paid third-party AI inference APIs are not a required runtime dependency.** External model APIs must not be silently selected as a fallback. If no self-hosted model is available, the system must report that inference is unavailable rather than fabricate a result or switch to a paid provider.
+
+### Android 4GB device requirement
+
+The user's only development/control device is an Android phone with 4GB RAM. Treat it as a lightweight client, not as a server:
+
+- The phone runs the responsive TIGER Studio/dashboard and browser-based project controls.
+- Model weights, inference, database processes, builds, workers, persistent files and deployments run on remote TIGER CLOUD compute.
+- Keep mobile pages lightweight, low-bandwidth tolerant, resumable after disconnects and usable on a 4GB device.
+- Never require the phone to download or load a large model, run Docker/Kubernetes, compile production images, or host the database.
+- Provide clear remote resource and deployment status in the mobile dashboard.
+
+### Ownership, cost and deployment truth
+
+TIGER CLOUD's control plane, APIs, deployment logic, integrations and product code are TIGER-owned. Use audited open-source infrastructure components where appropriate rather than rewriting low-level container, database or GPU drivers. The platform still needs real remote server hardware or a machine the user controls, with sufficient CPU/RAM/disk and GPU/VRAM for the selected model. Writing the software does not create free compute, electricity, bandwidth or permanent uptime.
+
+The objective is **zero mandatory paid AI API usage**, not a false promise of zero infrastructure cost or unlimited free hosting. No paid server, domain, upgrade or other billable resource may be provisioned without explicit user approval. Keep resource quotas and cost guardrails enabled by default.
+
+### Render independence
+
+The production target is to host TIGER AI's frontend, backend, database, workers, storage and model runtime on TIGER CLOUD, with no permanent Render runtime dependency. Do not disable an existing deployment until the corresponding TIGER CLOUD service has passed live health checks, persistence/restart tests, backup restoration, authenticated end-to-end task execution and real self-hosted inference. A migration overlap is a safety gate, not a permanent dependency.
+
+See [TIGER CLOUD's project guide](tiger-cloud/README.md) and [the development roadmap](DEVELOPMENT_ROADMAP.md) for phased acceptance criteria.
