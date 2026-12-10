@@ -1,6 +1,6 @@
 import pytest
 
-from tiger_cloud.domain import DeploymentRecord, DeploymentState, ServiceRecord
+from tiger_cloud.domain import DeploymentRecord, DeploymentState, ModelRegistryRecord, ServiceRecord
 from tiger_cloud.registry import InvalidTransition
 from tiger_cloud.sql_repository import SqlAlchemyRepository
 
@@ -52,3 +52,32 @@ def test_sql_repository_enforces_lifecycle(repository):
     assert len(events) == 6
     assert events[0].event_type == "deployment.transitioned"
     assert events[0].details == {"from": "deploying", "to": "healthy"}
+
+
+def test_sql_model_registry_is_tenant_scoped_and_keeps_runtime_name(repository):
+    tenant_a = ModelRegistryRecord(
+        model_id="coder", tenant_id="tenant-a", model_name="qwen-coder:latest",
+        provider="ollama", revision="rev-a", license="Apache-2.0",
+        model_format="gguf", checksum_sha256="a" * 64,
+        required_ram_mb=2048, required_vram_mb=0, capabilities=["code"],
+    )
+    tenant_b = tenant_a.model_copy(update={"tenant_id": "tenant-b", "model_name": "other-coder:latest"})
+    repository.register_model(tenant_a)
+    repository.register_model(tenant_b)
+
+    assert repository.get_model("coder", tenant_id="tenant-a").model_name == "qwen-coder:latest"
+    assert repository.get_model("coder", tenant_id="tenant-b").model_name == "other-coder:latest"
+    assert repository.get_model("coder", tenant_id="tenant-c") is None
+    assert [item.model_id for item in repository.list_models("tenant-a")] == ["coder"]
+
+
+def test_sql_model_registry_rejects_duplicate_id_within_same_tenant(repository):
+    record = ModelRegistryRecord(
+        model_id="coder", tenant_id="tenant-a", model_name="qwen-coder:latest",
+        provider="ollama", revision="rev-a", license="Apache-2.0",
+        model_format="gguf", checksum_sha256="a" * 64,
+        required_ram_mb=2048, required_vram_mb=0, capabilities=["code"],
+    )
+    repository.register_model(record)
+    with pytest.raises(ValueError, match="already registered"):
+        repository.register_model(record)
