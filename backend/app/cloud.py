@@ -42,6 +42,8 @@ def _init():
           runtime TEXT NOT NULL, worker_id TEXT, status TEXT NOT NULL,
           endpoint TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
           FOREIGN KEY(worker_id) REFERENCES gpu_workers(worker_id))""")
+        cols={x["name"] for x in db.execute("PRAGMA table_info(model_deployments)")}
+        if "error_text" not in cols: db.execute("ALTER TABLE model_deployments ADD COLUMN error_text TEXT")
         db.execute("CREATE INDEX IF NOT EXISTS idx_model_deployments_workspace ON model_deployments(workspace_id,created_at)")
 def _now(): return datetime.now(timezone.utc).isoformat()
 def _workspace(user: UserRecord): return str(user.workspace_id)
@@ -53,7 +55,7 @@ class WorkerHeartbeat(BaseModel):
     gpu_memory_mb: int = Field(gt=0, le=2_000_000)
     driver: str | None = Field(default=None, max_length=100)
     runtime: str | None = Field(default=None, max_length=100)
-class ModelDeploymentCreate(BaseModel):
+class DeploymentStatusUpdate(BaseModel):\n    status: str = Field(pattern="^(deploying|running|failed)$")\n    endpoint: str | None = Field(default=None, max_length=500)\n    error: str | None = Field(default=None, max_length=1000)\nclass ModelDeploymentCreate(BaseModel):
     model_id: str = Field(min_length=1, max_length=200)
     runtime: str = Field(default="ollama", pattern="^(ollama|vllm|openai_compatible)$")
     worker_id: UUID | None = None
@@ -107,7 +109,7 @@ async def gpu_worker_heartbeat(worker_id: UUID, payload: WorkerHeartbeat, author
 async def list_model_deployments(user: UserRecord = Depends(require_user)):
     _init()
     with _connect() as db:
-        rows=db.execute("SELECT deployment_id,model_id,runtime,worker_id,status,endpoint,created_at,updated_at FROM model_deployments WHERE workspace_id=? ORDER BY created_at DESC",(_workspace(user),)).fetchall()
+        rows=db.execute("SELECT deployment_id,model_id,runtime,worker_id,status,endpoint,error_text,created_at,updated_at FROM model_deployments WHERE workspace_id=? ORDER BY created_at DESC",(_workspace(user),)).fetchall()
     return [dict(x) for x in rows]
 @router.post("/models/deployments",status_code=201)
 async def create_model_deployment(payload: ModelDeploymentCreate,user: UserRecord = Depends(require_user)):
@@ -131,3 +133,35 @@ async def storage_status(user: UserRecord = Depends(require_user)):
     _init()
     keys=("TIGER_CLOUD_S3_ENDPOINT","TIGER_CLOUD_S3_BUCKET","TIGER_CLOUD_S3_ACCESS_KEY","TIGER_CLOUD_S3_SECRET_KEY")
     return {"provider":"s3_compatible" if all(os.getenv(k,"").strip() for k in keys) else "local_workspace","configured":all(os.getenv(k,"").strip() for k in keys),"persistent_volume_configured":bool(os.getenv("TIGER_CLOUD_STORAGE_PATH","").strip()),"object_storage_connectivity":"not_checked"}
+
+def _authenticate_worker(db, worker_id: UUID, authorization: str | None):
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(401,"Worker bearer token required")
+    token=authorization.split(" ",1)[1].strip()
+    row=db.execute("SELECT token_hash FROM gpu_workers WHERE worker_id=?",(str(worker_id),)).fetchone()
+    if row is None or not secrets.compare_digest(row["token_hash"],hashlib.sha256(token.encode()).hexdigest()):
+        raise HTTPException(401,"Invalid worker credentials")
+    return row
+@router.get("/gpu/workers/{worker_id}/jobs/next")
+async def claim_worker_job(worker_id: UUID, authorization: str | None = Header(default=None)):
+    _init()
+    with _connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        _authenticate_worker(db,worker_id,authorization)
+        now=_now()
+        worker=db.execute("SELECT status,last_seen FROM gpu_workers WHERE worker_id=?",(str(worker_id),)).fetchone()
+        if worker is None or worker["status"]!="online" or not worker["last_seen"] or datetime.fromisoformat(worker["last_seen"]) < datetime.now(timezone.utc)-timedelta(seconds=90):
+            raise HTTPException(409,"Worker heartbeat is stale")
+        job=db.execute("SELECT deployment_id,model_id,runtime FROM model_deployments WHERE worker_id=? AND status='queued' ORDER BY created_at LIMIT 1",(str(worker_id),)).fetchone()
+        if job is None:return {"job":None}
+        db.execute("UPDATE model_deployments SET status='deploying',updated_at=? WHERE deployment_id=? AND status='queued'",(now,job["deployment_id"]))
+        return {"job":dict(job)}
+@router.post("/gpu/workers/{worker_id}/jobs/{deployment_id}/status")
+async def update_worker_job(worker_id: UUID,deployment_id: UUID,payload: DeploymentStatusUpdate,authorization: str | None = Header(default=None)):
+    _init()
+    with _connect() as db:
+        _authenticate_worker(db,worker_id,authorization)
+        row=db.execute("SELECT deployment_id FROM model_deployments WHERE deployment_id=? AND worker_id=?",(str(deployment_id),str(worker_id))).fetchone()
+        if row is None:raise HTTPException(404,"Deployment not found for this worker")
+        db.execute("UPDATE model_deployments SET status=?,endpoint=?,error_text=?,updated_at=? WHERE deployment_id=?",(payload.status,payload.endpoint,payload.error,_now(),str(deployment_id)))
+    return {"deployment_id":str(deployment_id),"status":payload.status,"endpoint":payload.endpoint,"error":payload.error}
