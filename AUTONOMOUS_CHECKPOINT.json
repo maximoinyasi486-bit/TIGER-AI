@@ -3,11 +3,11 @@
   "project": "TIGER-AI",
   "initiative": "TIGER CLOUD",
   "updated_at": "2026-12-10",
-  "branch": "architecture/tiger-cloud-independent-project",
-  "base_branch": "feature/backend-ollama-deployment",
+  "branch": "implementation/c1-c2-control-plane-storage",
+  "base_branch": "architecture/tiger-cloud-independent-project",
   "main_protected": true,
-  "status": "c2_persistence_audit_ci_passed",
-  "current_phase": "C2_persistence_and_audit_ci_verified_tenant_isolation_next",
+  "status": "c1_c2_ci_passed_production_gates_open",
+  "current_phase": "C1_C2_hardening_CI_passed_live_infrastructure_and_scheduler_gates_remaining",
   "completed_in_this_branch": [
     "Created isolated roadmap/tiger-cloud-foundation branch",
     "Added self-hosted TIGER CLOUD architecture and phases C0-C8 to DEVELOPMENT_ROADMAP.md",
@@ -31,7 +31,15 @@
     "Added durable audit-event table and migration plus authenticated read-only audit API",
     "Added regression tests for audit ordering, persistence across restart, and SQL-backed API access",
     "Repaired and reviewed source files after repository updates to remove malformed newline escapes",
-    "Verified PostgreSQL migrations, TIGER CLOUD tests, and Docker image build in GitHub Actions runs 48483194508 and 48483203465"
+    "Verified PostgreSQL migrations, TIGER CLOUD tests, and Docker image build in GitHub Actions runs 48483194508 and 48483203465",
+    "Added tenant-bound reader/operator/admin authorization and forced PostgreSQL row-level security for tenant-scoped control-plane records",
+    "Added tenant service/deployment quotas with transactional PostgreSQL admission locking and HTTP 429 rejection",
+    "Added tenant-scoped node inventory, stale-heartbeat status derivation, one-time node agent credentials and authenticated heartbeats",
+    "Added S3-compatible immutable object storage with conditional writes, streamed multipart upload/download and SHA-256 integrity verification",
+    "Added tenant-authenticated object API, object metadata catalog and tenant byte quota enforcement",
+    "Added PostgreSQL backup/restore primitives, checksum verification, explicit destructive restore confirmation and dry-run-first retention",
+    "Added per-tenant monotonic SHA-256 audit chain, verification endpoint and PostgreSQL append-only trigger",
+    "Verified latest C1/C2 GitHub Actions workflow run 48589226350 on commit 1353a2377999445495bb0d7df6ed9c176d2ee70b: test-and-build job succeeded"
   ],
   "not_claimed_complete": [
     "Cloud control plane implementation",
@@ -47,19 +55,26 @@
     "Production PostgreSQL database provisioning and backup/restore validation",
     "Tenant-scoped ownership and immutable audit event persistence",
     "Resource inventory, quotas, and deployment scheduling",
-    "Tenant-scoped audit visibility and database-level audit tamper protection"
+    "Tenant-scoped audit visibility and database-level audit tamper protection",
+    "C1 production acceptance: deployment execution/recovery, resource reservations and scheduler, distributed rate limiting, mTLS/node-agent attestation, stale-node alerting/eviction, external audit anchoring and independent security review",
+    "C2 production acceptance: approved live S3/MinIO bucket and IAM, production PostgreSQL/object-store deployment, automated scheduled backups/alerts, isolated restore drills and measured RPO/RTO",
+    "TIGER CLOUD live deployment, durable production volumes and remote GPU/model inference"
   ],
   "blockers": [
-    "No verified free cloud host with sufficient RAM/VRAM for a large model",
-    "No Hugging Face account/Space provisioning connection confirmed",
-    "Existing inference provider previously returned HTTP 402; no successful live inference is established",
-    "Persistent production database migration and backup/restore tests are still required"
+    "No approved production PostgreSQL or S3/MinIO infrastructure has been provisioned or verified",
+    "No approved remote GPU node or measured GPU/VRAM capacity is available for self-hosted large-model inference",
+    "Production IAM, encryption/key management, scheduled backup alerting and isolated restore evidence remain outstanding",
+    "No paid infrastructure may be provisioned without explicit user approval"
   ],
   "next_actions": [
-    "Implement tenant identity and tenant-scoped service, deployment, and audit access before multi-tenant exposure",
-    "Add database-level audit tamper protection and backup/restore validation",
-    "Implement resource inventory, quotas, deployment scheduling, and model runtime registry/health probes",
-    "Only then prepare a no-cost-first deployment candidate; verify host resource limits before model selection"
+    "Implement measured CPU/RAM/GPU resource reservations and tenant-aware scheduling with concurrency-safe admission tests",
+    "Add stale-node alert/event delivery and safe drain/eviction lifecycle with explicit operator controls",
+    "Harden node identity with credential expiry, rotation/revocation, mTLS and signed agent attestation",
+    "Add distributed rate limiting and durable role/token administration",
+    "Add object-store retry/resume orchestration, production IAM policy validation and bucket lifecycle governance",
+    "Automate scheduled PostgreSQL/object backups with alerts and clean-target restore drills; record measured RPO/RTO",
+    "Only after approval, deploy PostgreSQL and S3-compatible storage on verified infrastructure; keep Render rollback path until live acceptance",
+    "Proceed to C3 self-hosted model runtime only after a real remote node's RAM/VRAM/driver capacity is measured"
   ],
   "safety_policy": {
     "no_direct_main_push": true,
@@ -94,6 +109,12 @@
       "https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48483194508",
       "https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48483203465"
     ],
-    "live_inference": "not_verified"
+    "live_inference": "not_verified",
+    "latest_c1_c2_commit": "1353a2377999445495bb0d7df6ed9c176d2ee70b",
+    "latest_c1_c2_workflow_run_id": 48589226350,
+    "latest_c1_c2_workflow_url": "https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48589226350",
+    "latest_c1_c2_ci": "success",
+    "production_deployment": "not_performed",
+    "live_gpu_inference": "not_verified"
   }
 }
