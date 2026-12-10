@@ -4,9 +4,9 @@
   "initiative": "TIGER CLOUD",
   "updated_at": "2026-12-10",
   "branch": "security/tiger-cloud-tenant-isolation",
-  "base_branch": "feature/backend-ollama-deployment",
+  "base_branch": "architecture/tiger-cloud-independent-project",
   "main_protected": true,
-  "status": "c3_runtime_and_artifact_cache_ci_passed_live_model_pending",
+  "status": "c3_tenant_model_registry_runtime_isolation_template_ci_passed_live_model_pending",
   "current_phase": "C3_model_engine_and_self_hosted_inference",
   "completed_in_this_branch": [
     "Created isolated roadmap/tiger-cloud-foundation branch",
@@ -60,7 +60,15 @@
     "Added deterministic resource-aware model selection using measured RAM/VRAM and task capabilities",
     "Added mock transport, API authorization, streaming, manifest and model selection regression tests",
     "Added tenant-scoped streaming model artifact cache with total disk quota, SHA-256 verification, atomic install, private directory/file permissions and explicit deletion API",
-    "Verified artifact cache hardening, all tests, PostgreSQL migrations, backup/restore and Docker build in GitHub Actions run 48498063120"
+    "Verified artifact cache hardening, all tests, PostgreSQL migrations, backup/restore and Docker build in GitHub Actions run 48498063120",
+    "Implemented allowlisted HTTPS model artifact downloader with bounded redirects, host validation, streaming quota enforcement and SHA-256 verification",
+    "Added authenticated Ollama health/capability probe with sanitized errors and tenant-filtered model inventory",
+    "Added tenant-scoped model registry API and durable SQL repository support with tenant-unique public model IDs",
+    "Added migration 0005 for tenant-unique public model identifiers while preserving legacy model rows",
+    "Enforced tenant model ownership, declared coding capability and runtime model-presence checks before generate/stream inference",
+    "Added isolated model-runtime Compose template with unpublished Ollama port, immutable image digest requirement and explicit CPU/RAM limits",
+    "Added non-root API model-cache volume permissions and documented runtime isolation/deployment gates",
+    "Verified 77 TIGER CLOUD tests, PostgreSQL migrations, least-privilege role provisioning, backup/restore and Docker build in GitHub Actions run 48501203413"
   ],
   "not_claimed_complete": [
     "Cloud control plane implementation",
@@ -87,19 +95,20 @@
     "Live Ollama runtime configuration and live model inference",
     "Measured model performance and coding-task evaluation on controlled host",
     "Production deployment of model runtime",
-    "Trusted upstream model downloader and live model artifact acquisition"
+    "Live model artifact acquisition from a real approved upstream source and verified activation into the isolated model runtime",
+    "Production model-host deployment, hardware measurements and live inference"
   ],
   "blockers": [
-    "No verified free cloud host with sufficient RAM/VRAM for a large model",
-    "No Hugging Face account/Space provisioning connection confirmed",
-    "Existing inference provider previously returned HTTP 402; no successful live inference is established",
-    "Persistent production database migration and backup/restore tests are still required"
+    "No verified free cloud host with sufficient RAM/VRAM for the target coding model",
+    "No confirmed Hugging Face account/Space provisioning connection or approved model-host deployment",
+    "Existing hosted inference provider previously returned HTTP 402; no successful live inference is established",
+    "No production PostgreSQL instance or production backup/restore drill has been provisioned"
   ],
   "next_actions": [
-    "Implement trusted model acquisition with strict upstream host allowlist, license/provenance checks and checksum pinning; never allow arbitrary URL fetching",
-    "Add runtime health/capability probes and a model process isolation boundary outside the public API container",
-    "Run a small license-verified quantized coding model on a controlled host; record actual RAM, disk, cold start and tokens per second",
-    "Connect live verified model inference to task planning and coding evaluations, then proceed to C4"
+    "Provision or identify a controlled model host without incurring unapproved costs; validate immutable runtime image and hardware limits",
+    "Acquire a small license-verified quantized coding model from an approved upstream source, verify checksum and activate it in the isolated runtime",
+    "Run real inference smoke tests and record RAM, VRAM, disk, cold-start and tokens/second; evaluate coding task quality",
+    "Connect verified live inference to task planning and coding evaluations, then proceed to C4 agent runtime integration"
   ],
   "safety_policy": {
     "no_direct_main_push": true,
@@ -173,7 +182,7 @@
     "c3_runtime": "implemented_ci_passed",
     "c3_latest_ci_run": 48497405653,
     "c3_latest_ci_url": "https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48497405653",
-    "model_download": "not_implemented",
+    "model_download": "implemented_ci_passed_mock_transport_tests",
     "model_host": "not_provisioned",
     "c3_ci_run_id": 48497399149,
     "c3_ci_url": "https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48497399149",
@@ -189,6 +198,14 @@
     "model_artifact_quota": "passed",
     "model_artifact_checksum": "passed",
     "model_artifact_tenant_scope": "passed",
-    "model_artifact_private_permissions": "passed"
+    "model_artifact_private_permissions": "passed",
+    "c3_runtime_probe": "implemented_ci_passed",
+    "tenant_model_registry": "implemented_ci_passed",
+    "model_process_isolation": "compose_template_and_documentation_added_host_not_provisioned",
+    "latest_c3_security_commit": "500188461f5b5d2900b623bbcc110ed32408906c",
+    "latest_c3_security_ci_run_id": 48501203413,
+    "latest_c3_security_ci_url": "https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48501203413",
+    "latest_c3_security_ci_conclusion": "success",
+    "latest_c3_test_count": 77
   }
 }
