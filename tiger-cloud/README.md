@@ -63,8 +63,8 @@ The CI workflow provisions an ephemeral PostgreSQL 16 service, applies Alembic m
 - No billable cloud resources are provisioned by CI or this code.
 - Never expose a host Docker socket or execute untrusted code in the control-plane process. Code execution belongs in a separate disposable sandbox.
 - The in-memory adapter is development-only; use PostgreSQL for durable multi-instance operation.
-- Audit access is authenticated and read-only through the API; tenant-scoped visibility and database-level tamper protection are not yet implemented.
-- Tenant ownership, rate limiting, resource quotas, deployment scheduling/execution, model runtime orchestration, backup/restore drills and production deployment remain incomplete.
+- Audit access is authenticated and read-only. Tenant identity derives from tenant credentials; SQL queries are tenant-filtered and PostgreSQL RLS is enabled/forced for services, deployments and audit events. PostgreSQL CI tests exercise cross-tenant read/write denial.
+- Database-level audit tamper resistance, rate limiting, resource quotas, deployment scheduling/execution, model runtime orchestration, backup/restore drills and production deployment remain incomplete.
 
 ## Durable object storage adapter
 
@@ -154,10 +154,10 @@ Do not configure the same token for more than one tenant. Store values in a secr
 manager and never commit real credentials.
 
 Migration `0003_tenant_scope` backfills existing rows to the `default` tenant before
-enforcing non-null tenant ownership. Tenant scoping is currently enforced in the
-application/repository layer; before high-assurance multi-tenant production, add and
-validate database-level composite foreign-key/row-level security policies and conduct
-an independent authorization review.
+enforcing non-null tenant ownership. Migration `0004_tenant_rls` adds PostgreSQL row-level
+security policies for the core control-plane tables; PostgreSQL CI includes role-based
+cross-tenant read/write denial tests. Independent authorization review, production
+application-role verification and tenant-aware object-store IAM policy remain required.
 
 
 ### PostgreSQL row-level tenant isolation
