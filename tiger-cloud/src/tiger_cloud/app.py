@@ -52,6 +52,7 @@ model_runtime = (
 object_store: ObjectStore = object_store_from_env()
 
 logger = logging.getLogger("tiger_cloud.reservation_reaper")
+storage_logger = logging.getLogger("tiger_cloud.storage_reconciler")
 
 
 async def _reservation_reaper_loop() -> None:
@@ -86,17 +87,51 @@ async def _reservation_reaper_loop() -> None:
                 logger.exception("reservation reaper failed for one tenant")
 
 
+async def _storage_reconciler_loop() -> None:
+    try:
+        interval = int(os.getenv("TIGER_CLOUD_STORAGE_RECONCILE_INTERVAL_SECONDS", "3600"))
+    except ValueError:
+        interval = 3600
+    if not 60 <= interval <= 86400:
+        interval = 3600
+    while True:
+        try:
+            token_map = json.loads(os.getenv("TIGER_CLOUD_TENANT_TOKENS", "{}"))
+            if not isinstance(token_map, dict):
+                raise ValueError("tenant token mapping must be an object")
+            tenant_ids = sorted({
+                value for value in token_map.values()
+                if isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", value)
+            })
+        except (TypeError, ValueError):
+            storage_logger.error("storage reconciliation skipped: tenant token mapping is invalid")
+            tenant_ids = []
+        for tenant_id in tenant_ids:
+            try:
+                result = await asyncio.to_thread(_reconcile_storage_usage_sync, tenant_id)
+                storage_logger.info(
+                    "reconciled tenant storage: tenant=%s objects=%s bytes=%s",
+                    tenant_id, result["objects_count"], result["used_bytes"],
+                )
+            except Exception:
+                storage_logger.exception("storage reconciliation failed for one tenant")
+        await asyncio.sleep(interval)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    task = None
+    tasks = []
     if callable(getattr(repository, "expire_model_reservations", None)):
-        task = asyncio.create_task(_reservation_reaper_loop())
+        tasks.append(asyncio.create_task(_reservation_reaper_loop()))
+    if all(callable(getattr(repository, name, None)) for name in ("storage_tenant_lock", "set_storage_usage")) and callable(getattr(object_store, "list_objects", None)):
+        tasks.append(asyncio.create_task(_storage_reconciler_loop()))
     try:
         yield
     finally:
-        if task is not None:
+        for task in tasks:
             task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
 
 
 app = FastAPI(
@@ -776,41 +811,54 @@ def list_storage_objects(
     }
 
 
-@app.post("/api/v1/storage/reconcile", tags=["storage"])
-def reconcile_storage_usage(tenant_id: str = Depends(require_tenant_id)) -> dict:
-    """Rebuild the tenant quota counter from object inventory while mutations are locked."""
+def _reconcile_storage_usage_sync(tenant_id: str) -> dict:
+    """Rebuild one tenant's quota counter from a stable, locked object inventory."""
     tenant_lock = getattr(repository, "storage_tenant_lock", None)
     setter = getattr(repository, "set_storage_usage", None)
     listing = getattr(object_store, "list_objects", None)
     if not all(callable(method) for method in (tenant_lock, setter, listing)):
-        raise HTTPException(status_code=503, detail="Durable storage reconciliation is unavailable")
+        raise RuntimeError("durable storage reconciliation is unavailable")
     prefix = tenant_id + "/"
     total_bytes = 0
     object_count = 0
     cursor = None
+    seen_cursors = set()
+    with tenant_lock(tenant_id=tenant_id):
+        while True:
+            items, cursor = listing(prefix, limit=500, continuation_token=cursor)
+            for item in items:
+                if item.key.startswith(prefix):
+                    total_bytes += item.size_bytes
+                    object_count += 1
+            if total_bytes > (2**63 - 1):
+                raise ValueError("tenant storage inventory exceeds 64-bit accounting capacity")
+            if cursor is None:
+                break
+            if cursor in seen_cursors:
+                raise ValueError("object store returned a repeated pagination cursor")
+            seen_cursors.add(cursor)
+        setter(
+            tenant_id=tenant_id, used_bytes=total_bytes,
+            now=datetime.now(timezone.utc), lock_held=True,
+        )
+    return {"objects_count": object_count, "used_bytes": total_bytes}
+
+
+@app.post("/api/v1/storage/reconcile", tags=["storage"])
+def reconcile_storage_usage(tenant_id: str = Depends(require_tenant_id)) -> dict:
+    """Rebuild the tenant quota counter from object inventory while mutations are locked."""
     try:
-        with tenant_lock(tenant_id=tenant_id):
-            while True:
-                items, cursor = listing(prefix, limit=500, continuation_token=cursor)
-                for item in items:
-                    if item.key.startswith(prefix):
-                        total_bytes += item.size_bytes
-                        object_count += 1
-                if cursor is None:
-                    break
-            setter(
-                tenant_id=tenant_id, used_bytes=total_bytes,
-                now=datetime.now(timezone.utc), lock_held=True,
-            )
+        result = _reconcile_storage_usage_sync(tenant_id)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail="Durable storage reconciliation is unavailable") from exc
     except ValueError as exc:
         raise HTTPException(status_code=503, detail="Storage inventory could not be reconciled") from exc
     quota = tenant_storage_quota_bytes()
     return {
         "reconciled": True,
-        "objects_count": object_count,
-        "used_bytes": total_bytes,
+        **result,
         "quota_bytes": quota,
-        "quota_exceeded": total_bytes > quota,
+        "quota_exceeded": result["used_bytes"] > quota,
     }
 
 
