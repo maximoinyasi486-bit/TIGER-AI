@@ -153,3 +153,112 @@ class OpenAICompatibleRuntime:
             raise
         except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
             raise ModelRuntimeError("Model inference failed; check runtime health and configuration") from None
+
+
+import os
+import re
+import shutil
+import tempfile
+from pathlib import Path
+from urllib.parse import urlsplit
+
+
+class ModelArtifactError(RuntimeError):
+    """Safe model artifact lifecycle error."""
+
+
+class ModelArtifactStore:
+    """Bounded, checksum-verified model cache with an exact HTTPS host allowlist."""
+
+    def __init__(
+        self, root: str, *, allowed_hosts: set[str], max_artifact_bytes: int,
+        client: httpx.Client | None = None,
+    ) -> None:
+        if max_artifact_bytes < 1:
+            raise ValueError("max_artifact_bytes must be positive")
+        normalized = {host.lower().rstrip(".") for host in allowed_hosts}
+        if not normalized or any(not host or "/" in host or ":" in host for host in normalized):
+            raise ValueError("At least one valid exact download host is required")
+        self.root = Path(root).resolve()
+        self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        self.allowed_hosts = normalized
+        self.max_artifact_bytes = max_artifact_bytes
+        self._client = client
+
+    @staticmethod
+    def _safe_model_key(model_id: str) -> str:
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", model_id):
+            raise ModelArtifactError("Invalid model artifact identifier")
+        return model_id
+
+    def _validate_url(self, url: str) -> None:
+        parsed = urlsplit(url)
+        host = (parsed.hostname or "").lower().rstrip(".")
+        if (
+            parsed.scheme != "https" or host not in self.allowed_hosts
+            or parsed.username or parsed.password or parsed.port not in (None, 443)
+            or parsed.fragment
+        ):
+            raise ModelArtifactError("Model download URL is not permitted")
+
+    def download(
+        self, *, model_id: str, url: str, expected_sha256: str,
+    ) -> Path:
+        key = self._safe_model_key(model_id)
+        self._validate_url(url)
+        if not re.fullmatch(r"[0-9a-fA-F]{64}", expected_sha256):
+            raise ModelArtifactError("Invalid model checksum")
+        destination = self.root / f"{key}.model"
+        if destination.exists() or destination.is_symlink():
+            raise ModelArtifactError("Model artifact already exists; delete it explicitly first")
+        temporary_path = None
+        try:
+            stream_context = (
+                self._client.stream("GET", url, follow_redirects=False, timeout=60.0)
+                if self._client is not None
+                else httpx.stream("GET", url, follow_redirects=False, timeout=60.0)
+            )
+            with stream_context as response:
+                response.raise_for_status()
+                declared_length = response.headers.get("content-length")
+                if declared_length is not None and int(declared_length) > self.max_artifact_bytes:
+                    raise ModelArtifactError("Model artifact exceeds configured size limit")
+                if shutil.disk_usage(self.root).free < self.max_artifact_bytes:
+                    raise ModelArtifactError("Insufficient free disk space for configured artifact limit")
+                digest = hashlib.sha256()
+                total = 0
+                with tempfile.NamedTemporaryFile(
+                    mode="wb", dir=self.root, prefix=".download-", delete=False,
+                ) as temporary:
+                    temporary_path = Path(temporary.name)
+                    for chunk in response.iter_bytes(chunk_size=1024 * 1024):
+                        total += len(chunk)
+                        if total > self.max_artifact_bytes:
+                            raise ModelArtifactError("Model artifact exceeds configured size limit")
+                        digest.update(chunk)
+                        temporary.write(chunk)
+                    temporary.flush()
+                    os.fsync(temporary.fileno())
+            if digest.hexdigest() != expected_sha256.lower():
+                raise ModelArtifactError("Model artifact checksum verification failed")
+            os.chmod(temporary_path, 0o600)
+            os.replace(temporary_path, destination)
+            temporary_path = None
+            return destination
+        except ModelArtifactError:
+            raise
+        except (httpx.HTTPError, OSError, ValueError):
+            raise ModelArtifactError("Model artifact download failed") from None
+        finally:
+            if temporary_path is not None:
+                temporary_path.unlink(missing_ok=True)
+
+    def delete(self, model_id: str) -> bool:
+        key = self._safe_model_key(model_id)
+        target = self.root / f"{key}.model"
+        if target.is_symlink():
+            raise ModelArtifactError("Refusing to delete a symlinked model artifact")
+        if not target.exists():
+            return False
+        target.unlink()
+        return True
