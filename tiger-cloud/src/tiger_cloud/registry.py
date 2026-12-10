@@ -5,9 +5,9 @@ import hmac
 import json
 from datetime import datetime, timezone
 
-from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, NodeRecord, ServiceRecord
+from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, NodeRecord, ObjectRecord, ServiceRecord
 from tiger_cloud.repository import CloudRepository
-from tiger_cloud.quotas import check_deployment_quota, check_service_quota
+from tiger_cloud.quotas import check_deployment_quota, check_service_quota, check_storage_quota
 
 
 class InvalidTransition(ValueError):
@@ -26,6 +26,7 @@ class InMemoryRegistry(CloudRepository):
     }
 
     def __init__(self) -> None:
+        self._objects: dict[tuple[str, str, str], ObjectRecord] = {}
         self._nodes: dict[str, NodeRecord] = {}
         self._services: dict[str, ServiceRecord] = {}
         self._deployments: dict[str, DeploymentRecord] = {}
@@ -74,6 +75,38 @@ class InMemoryRegistry(CloudRepository):
     def check_ready(self) -> bool:
         return True
 
+
+
+    def register_object(self, record: ObjectRecord, tenant_id: str = "default") -> ObjectRecord:
+        with self._lock:
+            key = (tenant_id, record.object_name, record.revision)
+            if key in self._objects:
+                raise ValueError("object revision already exists")
+            current_bytes = sum(item.size_bytes for item in self._objects.values() if item.tenant_id == tenant_id)
+            check_storage_quota(tenant_id, current_bytes, record.size_bytes)
+            stored = record.model_copy(update={"tenant_id": tenant_id})
+            self._objects[key] = stored
+            self._append_audit(AuditEventRecord(
+                event_type="object.stored", aggregate_type="object",
+                aggregate_id=f"{record.object_name}@{record.revision}", tenant_id=tenant_id,
+                details={"sha256": record.sha256, "size_bytes": str(record.size_bytes)},
+            ))
+            return stored
+
+    def get_object_record(self, object_name: str, revision: str, tenant_id: str = "default") -> ObjectRecord | None:
+        with self._lock:
+            return self._objects.get((tenant_id, object_name, revision))
+
+    def delete_object_record(self, object_name: str, revision: str, tenant_id: str = "default") -> None:
+        with self._lock:
+            key = (tenant_id, object_name, revision)
+            record = self._objects.pop(key, None)
+            if record is None:
+                raise KeyError("object not found")
+            self._append_audit(AuditEventRecord(
+                event_type="object.deleted", aggregate_type="object",
+                aggregate_id=f"{object_name}@{revision}", tenant_id=tenant_id,
+            ))
 
     def register_node(self, node: NodeRecord, tenant_id: str = "default") -> NodeRecord:
         with self._lock:
