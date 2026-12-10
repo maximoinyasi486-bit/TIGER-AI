@@ -69,3 +69,25 @@ collisions in both destinations before any migration writes begin. Use two separ
 empty PostgreSQL databases. The actual migration remains a two-database operation;
 take immutable SQLite backups and keep the API in maintenance mode until both
 databases have been migrated and independently verified.
+
+
+## Verified SQLite restore
+
+Use the manifest produced by the backup utility to restore one database into an
+isolated path first:
+
+```bash
+python backend/scripts/restore_sqlite_backup.py \
+  --manifest /persistent/backups/manifest-YYYYMMDDTHHMMSSZ.json \
+  --database tiger_ai \
+  --destination /tmp/tiger_ai-restore-check.sqlite3
+```
+
+The restore utility rejects unsafe manifest filenames, verifies the SHA-256
+checksum and SQLite integrity before writing, restores through a temporary file,
+checks the restored database, and atomically replaces the destination. It refuses
+to overwrite an existing destination unless `--force` is supplied. Repeat with
+`--database tiger_cloud_control` for the control-plane database. Restore to an
+isolated path and validate application-level records before replacing any live
+database. This utility restores SQLite snapshots only; it does not restore
+PostgreSQL or upload/download remote object-storage backups.
