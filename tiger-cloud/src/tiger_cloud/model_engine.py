@@ -113,6 +113,60 @@ class OpenAICompatibleRuntime:
         except httpx.HTTPError:
             return False
 
+    def generate_stream(self, request: InferenceRequest):
+        """Yield text deltas; closing the generator closes the upstream HTTP stream."""
+        messages = []
+        if request.system_prompt:
+            messages.append({"role": "system", "content": request.system_prompt})
+        messages.append({"role": "user", "content": request.prompt})
+        headers = {"Authorization": f"Bearer {self._api_key}"} if self._api_key else {}
+        payload = {
+            "model": self.model_id, "messages": messages,
+            "max_tokens": request.max_tokens, "temperature": request.temperature,
+            "stream": True,
+        }
+        try:
+            if self._client is not None:
+                with self._client.stream(
+                    "POST", f"{self._base_url}/v1/chat/completions",
+                    json=payload, headers=headers, timeout=self._timeout,
+                ) as response:
+                    yield from self._read_stream(response)
+            else:
+                with httpx.Client(timeout=self._timeout) as client:
+                    with client.stream(
+                        "POST", f"{self._base_url}/v1/chat/completions",
+                        json=payload, headers=headers,
+                    ) as response:
+                        yield from self._read_stream(response)
+        except ModelRuntimeError:
+            raise
+        except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
+            raise ModelRuntimeError("Model streaming failed; check runtime health and configuration") from None
+
+    @staticmethod
+    def _read_stream(response):
+        response.raise_for_status()
+        for line in response.iter_lines():
+            if not line or not line.startswith("data:"):
+                continue
+            raw = line[5:].strip()
+            if raw == "[DONE]":
+                return
+            try:
+                event = json.loads(raw)
+                delta = event["choices"][0].get("delta", {})
+                content = delta.get("content")
+                if content is not None:
+                    if not isinstance(content, str):
+                        raise ModelRuntimeError("Model returned an invalid stream chunk")
+                    if content:
+                        yield content
+            except ModelRuntimeError:
+                raise
+            except (ValueError, KeyError, IndexError, TypeError):
+                raise ModelRuntimeError("Model returned an invalid stream response") from None
+
     def generate(self, request: InferenceRequest) -> InferenceResult:
         messages = []
         if request.system_prompt:
@@ -155,6 +209,7 @@ class OpenAICompatibleRuntime:
             raise ModelRuntimeError("Model inference failed; check runtime health and configuration") from None
 
 
+import json
 import os
 import re
 import shutil
