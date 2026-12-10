@@ -17,9 +17,9 @@ Percentages are calculated from verified atomic acceptance criteria, not from th
 
 | Component | Required behavior / acceptance evidence | Initial audit |
 |---|---|---|
-| C1.1 API service and versioning | Stable versioned API, schema validation, liveness/readiness and compatibility tests | PARTIAL — FastAPI health/version and versioned routes exist; readiness/dependency health is not established |
+| C1.1 API service and versioning | Stable versioned API, schema validation, liveness/readiness and compatibility tests | PARTIAL — FastAPI liveness/versioned routes plus fail-closed readiness/configuration and repository connectivity probe exist; platform dependency checks remain |
 | C1.2 Control-plane authentication | Strong secret handling, fail-closed behavior, rotation, expiry and abuse protection | PARTIAL — bearer-token protection and fail-closed missing-token behavior exist; rotation/rate limits/security review remain |
-| C1.3 Service registry | Register, list, update, retire services; validate unique identity and lifecycle | PARTIAL — register/list and duplicate handling exist; full update/retire lifecycle and live heartbeat are not established |
+| C1.3 Service registry | Register, list, update, retire services; validate unique identity and lifecycle | PARTIAL — register/list/update/retire, duplicate handling and retired-service deployment guard exist with API tests; node/service heartbeat remains |
 | C1.4 Node/service heartbeat | Authenticated periodic heartbeat, freshness, missed-heartbeat detection and stale-node handling | NOT-STARTED |
 | C1.5 Deployment state machine | Validated transitions, idempotency, concurrency control, terminal-state protection and recovery | PARTIAL — lifecycle transitions and invalid/terminal transition tests exist; execution/recovery integration remains |
 | C1.6 Tenant and ownership boundary | Every record/action scoped to tenant/workspace; cross-tenant denial tests | NOT-STARTED — repository documentation explicitly notes tenant-scoped visibility is incomplete |
@@ -35,7 +35,7 @@ Percentages are calculated from verified atomic acceptance criteria, not from th
 | C2.1 Repository abstraction | Stable repository contracts with independent adapters and contract tests | VERIFIED-CI — repository interface and SQL adapter are recorded |
 | C2.2 PostgreSQL adapter | Production PostgreSQL schema, transaction semantics, connection handling and integration tests | VERIFIED-CI — PostgreSQL migrations/integration CI evidence recorded; production hosting not verified |
 | C2.3 Schema migrations | Repeatable forward migrations, upgrade tests and safe deployment ordering | VERIFIED-CI — Alembic migration CI evidence recorded |
-| C2.4 Durable object storage | S3-compatible or equivalent object API, metadata, multipart/resumable upload and integrity checks | NOT-STARTED |
+| C2.4 Durable object storage | S3-compatible or equivalent object API, metadata, multipart/resumable upload and integrity checks | PARTIAL — S3-compatible adapter with tenant-prefixed immutable revisions, SHA-256 verification and explicit deletion; live bucket, multipart/resume and policy tests remain |
 | C2.5 Tenant data isolation | Tenant-scoped database queries, object prefixes/buckets and cross-tenant denial tests | NOT-STARTED |
 | C2.6 Backup and restore | Automated encrypted backups, retention, point-in-time strategy where supported and clean-target restore drill | NOT-STARTED |
 | C2.7 Persistence/redeploy safety | Data survives process/container replacement, deployment rollback and node restart | PARTIAL — SQL persistence tests exist; production volume/object durability and destructive live tests do not |
@@ -239,7 +239,7 @@ Percentages are calculated from verified atomic acceptance criteria, not from th
 
 ## Audit snapshot — 2026-12-10
 
-This is an initial repository/documentation audit, not a claim that the whole platform has been live-tested. The inspected TIGER CLOUD project currently documents and contains a FastAPI control-plane foundation, bearer-token protected service/deployment endpoints, lifecycle transitions, SQLAlchemy repository, PostgreSQL/Alembic migration and audit events. PROGRESS.md records successful CI runs 48483194508 and 48483203465 for PostgreSQL initialization/migrations, tests and Docker image build.
+This is an initial repository/documentation audit, not a claim that the whole platform has been live-tested. The inspected TIGER CLOUD project currently documents and contains a FastAPI control-plane foundation, bearer-token protected service/deployment endpoints, service update/retirement, readiness checks, lifecycle transitions, SQLAlchemy repository, PostgreSQL/Alembic migration and audit events. The current C1/C2 increment adds an S3-compatible immutable object-storage adapter with checksum verification and tests. PROGRESS.md records successful CI runs 48483194508 and 48483203465 for PostgreSQL initialization/migrations, tests and Docker image build.
 
 The inspected `tiger-cloud/README.md` explicitly says tenant-scoped audit visibility, database-level tamper protection, quotas, deployment scheduling/execution, model runtime orchestration, backup/restore drills and production deployment remain incomplete. No live node, model inference, object-store, production app deployment or Render migration is evidenced by this audit. Therefore no C phase is marked 100% and no component is marked LIVE-VERIFIED.
 
