@@ -23,8 +23,8 @@ def _s3_client():
         "s3",
         endpoint_url=os.getenv("TIGER_CLOUD_OBJECT_ENDPOINT_URL") or None,
         region_name=os.getenv("TIGER_CLOUD_OBJECT_REGION") or None,
-        aws_access_key_id=os.getenv("TIGER_CLOUD_OBJECT_ACCESS_KEY_ID") or None,
-        aws_secret_access_key=os.getenv("TIGER_CLOUD_OBJECT_SECRET_ACCESS_KEY") or None,
+        aws_access_key_id=os.getenv("TIGER_CLOUD_BACKUP_ACCESS_KEY_ID") or os.getenv("TIGER_CLOUD_OBJECT_ACCESS_KEY_ID") or None,
+        aws_secret_access_key=os.getenv("TIGER_CLOUD_BACKUP_SECRET_ACCESS_KEY") or os.getenv("TIGER_CLOUD_OBJECT_SECRET_ACCESS_KEY") or None,
         config=Config(s3={"addressing_style": os.getenv("TIGER_CLOUD_OBJECT_ADDRESSING_STYLE", "auto")}),
     )
 
