@@ -10,7 +10,7 @@ import shutil
 import tempfile
 import time
 from pathlib import Path
-from typing import Protocol
+from typing import Iterator, Protocol
 from urllib.parse import urlsplit
 
 import httpx
@@ -78,6 +78,7 @@ class InferenceResult(BaseModel):
 
 class ModelRuntime(Protocol):
     def generate(self, request: InferenceRequest) -> InferenceResult: ...
+    def generate_stream(self, request: InferenceRequest) -> Iterator[str]: ...
 
 
 class ModelRuntimeError(RuntimeError):
@@ -120,7 +121,7 @@ class OpenAICompatibleRuntime:
         except httpx.HTTPError:
             return False
 
-    def generate_stream(self, request: InferenceRequest):
+    def generate_stream(self, request: InferenceRequest) -> Iterator[str]:
         """Yield text deltas; closing the generator closes the upstream HTTP stream."""
         messages = []
         if request.system_prompt:
