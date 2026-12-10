@@ -408,3 +408,15 @@ def collect_host_resources(
         disk_free_mb=max(0, disk_free),
         vram_total_mb=None, vram_available_mb=None, gpu_detected=False,
     )
+
+
+def select_models_for_host(
+    manifests: list[ModelManifest], resources: HostResources, *, capability: str | None = None,
+) -> list[ModelManifest]:
+    """Select only models fitting measured available RAM and detected VRAM."""
+    return select_compatible_model(
+        manifests,
+        available_ram_mb=resources.ram_available_mb,
+        available_vram_mb=resources.vram_available_mb or 0,
+        capability=capability,
+    )
