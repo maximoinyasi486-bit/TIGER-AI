@@ -184,3 +184,21 @@ class S3ObjectStore:
             if code in {"404", "NoSuchKey", "NotFound"}:
                 return False
             raise
+
+
+def object_store_from_env() -> ObjectStore:
+    """Build the configured adapter; S3 credentials come from the standard SDK chain."""
+    backend = os.getenv("TIGER_CLOUD_OBJECT_STORE", "local").strip().lower()
+    if backend == "local":
+        root = os.getenv("TIGER_CLOUD_OBJECT_ROOT", "./.tiger-cloud-objects")
+        return LocalObjectStore(root)
+    if backend == "s3":
+        bucket = os.getenv("TIGER_CLOUD_S3_BUCKET")
+        if not bucket:
+            raise RuntimeError("TIGER_CLOUD_S3_BUCKET is required when object storage is s3")
+        return S3ObjectStore(
+            bucket,
+            endpoint_url=os.getenv("TIGER_CLOUD_S3_ENDPOINT_URL"),
+            region_name=os.getenv("TIGER_CLOUD_S3_REGION"),
+        )
+    raise ValueError(f"unsupported TIGER_CLOUD_OBJECT_STORE backend: {backend}")
