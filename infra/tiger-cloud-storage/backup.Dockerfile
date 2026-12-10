@@ -11,4 +11,4 @@ RUN apt-get update \
 WORKDIR /app
 COPY backend/scripts/backup_postgres_to_s3.py /app/backend/scripts/backup_postgres_to_s3.py
 
-CMD ["sh", "-c", "sleep 60; while true; do python /app/backend/scripts/backup_postgres_to_s3.py || echo 'TIGER CLOUD off-site backup failed; inspect previous error line'; sleep \${TIGER_CLOUD_BACKUP_INTERVAL_SECONDS:-86400}; done"]
+CMD ["sh", "-c", "sleep 60; while true; do python /app/backend/scripts/backup_postgres_to_s3.py || echo 'TIGER CLOUD off-site backup failed; inspect previous error line'; sleep ${TIGER_CLOUD_BACKUP_INTERVAL_SECONDS:-86400}; done"]
