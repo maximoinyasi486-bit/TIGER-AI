@@ -639,7 +639,7 @@ class SqlAlchemyRepository:
             ).with_for_update())
             if row is None:
                 return None
-            if row.expires_at is not None and row.expires_at <= now:
+            if row.expires_at is not None and self._as_utc(row.expires_at) <= self._as_utc(now):
                 row.status = "expired"
                 row.released_at = now
                 session.flush()
