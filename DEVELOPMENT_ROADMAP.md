@@ -432,3 +432,17 @@ Recommended build context from repository root:
 
 Local development:
 `cd tiger-cloud && pip install -e '.[dev]' && uvicorn tiger_cloud.app:app --reload --port 8001`
+
+
+## TIGER CLOUD C3 verified checkpoint — 2026-12-10
+
+- [x] Added allowlisted HTTPS model acquisition with strict host/redirect validation, bounded streaming, tenant-scoped cache and SHA-256 verification.
+- [x] Added authenticated Ollama health/capability probe; raw runtime URLs and upstream error bodies are not exposed.
+- [x] Added tenant-owned model registry APIs and durable SQL storage with tenant-unique public model identifiers.
+- [x] Model generation/streaming now require tenant ownership, a declared coding/chat capability, and confirmation that the mapped runtime model is actually loaded.
+- [x] Runtime model inventory is filtered to the requesting tenant's registered models.
+- [x] Added an isolated model-runtime Compose template: Ollama port is not published, image digest must be supplied, and CPU/RAM limits are mandatory measured inputs.
+- [x] GitHub Actions run [48501203413](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48501203413) passed **77 tests**, PostgreSQL migrations, least-privilege role provisioning, backup/restore and independent Docker image build.
+- [ ] A production model host is not provisioned. No real model artifact has yet been activated on a controlled host, and live inference/coding quality/performance remain unverified.
+- [ ] Next C3 gate: acquire and activate a license-verified quantized coding model on controlled hardware; record RAM/VRAM, disk, cold start and tokens/second before C4 integration.
+- [ ] Keep PR #7 Draft and `main` unchanged until the live-model and remaining roadmap exit gates are satisfied.
