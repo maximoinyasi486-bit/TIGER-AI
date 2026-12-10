@@ -1,8 +1,14 @@
 \set ON_ERROR_STOP on
 \getenv app_password TIGER_CLOUD_APP_DB_PASSWORD
+\getenv backup_password TIGER_CLOUD_BACKUP_DB_PASSWORD
 \if :{?app_password}
 \else
 \echo 'TIGER_CLOUD_APP_DB_PASSWORD must be set in the environment'
+\quit 3
+\endif
+\if :{?backup_password}
+\else
+\echo 'TIGER_CLOUD_BACKUP_DB_PASSWORD must be set in the environment'
 \quit 3
 \endif
 
@@ -19,11 +25,18 @@ CREATE ROLE tiger_cloud_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT 
 \endif
 ALTER ROLE tiger_cloud_app PASSWORD :'app_password';
 
+SELECT NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'tiger_cloud_backup') AS backup_missing \gset
+\if :backup_missing
+CREATE ROLE tiger_cloud_backup LOGIN NOSUPERUSER CREATEDB NOCREATEROLE NOINHERIT BYPASSRLS;
+\endif
+ALTER ROLE tiger_cloud_backup PASSWORD :'backup_password';
+
 SELECT current_database() AS db_name \gset
 GRANT CONNECT ON DATABASE :"db_name" TO tiger_cloud_app;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 GRANT USAGE, CREATE ON SCHEMA public TO tiger_cloud_owner;
 GRANT USAGE ON SCHEMA public TO tiger_cloud_app;
+GRANT USAGE ON SCHEMA public TO tiger_cloud_backup;
 
 ALTER TABLE cloud_services OWNER TO tiger_cloud_owner;
 ALTER TABLE cloud_deployments OWNER TO tiger_cloud_owner;
@@ -34,3 +47,5 @@ REVOKE ALL ON TABLE cloud_services, cloud_deployments, cloud_audit_events FROM P
 GRANT SELECT, INSERT ON TABLE cloud_services TO tiger_cloud_app;
 GRANT SELECT, INSERT, UPDATE ON TABLE cloud_deployments TO tiger_cloud_app;
 GRANT SELECT, INSERT ON TABLE cloud_audit_events TO tiger_cloud_app;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO tiger_cloud_backup;
+GRANT SELECT ON ALL SEQUENCES IN SCHEMA public TO tiger_cloud_backup;
