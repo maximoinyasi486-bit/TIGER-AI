@@ -8,6 +8,8 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-tiger_cloud}
       POSTGRES_USER: ${POSTGRES_USER:-tiger_cloud}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      TIGER_APP_DB_USER: ${TIGER_APP_DB_USER:-tiger_app}
+      TIGER_APP_DB_PASSWORD: ${TIGER_APP_DB_PASSWORD:?Set TIGER_APP_DB_PASSWORD in .env}
     volumes:
       - tiger_postgres_data:/var/lib/postgresql/data
       - ./init-multiple-databases.sh:/docker-entrypoint-initdb.d/10-create-tiger-ai-db.sh:ro
@@ -32,8 +34,8 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      TIGER_AI_POSTGRES_URL: postgresql://${POSTGRES_USER:-tiger_cloud}:${POSTGRES_PASSWORD}@postgres:5432/tiger_ai
-      TIGER_CLOUD_POSTGRES_URL: postgresql://${POSTGRES_USER:-tiger_cloud}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-tiger_cloud}
+      TIGER_AI_POSTGRES_URL: postgresql://${TIGER_APP_DB_USER:-tiger_app}:${TIGER_APP_DB_PASSWORD}@postgres:5432/tiger_ai
+      TIGER_CLOUD_POSTGRES_URL: postgresql://${TIGER_APP_DB_USER:-tiger_app}:${TIGER_APP_DB_PASSWORD}@postgres:5432/${POSTGRES_DB:-tiger_cloud}
       TIGER_CLOUD_BACKUP_BUCKET: ${TIGER_CLOUD_BACKUP_BUCKET:-}
       TIGER_CLOUD_BACKUP_ENDPOINT_URL: ${TIGER_CLOUD_BACKUP_ENDPOINT_URL:-}
       TIGER_CLOUD_BACKUP_ACCESS_KEY_ID: ${TIGER_CLOUD_BACKUP_ACCESS_KEY_ID:-}
