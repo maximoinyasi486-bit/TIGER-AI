@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
-from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, ServiceRecord
+from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, ModelRegistryRecord, ServiceRecord
 from tiger_cloud.sql_repository import (
     ApprovalRow, AuditEventRow, CheckpointRow, ModelRow, SqlAlchemyRepository,
     TaskEventRow, TaskRow, UserRow, WorkspaceRow,
@@ -253,5 +253,34 @@ def test_postgresql_task_events_and_checkpoints_are_append_only():
                 with repository.sessions.begin() as session:
                     repository._set_tenant(session, tenant)
                     session.execute(text(f"DELETE FROM {table} WHERE {key} = :value"), {"value": value})
+    finally:
+        repository.close()
+
+
+@pytest.mark.skipif(not os.getenv("TIGER_CLOUD_APP_TEST_DATABASE_URL"), reason="least-privilege PostgreSQL app role not configured")
+def test_postgresql_model_registry_repository_methods_enforce_tenant_rls():
+    repository = SqlAlchemyRepository(os.environ["TIGER_CLOUD_APP_TEST_DATABASE_URL"])
+    suffix = uuid4().hex
+    models = {}
+    try:
+        for tenant in ("tenant-a", "tenant-b"):
+            model_id = f"registry-{tenant}-{suffix}"
+            models[tenant] = model_id
+            repository.register_model(ModelRegistryRecord(
+                model_id=model_id, tenant_id=tenant,
+                model_name=f"Model {tenant}", provider="llama.cpp",
+                license="Apache-2.0", model_format="gguf",
+                quantization="Q4_K_M", context_length=4096,
+                checksum_sha256="c" * 64, required_ram_mb=1024,
+                required_vram_mb=0, capabilities=["chat", "coding"],
+            ))
+
+        assert repository.get_model(models["tenant-a"], tenant_id="tenant-a") is not None
+        assert repository.get_model(models["tenant-a"], tenant_id="tenant-b") is None
+        assert [item.model_id for item in repository.list_models("tenant-a")] == [models["tenant-a"]]
+        assert [item.model_id for item in repository.list_models("tenant-b")] == [models["tenant-b"]]
+
+        with repository.engine.begin() as connection:
+            assert connection.execute(text("SELECT model_id FROM cloud_models")).all() == []
     finally:
         repository.close()
