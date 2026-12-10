@@ -106,3 +106,98 @@ def test_inference_request_enforces_prompt_and_token_bounds():
         InferenceRequest(prompt="")
     with pytest.raises(ValueError):
         InferenceRequest(prompt="hello", max_tokens=5000)
+
+
+def test_model_artifact_store_downloads_verifies_and_deletes(tmp_path, monkeypatch):
+    from collections import namedtuple
+    from tiger_cloud.model_engine import ModelArtifactStore
+
+    Usage = namedtuple("Usage", "total used free")
+    monkeypatch.setattr("tiger_cloud.model_engine.shutil.disk_usage", lambda _: Usage(10**9, 0, 10**9))
+    payload = b"quantized-model"
+    digest = hashlib.sha256(payload).hexdigest()
+
+    def handler(request):
+        assert request.url.host == "models.example.org"
+        assert request.url.scheme == "https"
+        return httpx.Response(200, content=payload)
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    store = ModelArtifactStore(
+        str(tmp_path), allowed_hosts={"models.example.org"},
+        max_artifact_bytes=1024, client=client,
+    )
+    path = store.download(
+        model_id="small-coder", url="https://models.example.org/models/small.gguf",
+        expected_sha256=digest,
+    )
+    assert path.read_bytes() == payload
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert store.delete("small-coder") is True
+    assert store.delete("small-coder") is False
+
+
+def test_model_artifact_store_rejects_untrusted_url_and_redirect(tmp_path, monkeypatch):
+    from collections import namedtuple
+    from tiger_cloud.model_engine import ModelArtifactError, ModelArtifactStore
+
+    Usage = namedtuple("Usage", "total used free")
+    monkeypatch.setattr("tiger_cloud.model_engine.shutil.disk_usage", lambda _: Usage(10**9, 0, 10**9))
+    client = httpx.Client(transport=httpx.MockTransport(
+        lambda request: httpx.Response(302, headers={"Location": "https://evil.example/file"})
+    ))
+    store = ModelArtifactStore(
+        str(tmp_path), allowed_hosts={"models.example.org"},
+        max_artifact_bytes=1024, client=client,
+    )
+    with pytest.raises(ModelArtifactError):
+        store.download(model_id="bad", url="http://models.example.org/file", expected_sha256="a" * 64)
+    with pytest.raises(ModelArtifactError):
+        store.download(model_id="bad", url="https://evil.example/file", expected_sha256="a" * 64)
+    with pytest.raises(ModelArtifactError):
+        store.download(
+            model_id="bad", url="https://models.example.org/file",
+            expected_sha256="a" * 64,
+        )
+
+
+def test_model_artifact_store_rejects_checksum_mismatch_and_path_traversal(tmp_path, monkeypatch):
+    from collections import namedtuple
+    from tiger_cloud.model_engine import ModelArtifactError, ModelArtifactStore
+
+    Usage = namedtuple("Usage", "total used free")
+    monkeypatch.setattr("tiger_cloud.model_engine.shutil.disk_usage", lambda _: Usage(10**9, 0, 10**9))
+    client = httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(200, content=b"bad")))
+    store = ModelArtifactStore(
+        str(tmp_path), allowed_hosts={"models.example.org"},
+        max_artifact_bytes=1024, client=client,
+    )
+    with pytest.raises(ModelArtifactError):
+        store.download(
+            model_id="../escape", url="https://models.example.org/file",
+            expected_sha256="a" * 64,
+        )
+    with pytest.raises(ModelArtifactError):
+        store.download(
+            model_id="bad-checksum", url="https://models.example.org/file",
+            expected_sha256="a" * 64,
+        )
+    assert list(tmp_path.glob(".download-*")) == []
+
+
+def test_model_artifact_store_enforces_download_size_and_disk_quota(tmp_path, monkeypatch):
+    from collections import namedtuple
+    from tiger_cloud.model_engine import ModelArtifactError, ModelArtifactStore
+
+    Usage = namedtuple("Usage", "total used free")
+    monkeypatch.setattr("tiger_cloud.model_engine.shutil.disk_usage", lambda _: Usage(10, 9, 1))
+    client = httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(200, content=b"x" * 20)))
+    store = ModelArtifactStore(
+        str(tmp_path), allowed_hosts={"models.example.org"},
+        max_artifact_bytes=1024, client=client,
+    )
+    with pytest.raises(ModelArtifactError, match="Insufficient free disk"):
+        store.download(
+            model_id="quota", url="https://models.example.org/file",
+            expected_sha256=hashlib.sha256(b"x" * 20).hexdigest(),
+        )
