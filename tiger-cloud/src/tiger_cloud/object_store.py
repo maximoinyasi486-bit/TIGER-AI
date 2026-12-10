@@ -87,7 +87,7 @@ class LocalObjectStore:
             os.close(descriptor)
 
     @staticmethod
-    def _atomic_write(path: Path, body: bytes) -> None
+    def _atomic_write(path: Path, body: bytes) -> None:
         path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         os.chmod(path.parent, 0o700)
         descriptor, temporary_name = tempfile.mkstemp(prefix=".tiger-object-", dir=path.parent)
