@@ -22,7 +22,7 @@ services:
     security_opt:
       - no-new-privileges:true
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U \"$$${POSTGRES_USER}\" -d \"$$${POSTGRES_DB}\""]
+      test: ["CMD-SHELL", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
       interval: 10s
       timeout: 5s
       retries: 12
@@ -37,6 +37,7 @@ services:
     environment:
       TIGER_CLOUD_DATABASE_URL: postgresql+psycopg://${TIGER_CLOUD_POSTGRES_APP_USER:?Set restricted runtime DB username}:${TIGER_CLOUD_POSTGRES_APP_PASSWORD:?Set restricted runtime DB password}@tiger-db:5432/${TIGER_CLOUD_POSTGRES_DB:-tiger_cloud}
       TIGER_CLOUD_TENANT_TOKENS: ${TIGER_CLOUD_TENANT_TOKENS:?Set tenant bearer-token mapping in a secret store}
+      TIGER_CLOUD_HOST_ENROLLMENT_TOKEN: ${TIGER_CLOUD_HOST_ENROLLMENT_TOKEN:?Set the operator host-enrollment secret}
       TIGER_CLOUD_OLLAMA_URL: http://model-runtime:11434
       TIGER_CLOUD_MODEL_HOST_RAM_MB: ${TIGER_CLOUD_MODEL_HOST_RAM_MB:?Set measured RAM available to the model server}
       TIGER_CLOUD_MODEL_HOST_VRAM_MB: ${TIGER_CLOUD_MODEL_HOST_VRAM_MB:-0}
