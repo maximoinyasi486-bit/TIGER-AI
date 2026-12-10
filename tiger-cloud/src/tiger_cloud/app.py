@@ -7,13 +7,14 @@ import hmac
 import json
 import logging
 import re
+from pathlib import Path
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Literal
 from uuid import uuid4
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from tiger_cloud.model_runtime import GenerationRequest, GenerationResult, ModelManifest, ModelRuntimeError, OllamaRuntime, RuntimeProbeResult
@@ -601,6 +602,13 @@ async def delete_model_artifact(
         return {"deleted": await cache.delete(model_id, revision, tenant_id=tenant_id)}
     except ModelArtifactError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+@app.get("/dashboard", include_in_schema=False)
+def cloud_dashboard() -> FileResponse:
+    """Serve the responsive TIGER CLOUD control-center UI."""
+    dashboard = Path(__file__).parent / "static" / "dashboard.html"
+    return FileResponse(dashboard, media_type="text/html; charset=utf-8")
+
 
 @app.get("/health", tags=["operations"])
 def health() -> dict[str, str]:
