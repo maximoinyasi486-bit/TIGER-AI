@@ -621,3 +621,8 @@ For each phase: inspect the current repository and deployed state → select the
 At every checkpoint, report: per-phase percentage, verified criteria/total, exact passing test or deployment references, remaining blockers, and whether evidence is local, CI, staging or production. Never represent a CI pass as proof of production deployment. Never claim all C1–C14 are complete while any required live gate is blocked or unverified.
 
 **External prerequisites are real gates:** code cannot create remote CPU/RAM/GPU/VRAM, storage, bandwidth, power, domains or uptime. If a phase requires hardware or a billable service, prepare and test the software path first, record the blocker, and wait for explicit approval before provisioning. Keep the Android phone as a thin client only.
+
+
+## Component-level implementation and verification index
+
+The exhaustive component inventory for every C1–C14 requirement is maintained in [TIGER_CLOUD_COMPONENT_MATRIX.md](TIGER_CLOUD_COMPONENT_MATRIX.md). That matrix decomposes each phase into atomic components, records the initial audit state, states the exact acceptance evidence, and documents cross-phase dependencies. Treat it as part of this roadmap: every component must be individually implemented and verified; phase completion is blocked while any required component or exit gate is incomplete. Update the matrix and PROGRESS.md in the same delivery increment as the relevant implementation and tests.
