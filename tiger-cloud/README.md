@@ -169,3 +169,15 @@ transaction/read. Missing tenant context matches no rows. Use a dedicated, non-s
 application database role; PostgreSQL superusers and roles with `BYPASSRLS` can bypass
 row-level security. The API must never connect as a superuser. The RLS policy is
 defense-in-depth alongside explicit tenant filters in repository queries.
+
+
+### Large model artifact uploads
+
+`S3ObjectStore.put_file_immutable(..., file_path=...)` streams large files using
+S3 multipart upload instead of loading the complete model into application memory.
+It calculates SHA-256 in a streaming pre-pass, stores tenant/revision/checksum metadata,
+uses conditional multipart completion to preserve immutable revisions, enforces the
+S3 10,000-part and part-size limits, and aborts incomplete uploads on failure. Small
+files use the existing conditional single-request upload path. The destination bucket,
+IAM policy, network retry/resume orchestration and production transfer verification
+remain deployment-specific acceptance gates.
