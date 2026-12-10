@@ -9,7 +9,7 @@ from sqlalchemy.exc import DBAPIError
 from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, ServiceRecord
 from tiger_cloud.sql_repository import (
     ApprovalRow, AuditEventRow, CheckpointRow, ModelRow, SqlAlchemyRepository,
-    TaskEventRow, TaskRow, WorkspaceRow,
+    TaskEventRow, TaskRow, UserRow, WorkspaceRow,
 )
 
 
@@ -132,6 +132,7 @@ def test_postgresql_workspace_task_checkpoint_approval_and_model_data_are_tenant
     now = datetime.now(timezone.utc)
     try:
         for tenant in ("tenant-a", "tenant-b"):
+            user_id = f"user-{tenant}-{suffix}"
             workspace_id = f"ws-{tenant}-{suffix}"
             task_id = f"task-{tenant}-{suffix}"
             event_id = f"event-{tenant}-{suffix}"
@@ -139,11 +140,16 @@ def test_postgresql_workspace_task_checkpoint_approval_and_model_data_are_tenant
             approval_id = f"approval-{tenant}-{suffix}"
             model_id = f"model-{tenant}-{suffix}"
             records[tenant] = {
-                "workspace": workspace_id, "task": task_id, "event": event_id,
+                "user": user_id, "workspace": workspace_id, "task": task_id, "event": event_id,
                 "checkpoint": checkpoint_id, "approval": approval_id, "model": model_id,
             }
             with repository.sessions.begin() as session:
                 repository._set_tenant(session, tenant)
+                session.add(UserRow(
+                    user_id=user_id, tenant_id=tenant, external_subject=f"oidc|{tenant}|{suffix}",
+                    email=f"{tenant}@example.invalid", display_name=tenant, role="owner",
+                    status="active", created_at=now,
+                ))
                 session.add(WorkspaceRow(
                     workspace_id=workspace_id, tenant_id=tenant, name=f"Workspace {tenant}",
                     description=None, labels={"team": tenant}, created_at=now,
@@ -171,6 +177,7 @@ def test_postgresql_workspace_task_checkpoint_approval_and_model_data_are_tenant
                 ])
 
         with repository.engine.begin() as connection:
+            assert connection.execute(text("SELECT user_id FROM cloud_users")).all() == []
             assert connection.execute(text("SELECT workspace_id FROM cloud_workspaces")).all() == []
             owner = connection.execute(text(
                 "SELECT tableowner FROM pg_tables WHERE schemaname='public' AND tablename='cloud_tasks'"
@@ -181,6 +188,7 @@ def test_postgresql_workspace_task_checkpoint_approval_and_model_data_are_tenant
             expected = records[tenant]
             with repository.engine.begin() as connection:
                 connection.execute(text("SELECT set_config('app.tenant_id', :tenant, true)"), {"tenant": tenant})
+                assert connection.execute(text("SELECT user_id FROM cloud_users")).scalars().all() == [expected["user"]]
                 assert connection.execute(text("SELECT workspace_id FROM cloud_workspaces")).scalars().all() == [expected["workspace"]]
                 assert connection.execute(text("SELECT task_id FROM cloud_tasks")).scalars().all() == [expected["task"]]
                 assert connection.execute(text("SELECT event_id FROM cloud_task_events")).scalars().all() == [expected["event"]]
