@@ -38,6 +38,8 @@ class StubRuntime:
 @pytest.fixture
 def client(monkeypatch, tmp_path):
     monkeypatch.setenv("TIGER_CLOUD_TENANT_TOKENS", json.dumps({"model-test-token": "tenant-model-test"}))
+    monkeypatch.setenv("TIGER_CLOUD_MODEL_HOST_RAM_MB", "8192")
+    monkeypatch.setenv("TIGER_CLOUD_MODEL_HOST_VRAM_MB", "0")
     runtime = StubRuntime()
     repository = InMemoryRegistry()
     cache = ModelArtifactCache(tmp_path / "model-cache", max_bytes=1024)
@@ -231,3 +233,23 @@ def test_registered_model_cannot_generate_until_activated(client):
         headers=auth(),
     )
     assert response.status_code == 404
+
+
+def test_model_activation_rejects_model_exceeding_measured_ram_budget(client, monkeypatch):
+    record = app_module.repository.get_model("qwen-coder", tenant_id="tenant-model-test")
+    app_module.repository.update_model(record.model_copy(update={"status": "registered", "required_ram_mb": 16384}))
+    monkeypatch.setenv("TIGER_CLOUD_MODEL_HOST_RAM_MB", "8192")
+    before = len(app_module.model_runtime.created)
+    response = client.post("/api/v1/models/qwen-coder/activate", headers=auth())
+    assert response.status_code == 422
+    assert "RAM requirement exceeds" in response.json()["detail"]
+    assert len(app_module.model_runtime.created) == before
+
+
+def test_model_activation_fails_closed_without_measured_host_ram_budget(client, monkeypatch):
+    record = app_module.repository.get_model("qwen-coder", tenant_id="tenant-model-test")
+    app_module.repository.update_model(record.model_copy(update={"status": "registered"}))
+    monkeypatch.delenv("TIGER_CLOUD_MODEL_HOST_RAM_MB")
+    response = client.post("/api/v1/models/qwen-coder/activate", headers=auth())
+    assert response.status_code == 503
+    assert "RAM budget is not configured" in response.json()["detail"]
