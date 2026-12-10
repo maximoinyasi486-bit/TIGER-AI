@@ -23,6 +23,7 @@ class ServiceRow(Base):
     endpoint: Mapped[str | None] = mapped_column(String(2048))
     status: Mapped[str] = mapped_column(String(64), nullable=False, default="unknown")
     labels: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    last_heartbeat: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class DeploymentRow(Base):
@@ -80,6 +81,7 @@ class SqlAlchemyRepository:
             endpoint=row.endpoint,
             status=row.status,
             labels=row.labels,
+            last_heartbeat=row.last_heartbeat,
         )
 
     @staticmethod
@@ -149,7 +151,20 @@ class SqlAlchemyRepository:
             session.flush()
             return self._service(row)
 
-    def retire_service(self, service_id: str) -> ServiceRecord:
+    def heartbeat_service(self, service_id: str, occurred_at: datetime) -> ServiceRecord:
+        with self.sessions.begin() as session:
+            row = session.get(ServiceRow, service_id)
+            if row is None or row.status == "retired":
+                raise KeyError("active service not found")
+            row.last_heartbeat = occurred_at
+            self._append_audit(session, AuditEventRecord(
+                event_type="service.heartbeat", aggregate_type="service", aggregate_id=service_id,
+                occurred_at=occurred_at,
+            ))
+            session.flush()
+            return self._service(row)
+
+    def retire_service(self, service_id: str):
         with self.sessions.begin() as session:
             row = session.get(ServiceRow, service_id)
             if row is None:
