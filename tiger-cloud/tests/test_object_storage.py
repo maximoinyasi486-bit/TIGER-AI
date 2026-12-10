@@ -2,6 +2,7 @@ import hashlib
 import io
 
 import pytest
+from botocore.exceptions import ClientError
 
 from tiger_cloud.object_storage import (
     ObjectAlreadyExistsError, ObjectIntegrityError, S3ObjectStore,
@@ -14,7 +15,7 @@ class FakeS3:
 
     def head_object(self, *, Bucket, Key):
         if (Bucket, Key) not in self.objects:
-            raise FakeMissing()
+            raise ClientError({'Error': {'Code': '404', 'Message': 'Not Found'}}, 'HeadObject')
 
     def put_object(self, **kwargs):
         self.objects[(kwargs["Bucket"], kwargs["Key"])] = {
