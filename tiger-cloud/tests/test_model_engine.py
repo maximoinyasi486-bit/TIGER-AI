@@ -198,7 +198,7 @@ def test_ollama_runtime_rejects_malformed_messages_and_incomplete_streams():
         asyncio.run(invalid_input())
 
     async def handler(request):
-        return httpx.Response(200, content=b'{"message":{"content":"partial"},"done":false}\\n')
+        return httpx.Response(200, content=b'{"message":{"content":"partial"},"done":false}\n')
     incomplete = OllamaRuntime("http://localhost:11434", transport=httpx.MockTransport(handler))
     async def collect():
         return [chunk async for chunk in incomplete.stream_chat(
