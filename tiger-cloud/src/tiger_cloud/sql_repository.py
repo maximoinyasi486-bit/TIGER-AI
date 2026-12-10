@@ -258,6 +258,25 @@ class ModelReservationRow(Base):
     released_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class DeploymentAttestationRow(Base):
+    __tablename__ = "cloud_deployment_attestations"
+    __table_args__ = (
+        UniqueConstraint("attestation_id", "tenant_id", name="uq_cloud_deployment_attestations_id_tenant"),
+        Index("ix_cloud_deployment_attestations_artifact", "tenant_id", "artifact_sha256", "created_at"),
+    )
+
+    attestation_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    artifact_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    content_type: Mapped[str] = mapped_column(String(256), nullable=False)
+    builder_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    source_revision: Mapped[str] = mapped_column(String(256), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    key_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    signature: Mapped[str] = mapped_column(String(128), nullable=False)
+
+
 class StorageUsageRow(Base):
     __tablename__ = "cloud_storage_usage"
 
@@ -417,6 +436,60 @@ class SqlAlchemyRepository:
                 return self._deployment_job(row)
         except IntegrityError as exc:
             raise ValueError("deployment job already exists or deployment reference is invalid") from exc
+
+
+    def store_artifact_attestation(self, *, tenant_id: str, attestation: dict) -> dict:
+        """Persist immutable tenant-owned attestation metadata; signing keys never enter SQL."""
+        required = {"tenant_id", "artifact_sha256", "size_bytes", "content_type",
+                    "builder_id", "source_revision", "created_at", "key_id", "signature"}
+        if not tenant_id or not isinstance(attestation, dict) or set(attestation) != required:
+            raise ValueError("invalid artifact attestation payload")
+        if attestation["tenant_id"] != tenant_id:
+            raise ValueError("attestation tenant does not match authenticated tenant")
+        digest = attestation["artifact_sha256"]
+        if not isinstance(digest, str) or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+            raise ValueError("invalid artifact digest")
+        if not isinstance(attestation["size_bytes"], int) or attestation["size_bytes"] < 1:
+            raise ValueError("invalid artifact size")
+        if not all(isinstance(attestation[k], str) and attestation[k] for k in
+                   ("content_type", "builder_id", "source_revision", "created_at", "key_id", "signature")):
+            raise ValueError("invalid artifact attestation fields")
+        try:
+            created_at = datetime.fromisoformat(attestation["created_at"])
+        except ValueError as exc:
+            raise ValueError("invalid attestation timestamp") from exc
+        if created_at.tzinfo is None or created_at.utcoffset() is None:
+            raise ValueError("attestation timestamp must include timezone")
+        import uuid
+        attestation_id = str(uuid.uuid4())
+        values = dict(attestation)
+        values["created_at"] = created_at
+        with self.sessions.begin() as session:
+            self._set_tenant(session, tenant_id)
+            session.add(DeploymentAttestationRow(attestation_id=attestation_id, **values))
+            session.flush()
+        return {"attestation_id": attestation_id, **attestation}
+
+    def list_artifact_attestations(self, *, tenant_id: str, artifact_sha256: str,
+                                   limit: int = 100) -> list[dict]:
+        if not tenant_id or not isinstance(artifact_sha256, str) or len(artifact_sha256) != 64:
+            raise ValueError("invalid tenant or artifact digest")
+        if not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500")
+        with self.sessions() as session:
+            self._set_tenant(session, tenant_id)
+            rows = session.scalars(select(DeploymentAttestationRow).where(
+                DeploymentAttestationRow.tenant_id == tenant_id,
+                DeploymentAttestationRow.artifact_sha256 == artifact_sha256,
+            ).order_by(DeploymentAttestationRow.created_at.desc(),
+                       DeploymentAttestationRow.attestation_id.desc()).limit(limit)).all()
+            return [{
+                "attestation_id": row.attestation_id, "tenant_id": row.tenant_id,
+                "artifact_sha256": row.artifact_sha256, "size_bytes": row.size_bytes,
+                "content_type": row.content_type, "builder_id": row.builder_id,
+                "source_revision": row.source_revision, "created_at": row.created_at.isoformat(),
+                "key_id": row.key_id, "signature": row.signature,
+            } for row in rows]
 
     def list_deployment_jobs(self, *, tenant_id: str, limit: int = 100) -> list[DeploymentJobRecord]:
         if not 1 <= limit <= 500:

@@ -255,3 +255,46 @@ def test_deployment_job_failure_requeues_then_exhausts_attempts(repository):
     assert repository.claim_next_deployment_job(
         tenant_id="tenant-a", worker_id="worker-c", now=now + timedelta(seconds=4),
     ) is None
+
+
+def test_artifact_attestations_are_durable_and_tenant_scoped(repository, tmp_path):
+    from datetime import datetime, timezone
+
+    attestation = {
+        "tenant_id": "tenant-a", "artifact_sha256": "a" * 64,
+        "size_bytes": 123, "content_type": "application/zip",
+        "builder_id": "trusted-builder", "source_revision": "abc123",
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "key_id": "key-v2", "signature": "b" * 64,
+    }
+    stored = repository.store_artifact_attestation(tenant_id="tenant-a", attestation=attestation)
+    assert stored["tenant_id"] == "tenant-a"
+    assert repository.list_artifact_attestations(
+        tenant_id="tenant-a", artifact_sha256="a" * 64
+    )[0]["signature"] == "b" * 64
+    assert repository.list_artifact_attestations(
+        tenant_id="tenant-b", artifact_sha256="a" * 64
+    ) == []
+    repository.close()
+    reopened = SqlAlchemyRepository(f"sqlite:///{tmp_path / 'cloud.db'}")
+    try:
+        assert len(reopened.list_artifact_attestations(
+            tenant_id="tenant-a", artifact_sha256="a" * 64
+        )) == 1
+    finally:
+        reopened.close()
+
+
+def test_artifact_attestation_rejects_cross_tenant_and_invalid_payload(repository):
+    attestation = {
+        "tenant_id": "tenant-a", "artifact_sha256": "a" * 64,
+        "size_bytes": 1, "content_type": "application/octet-stream",
+        "builder_id": "builder", "source_revision": "rev",
+        "created_at": "2026-12-10T12:00:00+00:00",
+        "key_id": "key-1", "signature": "c" * 64,
+    }
+    with pytest.raises(ValueError, match="does not match"):
+        repository.store_artifact_attestation(tenant_id="tenant-b", attestation=attestation)
+    invalid = {**attestation, "created_at": "2026-12-10T12:00:00"}
+    with pytest.raises(ValueError, match="timezone"):
+        repository.store_artifact_attestation(tenant_id="tenant-a", attestation=invalid)
