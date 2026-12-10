@@ -95,12 +95,20 @@ class S3ObjectStore:
                     raise
         else:
             raise ObjectAlreadyExistsError("immutable object revision already exists")
-        self.client.put_object(
-            Bucket=self.bucket, Key=key, Body=data, ContentLength=len(data),
-            ContentType=content_type,
-            ChecksumSHA256=base64.b64encode(bytes.fromhex(digest)).decode("ascii"),
-            Metadata={"sha256": digest, "tenant-id": tenant_id, "revision": revision},
-        )
+        try:
+            self.client.put_object(
+                Bucket=self.bucket, Key=key, Body=data, ContentLength=len(data), IfNoneMatch="*",
+                ContentType=content_type,
+                ChecksumSHA256=base64.b64encode(bytes.fromhex(digest)).decode("ascii"),
+                Metadata={"sha256": digest, "tenant-id": tenant_id, "revision": revision},
+            )
+        except Exception as exc:
+            response = getattr(exc, "response", {})
+            code = str(response.get("Error", {}).get("Code", ""))
+            status_code = response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+            if code in {"PreconditionFailed", "ConditionalRequestConflict"} or status_code == 412:
+                raise ObjectAlreadyExistsError("immutable object revision already exists") from exc
+            raise
         return StoredObject(tenant_id, object_name, revision, digest, len(data), content_type)
 
     def get(self, *, tenant_id: str, object_name: str, revision: str) -> bytes:
