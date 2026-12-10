@@ -177,3 +177,28 @@ def test_expired_lease_releases_capacity_for_another_model(repository):
     rows = {row["reservation_id"]: row for row in repository.list_model_reservations(tenant_id="tenant-a")}
     assert rows["lease-a"]["status"] == "expired"
     assert rows["lease-b"]["status"] == "active"
+
+
+def test_periodic_reaper_expires_only_due_tenant_reservations(repository):
+    now = enroll_ready_gpu_host(repository)
+    due = repository.reserve_model_capacity(
+        reservation_id="reaper-due", tenant_id="tenant-a",
+        node_id="gpu-node-a", request=request("due-model", vram=4000), now=now,
+        lease_ttl_seconds=30,
+    )
+    later = repository.reserve_model_capacity(
+        reservation_id="reaper-later", tenant_id="tenant-a",
+        node_id="gpu-node-a", request=request("later-model", vram=4000), now=now,
+        lease_ttl_seconds=90,
+    )
+    assert due.accepted and later.accepted
+    reaped = repository.expire_model_reservations(
+        tenant_id="tenant-a", now=now + timedelta(seconds=31),
+    )
+    assert reaped == 1
+    rows = {row["reservation_id"]: row for row in repository.list_model_reservations(tenant_id="tenant-a")}
+    assert rows["reaper-due"]["status"] == "expired"
+    assert rows["reaper-later"]["status"] == "active"
+    assert repository.expire_model_reservations(
+        tenant_id="tenant-b", now=now + timedelta(seconds=100),
+    ) == 0
