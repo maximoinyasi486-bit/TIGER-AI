@@ -9,6 +9,9 @@ import json
 import os
 import shutil
 import subprocess
+import time
+import urllib.error
+import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -58,7 +61,20 @@ def _gpus() -> tuple[list[GPUDevice], str, str | None]:
     return devices, "cuda", driver
 
 
-def collect_host_report(node_id: str, model_storage_path: str) -> HostCapacityReport:
+def _runtime_is_ready(runtime_url: str | None) -> bool:
+    if not runtime_url:
+        return False
+    url = runtime_url.rstrip("/") + "/api/tags"
+    try:
+        with urllib.request.urlopen(url, timeout=5) as response:
+            return response.status == 200
+    except (OSError, urllib.error.URLError):
+        return False
+
+
+def collect_host_report(
+    node_id: str, model_storage_path: str, *, runtime_url: str | None = None,
+) -> HostCapacityReport:
     """Collect bounded, read-only measurements from the current Linux host."""
     if os.name != "posix" or not Path("/proc/meminfo").exists():
         raise RuntimeError("the TIGER CLOUD host agent currently requires Linux")
@@ -83,18 +99,57 @@ def collect_host_report(node_id: str, model_storage_path: str) -> HostCapacityRe
         gpus=gpus,
         gpu_runtime=gpu_runtime,
         driver_version=driver,
-        # Runtime readiness must be proven by a separate authenticated probe.
-        runtime_ready=False,
+        # Only mark ready after a live Ollama API health probe succeeds.
+        runtime_ready=_runtime_is_ready(runtime_url),
     )
+
+
+def post_heartbeat(
+    report: HostCapacityReport, *, api_url: str, tenant_token: str, host_token: str,
+) -> None:
+    """Send one measured heartbeat using tenant and per-host credentials."""
+    if not api_url.startswith("https://") and not api_url.startswith("http://api:"):
+        raise ValueError("API URL must use HTTPS or the private Compose api service")
+    request = urllib.request.Request(
+        api_url.rstrip("/") + "/api/v1/model-hosts/heartbeat",
+        data=json.dumps(report.model_dump(mode="json")).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": "Bearer " + tenant_token,
+            "X-Tiger-Host-Token": host_token,
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(request, timeout=10) as response:
+        if response.status != 200:
+            raise RuntimeError(f"heartbeat rejected with HTTP {response.status}")
+        payload = json.loads(response.read().decode("utf-8"))
+        if payload.get("accepted") is not True:
+            raise RuntimeError("control plane did not accept the host heartbeat")
 
 
 def main() -> None:
     node_id = os.environ.get("TIGER_CLOUD_NODE_ID", "")
     storage = os.environ.get("TIGER_CLOUD_MODEL_STORAGE", "/var/lib/tiger-cloud/models")
-    if not node_id:
-        raise SystemExit("TIGER_CLOUD_NODE_ID is required")
-    report = collect_host_report(node_id, storage)
-    print(json.dumps(report.model_dump(mode="json"), indent=2))
+    api_url = os.environ.get("TIGER_CLOUD_API_URL", "http://api:8001")
+    runtime_url = os.environ.get("TIGER_CLOUD_OLLAMA_URL", "http://model-runtime:11434")
+    tenant_token = os.environ.get("TIGER_CLOUD_TENANT_TOKEN", "")
+    host_token = os.environ.get("TIGER_CLOUD_HOST_TOKEN", "")
+    interval = int(os.environ.get("TIGER_CLOUD_HEARTBEAT_INTERVAL_SECONDS", "30"))
+    if not node_id or not tenant_token or not host_token:
+        raise SystemExit("TIGER_CLOUD_NODE_ID, TIGER_CLOUD_TENANT_TOKEN and TIGER_CLOUD_HOST_TOKEN are required")
+    if interval < 10 or interval > 300:
+        raise SystemExit("TIGER_CLOUD_HEARTBEAT_INTERVAL_SECONDS must be between 10 and 300")
+    while True:
+        try:
+            report = collect_host_report(node_id, storage, runtime_url=runtime_url)
+            post_heartbeat(report, api_url=api_url, tenant_token=tenant_token, host_token=host_token)
+            print(json.dumps({"heartbeat": "accepted", "node_id": node_id,
+                              "gpu_count": len(report.gpus), "runtime_ready": report.runtime_ready}), flush=True)
+        except Exception as exc:
+            print(json.dumps({"heartbeat": "failed", "node_id": node_id,
+                              "error": str(exc)[:300]}), flush=True)
+        time.sleep(interval)
 
 
 if __name__ == "__main__":
