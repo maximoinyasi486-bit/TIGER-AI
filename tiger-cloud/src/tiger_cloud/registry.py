@@ -1,4 +1,4 @@
-"""Thread-safe in-memory development repository."""
+"""Thread-safe tenant-scoped in-memory development repository."""
 from threading import RLock
 
 from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, ServiceRecord
@@ -28,55 +28,62 @@ class InMemoryRegistry(CloudRepository):
 
     def register_service(self, service: ServiceRecord) -> ServiceRecord:
         with self._lock:
-            if service.service_id in self._services:
+            existing = self._services.get(service.service_id)
+            if existing is not None:
                 raise ValueError("service already exists")
             self._services[service.service_id] = service
             self._audit_events.append(AuditEventRecord(
+                tenant_id=service.tenant_id,
                 event_type="service.registered", aggregate_type="service",
                 aggregate_id=service.service_id, details={"name": service.name},
             ))
             return service
 
-    def list_services(self) -> list[ServiceRecord]:
+    def list_services(self, tenant_id: str = "default") -> list[ServiceRecord]:
         with self._lock:
-            return list(self._services.values())
+            return [item for item in self._services.values() if item.tenant_id == tenant_id]
 
     def create_deployment(self, deployment: DeploymentRecord) -> DeploymentRecord:
         with self._lock:
             if deployment.deployment_id in self._deployments:
                 raise ValueError("deployment already exists")
-            if deployment.service_id not in self._services:
+            service = self._services.get(deployment.service_id)
+            if service is None or service.tenant_id != deployment.tenant_id:
                 raise KeyError("service not found")
             self._deployments[deployment.deployment_id] = deployment
             self._audit_events.append(AuditEventRecord(
+                tenant_id=deployment.tenant_id,
                 event_type="deployment.created", aggregate_type="deployment",
                 aggregate_id=deployment.deployment_id, details={"service_id": deployment.service_id},
             ))
             return deployment
 
-    def get_deployment(self, deployment_id: str) -> DeploymentRecord | None:
+    def get_deployment(self, deployment_id: str, tenant_id: str = "default") -> DeploymentRecord | None:
         with self._lock:
-            return self._deployments.get(deployment_id)
+            item = self._deployments.get(deployment_id)
+            return item if item is not None and item.tenant_id == tenant_id else None
 
-    def transition(self, deployment_id: str, target: DeploymentState) -> DeploymentRecord:
+    def transition(self, deployment_id: str, target: DeploymentState, tenant_id: str = "default") -> DeploymentRecord:
         with self._lock:
             current = self._deployments.get(deployment_id)
-            if current is None:
+            if current is None or current.tenant_id != tenant_id:
                 raise KeyError("deployment not found")
             if target not in self._allowed[current.state]:
                 raise InvalidTransition(f"cannot transition {current.state} to {target}")
             updated = current.model_copy(update={"state": target})
             self._deployments[deployment_id] = updated
             self._audit_events.append(AuditEventRecord(
+                tenant_id=tenant_id,
                 event_type="deployment.transitioned", aggregate_type="deployment",
                 aggregate_id=deployment_id,
                 details={"from": current.state.value, "to": target.value},
             ))
             return updated
 
-    def list_audit_events(self, limit: int = 100) -> list[AuditEventRecord]:
+    def list_audit_events(self, limit: int = 100, tenant_id: str = "default") -> list[AuditEventRecord]:
         with self._lock:
-            return list(reversed(self._audit_events[-limit:]))
+            scoped = [event for event in self._audit_events if event.tenant_id == tenant_id]
+            return list(reversed(scoped[-limit:]))
 
 
 registry = InMemoryRegistry()
