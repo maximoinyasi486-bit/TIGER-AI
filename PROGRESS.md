@@ -641,3 +641,11 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Compose requires the model host RAM budget and exposes the VRAM budget setting.
 - [x] CI run [48503681608](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48503681608) passed **90 tests**, migrations, role provisioning, backup/restore and Docker build.
 - [ ] No suitable model host is currently provisioned: the connected Render workspace has only the legacy free API service and no Postgres instance; Railway has no connected projects.
+
+
+### OpenAI-compatible TIGER AI bridge — 2026-12-10
+- [x] Implemented tenant-authenticated OpenAI-compatible model discovery and chat completions with streaming support.
+- [x] Only verified, activated tenant-owned models are exposed to TIGER AI's model router.
+- [x] Documented configuration for the existing TIGER AI OpenAICompatibleProvider and planning engine.
+- [x] CI run [48504349925](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48504349925) passed **96 tests**, PostgreSQL migrations, least-privilege role provisioning, backup/restore and Docker build.
+- [ ] Real model hosting and end-to-end inference/planning evaluation remain open.
