@@ -126,6 +126,16 @@ async def probe_model_runtime(
         raise HTTPException(status_code=503, detail="model runtime is unavailable") from exc
 
 
+async def require_loaded_tenant_model(runtime: OllamaRuntime, model: ModelRegistryRecord) -> None:
+    """Fail closed unless the tenant's registered model is present in the private runtime."""
+    try:
+        probe = await runtime.probe()
+    except ModelRuntimeError as exc:
+        raise HTTPException(status_code=503, detail="model runtime is unavailable") from exc
+    if model.model_name not in probe.models:
+        raise HTTPException(status_code=503, detail="registered model is not loaded in the model runtime")
+
+
 @app.post("/api/v1/models/generate", response_model=GenerationResult, tags=["models"])
 async def generate_with_model(
     payload: GenerationRequest,
@@ -133,6 +143,7 @@ async def generate_with_model(
     runtime: OllamaRuntime = Depends(require_model_runtime),
 ) -> GenerationResult:
     model = resolve_tenant_model(payload.model, tenant_id, capability="code")
+    await require_loaded_tenant_model(runtime, model)
     payload = payload.model_copy(update={"model": model.model_name})
     try:
         return await runtime.generate(payload)
@@ -147,6 +158,7 @@ async def stream_with_model(
     runtime: OllamaRuntime = Depends(require_model_runtime),
 ) -> StreamingResponse:
     model = resolve_tenant_model(payload.model, tenant_id, capability="code")
+    await require_loaded_tenant_model(runtime, model)
     payload = payload.model_copy(update={"model": model.model_name})
     async def events():
         import json
