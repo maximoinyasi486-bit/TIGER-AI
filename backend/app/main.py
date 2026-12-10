@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse,StreamingResponse
 from .auth import LoginRequest,RegisterRequest,UserRecord,hash_password,issue_token,require_user,verify_password
 from .tasking import CheckpointCreate,TaskCheckpoint,TaskCreate,TaskRecord,TaskStatus,transition_task
 from .approvals import ApprovalDecision,ApprovalRequest
-from .task_store import ApprovalNotFoundError,CheckpointNotFoundError,PlanNotFoundError,SQLiteTaskStore,TaskNotFoundError,UserAlreadyExistsError
+from .task_store import ApprovalNotFoundError,CheckpointNotFoundError,PlanNotFoundError,PostgresTaskStore,SQLiteTaskStore,TaskNotFoundError,UserAlreadyExistsError
 from .planning import InvalidPlanError,ModelBackedPlanner,PlanningEngine,TaskPlan
 from .providers import ModelRouter,NoModelProviderError
 from .openai_compatible import OpenAICompatibleProvider,ProviderRequestError
@@ -27,10 +27,15 @@ from .browser import register_browser_tool
 app=FastAPI(title="TIGER AI API",description="Manus + Codex autonomous agent platform",version="0.6.0")
 app.add_middleware(CORSMiddleware,allow_origins=["https://tiger-cloud-dashboard.onrender.com"],allow_credentials=False,allow_methods=["GET","POST","PUT","PATCH","DELETE","OPTIONS"],allow_headers=["Authorization","Content-Type"]) 
 app.include_router(cloud_router)
+def create_task_store():
+ postgres_url=os.getenv("TIGER_AI_POSTGRES_URL","").strip()
+ if postgres_url:
+  return PostgresTaskStore(postgres_url)
+ return SQLiteTaskStore(os.getenv("TIGER_AI_DATABASE_PATH","data/tiger_ai.sqlite3"))
 @app.on_event("startup")
 async def initialize_task_store():
  if getattr(app.state,"task_store",None) is None:
-  app.state.task_store=SQLiteTaskStore(os.getenv("TIGER_AI_POSTGRES_URL") or os.getenv("TIGER_AI_DATABASE_PATH","data/tiger_ai.sqlite3"))
+  app.state.task_store=create_task_store()
  if getattr(app.state,"tool_gateway",None) is None:
   gateway=ToolGateway()
   workspace_files=register_workspace_file_tools(gateway,os.getenv("TIGER_AI_WORKSPACE_ROOT"))
@@ -72,7 +77,7 @@ async def stop_background_worker():
 def get_store(request):
  store=getattr(request.app.state,"task_store",None)
  if store is None:
-  store=SQLiteTaskStore(os.getenv("TIGER_AI_POSTGRES_URL") or os.getenv("TIGER_AI_DATABASE_PATH","data/tiger_ai.sqlite3"));request.app.state.task_store=store
+  store=create_task_store();request.app.state.task_store=store
  return store
 def get_planning_engine(request:Request,user:UserRecord=Depends(require_user)):
  store=get_store(request);verify_active_user(user,store)
