@@ -49,6 +49,7 @@ class AuditEventRecord(BaseModel):
     details: dict[str, str] = Field(default_factory=dict)
     previous_hash: str | None = None
     event_hash: str | None = None
+    event_sequence: int | None = None
 
 
 class NodeRecord(BaseModel):
