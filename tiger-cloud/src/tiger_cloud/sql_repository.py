@@ -167,6 +167,7 @@ class ApprovalRow(Base):
 
 class ModelRow(Base):
     __tablename__ = "cloud_models"
+    __table_args__ = (UniqueConstraint("tenant_id", "public_model_id", name="uq_cloud_models_tenant_public_id"),)
 
     model_id: Mapped[str] = mapped_column(String(128), primary_key=True)
     public_model_id: Mapped[str] = mapped_column(String(128), nullable=False)
