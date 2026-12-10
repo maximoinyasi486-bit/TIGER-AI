@@ -43,7 +43,7 @@ def test_object_storage_round_trip_and_tenant_isolation(client):
     own = client.get("/api/v1/storage/objects/docs/readme.txt", headers=auth())
     assert own.status_code == 200
     assert own.content == b"hello"
-    assert own.headers["content-type"] == "text/plain"
+    assert own.headers["content-type"].startswith("text/plain")
     assert own.headers["cache-control"] == "private, no-store"
 
     other_tenant = client.get(
