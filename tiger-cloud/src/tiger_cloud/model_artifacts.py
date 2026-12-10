@@ -24,9 +24,13 @@ class ModelArtifactError(ValueError):
 
 
 class ModelArtifactCache:
-    def __init__(self, root: str | Path, *, max_bytes: int) -> None:
+    def __init__(self, root: str | Path, *, max_bytes: int, max_tenant_bytes: int | None = None) -> None:
         if max_bytes < 1:
             raise ValueError("max_bytes must be positive")
+        if max_tenant_bytes is None:
+            max_tenant_bytes = max_bytes
+        if max_tenant_bytes < 1 or max_tenant_bytes > max_bytes:
+            raise ValueError("max_tenant_bytes must be positive and no greater than max_bytes")
         configured_root = Path(root).expanduser()
         if configured_root.is_symlink():
             raise ModelArtifactError("model cache root must not be a symlink")
@@ -36,6 +40,7 @@ class ModelArtifactCache:
             raise ModelArtifactError("model cache root must not be a symlink")
         os.chmod(self.root, 0o700)
         self.max_bytes = max_bytes
+        self.max_tenant_bytes = max_tenant_bytes
         self._lock = asyncio.Lock()
 
     @staticmethod
@@ -53,9 +58,14 @@ class ModelArtifactCache:
             raise ModelArtifactError("model artifact path escapes cache root")
         return target
 
-    def _used_bytes(self) -> int:
+    def _used_bytes(self, tenant_id: str | None = None) -> int:
+        scope = self.root if tenant_id is None else self.root / self._component(tenant_id)
+        if not scope.exists():
+            return 0
+        if scope.is_symlink():
+            raise ModelArtifactError("symlinks are not allowed in model cache")
         total = 0
-        for path in self.root.rglob("*"):
+        for path in scope.rglob("*"):
             if path.is_symlink():
                 raise ModelArtifactError("symlinks are not allowed in model cache")
             if path.is_file():
@@ -76,6 +86,7 @@ class ModelArtifactCache:
                 raise ModelArtifactError("symlinks are not allowed in model cache")
             current_size = target.stat().st_size if target.exists() else 0
             used = self._used_bytes() - current_size
+            tenant_used = self._used_bytes(tenant_id) - current_size
             digest = hashlib.sha256()
             written = 0
             fd, temporary_name = tempfile.mkstemp(prefix=".model-", dir=target.parent)
@@ -88,7 +99,9 @@ class ModelArtifactCache:
                             raise ModelArtifactError("model artifact stream must yield bytes")
                         written += len(chunk)
                         if written > self.max_bytes or used + written > self.max_bytes:
-                            raise ModelArtifactError("model artifact exceeds configured cache quota")
+                            raise ModelArtifactError("model artifact exceeds configured global cache quota")
+                        if written > self.max_tenant_bytes or tenant_used + written > self.max_tenant_bytes:
+                            raise ModelArtifactError("model artifact exceeds configured tenant cache quota")
                         digest.update(chunk)
                         output.write(chunk)
                     output.flush()
