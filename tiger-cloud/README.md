@@ -148,3 +148,5 @@ Set `TIGER_CLOUD_MODEL_CACHE_DIR` to a private persistent directory and `TIGER_C
 - `DELETE /api/v1/models/artifacts/{model_id}/{revision}` — explicitly deletes only the authenticated tenant's artifact.
 
 The cache does not fetch URLs or follow redirects. A trusted acquisition layer must provide the byte stream; this keeps arbitrary URL fetching and SSRF out of the public control plane. Cache files are tenant-namespaced. The cache is local-volume storage, not S3; persistence and quota sizing must be configured on the host.
+
+- `POST /api/v1/models/acquire` — authenticated acquisition from an HTTPS source whose hostname is in `TIGER_CLOUD_MODEL_SOURCE_HOSTS`. Every redirect is validated against the same allowlist; credentials, non-HTTPS URLs, nonstandard ports and unlisted hosts are rejected. The downloaded stream is checked against the pinned manifest SHA-256 and cache quota before atomic installation. This is not a license oracle: operators must verify the upstream model license and provenance before approving a manifest.
