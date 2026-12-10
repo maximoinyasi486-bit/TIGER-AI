@@ -25,6 +25,7 @@ class ModelArtifactCache:
         *,
         max_cache_bytes: int,
         max_artifact_bytes: int,
+        allowed_hosts: set[str] | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         if max_cache_bytes < 1 or max_artifact_bytes < 1 or max_artifact_bytes > max_cache_bytes:
@@ -35,6 +36,7 @@ class ModelArtifactCache:
         self.max_cache_bytes = max_cache_bytes
         self.max_artifact_bytes = max_artifact_bytes
         self.transport = transport
+        self.allowed_hosts = frozenset(host.strip().lower().rstrip(".") for host in (allowed_hosts or set()) if host.strip())
         self._download_lock = asyncio.Lock()
 
     @staticmethod
@@ -78,6 +80,9 @@ class ModelArtifactCache:
         parsed = urlsplit(source_url)
         if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
             raise ModelArtifactError("model artifacts must be downloaded from credential-free HTTPS URLs")
+        host = parsed.hostname.lower().rstrip(".")
+        if not self.allowed_hosts or not any(host == allowed or host.endswith("." + allowed) for allowed in self.allowed_hosts):
+            raise ModelArtifactError("model artifact host is not in the configured allowlist")
         if manifest.artifact_size_bytes and manifest.artifact_size_bytes > self.max_artifact_bytes:
             raise ModelArtifactError("model artifact exceeds the configured per-artifact quota")
         cached = self.get_cached(manifest)
