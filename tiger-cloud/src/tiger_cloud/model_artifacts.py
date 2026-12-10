@@ -76,6 +76,11 @@ class ModelArtifactCache:
     def verified_path(self, manifest: ModelManifest, *, tenant_id: str) -> Path:
         """Return an installed artifact only after rechecking its pinned digest."""
         target = self._target(manifest, tenant_id)
+        ancestor = target.parent
+        while ancestor != self.root:
+            if ancestor.is_symlink():
+                raise ModelArtifactError("symlinks are not allowed in model cache")
+            ancestor = ancestor.parent
         if target.is_symlink() or not target.is_file():
             raise ModelArtifactError("verified model artifact is not installed")
         digest = hashlib.sha256()
@@ -139,6 +144,11 @@ class ModelArtifactCache:
         revision_dir = self.root / tenant_id / model_id / revision
         if not revision_dir.resolve().is_relative_to(self.root):
             raise ModelArtifactError("model artifact path escapes cache root")
+        ancestor = revision_dir
+        while ancestor != self.root:
+            if ancestor.is_symlink():
+                raise ModelArtifactError("symlinks are not allowed in model cache")
+            ancestor = ancestor.parent
         async with self._lock:
             removed = False
             for filename in ("model.bin", "model.gguf"):
