@@ -332,13 +332,13 @@ This roadmap extends the existing TIGER AI Manus/Codex plan. It does not mark ex
 **Exit gate:** local Docker Compose can run the control-plane services; integration tests prove service registration and health transitions. No public deployment is implied.
 
 ### Cloud Phase C2 — Persistent data and object storage
-- [ ] Introduce a database repository interface and PostgreSQL implementation.
-- [ ] Preserve SQLite only as a development/test adapter; explicitly prohibit multi-worker production on SQLite.
+- [x] Introduce a database repository interface and PostgreSQL implementation (SQLAlchemy repository with PostgreSQL migrations).
+- [x] Preserve SQLite only as a development/test adapter; explicitly prohibit multi-worker production on SQLite.
 - [ ] Create migrations for users, workspaces, tasks, events, checkpoints, approvals, model registry and deployment metadata.
 - [ ] Add object-storage interface with local test adapter and S3-compatible implementation.
-- [ ] Add backup, restore, retention, tenant isolation and integrity tests.
-- [ ] Keep Supabase optional through standard PostgreSQL connectivity; never make Supabase-specific APIs mandatory for core data access.
-**Exit gate:** PostgreSQL integration tests pass; data survives service restarts; backup restore and cross-tenant access tests pass.
+- [x] Add PostgreSQL backup, disposable restore verification, retention, tenant isolation and audit-integrity tests.
+- [x] Keep Supabase optional through standard PostgreSQL connectivity; core data access uses standard PostgreSQL URLs.
+**Verified evidence (2026-12-10):** PostgreSQL integration tests, restart persistence, forced row-level security under a non-owner runtime role, append-only audit guard, and backup/restore verification all pass in CI. Remaining C2 work: broader user/workspace/task/event/checkpoint/approval/model metadata schema and object-storage interface. **Exit gate remains open** until those are implemented and tested.
 
 ### Cloud Phase C3 — Model Engine and self-hosted inference
 - [ ] Define a provider/runtime contract independent of a single inference server.
