@@ -155,3 +155,76 @@ def test_storage_usage_counter_supports_multi_gibibyte_quotas(repository):
         now=datetime.now(timezone.utc),
     )
     assert repository.get_storage_usage(tenant_id="large-storage-tenant") == five_gib
+
+
+def test_deployment_job_queue_is_tenant_scoped_and_fenced_by_lease(repository):
+    from datetime import datetime, timedelta, timezone
+
+    now = datetime.now(timezone.utc)
+    repository.register_service(ServiceRecord(service_id="svc-job", tenant_id="tenant-a", name="worker"))
+    repository.create_deployment(DeploymentRecord(
+        deployment_id="dep-job", tenant_id="tenant-a", service_id="svc-job",
+    ))
+    job = repository.enqueue_deployment_job(
+        tenant_id="tenant-a", deployment_id="dep-job", job_id="job-1",
+        now=now, payload={"revision": "abc"}, max_attempts=2,
+    )
+    assert job.state.value == "queued"
+    assert repository.list_deployment_jobs(tenant_id="tenant-b") == []
+    claimed = repository.claim_next_deployment_job(
+        tenant_id="tenant-a", worker_id="worker-a", now=now, lease_seconds=30,
+    )
+    assert claimed.job_id == "job-1"
+    assert claimed.attempt_count == 1
+    assert repository.claim_next_deployment_job(
+        tenant_id="tenant-a", worker_id="worker-b", now=now, lease_seconds=30,
+    ) is None
+    assert repository.finish_deployment_job(
+        tenant_id="tenant-a", job_id="job-1", worker_id="worker-b",
+        success=True, result={"url": "https://internal.invalid"}, now=now,
+    ) is None
+    renewed = repository.renew_deployment_job_lease(
+        tenant_id="tenant-a", job_id="job-1", worker_id="worker-a",
+        now=now + timedelta(seconds=5), lease_seconds=30,
+    )
+    assert renewed == now + timedelta(seconds=35)
+    completed = repository.finish_deployment_job(
+        tenant_id="tenant-a", job_id="job-1", worker_id="worker-a",
+        success=True, result={"healthy": True}, now=now + timedelta(seconds=6),
+    )
+    assert completed.state.value == "succeeded"
+    assert completed.lease_owner is None
+
+
+def test_deployment_job_failure_requeues_then_exhausts_attempts(repository):
+    from datetime import datetime, timedelta, timezone
+
+    now = datetime.now(timezone.utc)
+    repository.register_service(ServiceRecord(service_id="svc-retry", tenant_id="tenant-a", name="worker"))
+    repository.create_deployment(DeploymentRecord(
+        deployment_id="dep-retry", tenant_id="tenant-a", service_id="svc-retry",
+    ))
+    repository.enqueue_deployment_job(
+        tenant_id="tenant-a", deployment_id="dep-retry", job_id="job-retry",
+        now=now, max_attempts=2,
+    )
+    first = repository.claim_next_deployment_job(
+        tenant_id="tenant-a", worker_id="worker-a", now=now,
+    )
+    retry = repository.finish_deployment_job(
+        tenant_id="tenant-a", job_id=first.job_id, worker_id="worker-a",
+        success=False, result={"error": "transient"}, now=now + timedelta(seconds=1),
+    )
+    assert retry.state.value == "queued"
+    second = repository.claim_next_deployment_job(
+        tenant_id="tenant-a", worker_id="worker-b", now=now + timedelta(seconds=2),
+    )
+    assert second.attempt_count == 2
+    failed = repository.finish_deployment_job(
+        tenant_id="tenant-a", job_id=second.job_id, worker_id="worker-b",
+        success=False, result={"error": "permanent"}, now=now + timedelta(seconds=3),
+    )
+    assert failed.state.value == "failed"
+    assert repository.claim_next_deployment_job(
+        tenant_id="tenant-a", worker_id="worker-c", now=now + timedelta(seconds=4),
+    ) is None
