@@ -107,3 +107,45 @@ def restore_postgres_backup(
              "--dbname", database, str(dump_path)],
             check=True, env=env, capture_output=True, text=True,
         )
+
+
+
+def prune_postgres_backups(
+    *, s3_client, bucket: str, tenant_id: str, retention_days: int,
+    now: datetime | None = None, confirm_delete: bool = False,
+) -> list[str]:
+    """List expired tenant backups; deletion is dry-run unless explicitly confirmed.
+
+    Scheduling and alerting belong to the caller (for example, a protected cron job).
+    This function never scans another tenant's prefix.
+    """
+    if not bucket or not tenant_id or "/" in tenant_id or ".." in tenant_id:
+        raise ValueError("valid bucket and tenant_id are required")
+    if not isinstance(retention_days, int) or isinstance(retention_days, bool) or retention_days < 1:
+        raise ValueError("retention_days must be a positive integer")
+    current = now or datetime.now(timezone.utc)
+    if current.tzinfo is None:
+        raise ValueError("now must be timezone-aware")
+    cutoff = current.timestamp() - retention_days * 86400
+    prefix = f"database-backups/{tenant_id}/"
+    expired: list[str] = []
+    token = None
+    while True:
+        args = {"Bucket": bucket, "Prefix": prefix}
+        if token:
+            args["ContinuationToken"] = token
+        page = s3_client.list_objects_v2(**args)
+        for item in page.get("Contents", []):
+            key, modified = item.get("Key", ""), item.get("LastModified")
+            if key.startswith(prefix) and isinstance(modified, datetime) and modified.timestamp() < cutoff:
+                expired.append(key)
+        if not page.get("IsTruncated"):
+            break
+        token = page.get("NextContinuationToken")
+        if not token:
+            raise BackupIntegrityError("object-store pagination omitted continuation token")
+    expired.sort()
+    if confirm_delete:
+        for key in expired:
+            s3_client.delete_object(Bucket=bucket, Key=key)
+    return expired
