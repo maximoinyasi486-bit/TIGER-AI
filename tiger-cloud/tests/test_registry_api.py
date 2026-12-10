@@ -139,3 +139,18 @@ def test_retired_service_cannot_send_heartbeat(client):
     client.delete("/api/v1/services/retired-api", headers=headers())
     response = client.post("/api/v1/services/retired-api/heartbeat", headers=headers())
     assert response.status_code == 404
+
+
+def test_control_token_rotation_accepts_previous_key_during_overlap(client, monkeypatch):
+    monkeypatch.setenv("TIGER_CLOUD_API_TOKEN", "new-token")
+    monkeypatch.setenv("TIGER_CLOUD_API_PREVIOUS_TOKENS", '["old-token"]')
+    response = client.get("/api/v1/services", headers={"Authorization": "Bearer old-token"})
+    assert response.status_code == 200
+    response = client.get("/api/v1/services", headers={"Authorization": "Bearer new-token"})
+    assert response.status_code == 200
+
+
+def test_invalid_token_rotation_configuration_fails_closed(client, monkeypatch):
+    monkeypatch.setenv("TIGER_CLOUD_API_PREVIOUS_TOKENS", "not-json")
+    response = client.get("/api/v1/services", headers=headers())
+    assert response.status_code == 503
