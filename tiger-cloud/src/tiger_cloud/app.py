@@ -117,7 +117,6 @@ async def probe_model_runtime(
     runtime: OllamaRuntime = Depends(require_model_runtime),
 ) -> RuntimeProbeResult:
     """Authenticated readiness/capability probe; never exposes the runtime URL."""
-    del tenant_id
     try:
         probe = await runtime.probe()
         tenant_models = repository.list_models(tenant_id=tenant_id)
