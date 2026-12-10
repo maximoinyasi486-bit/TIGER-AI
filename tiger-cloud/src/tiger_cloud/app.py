@@ -14,7 +14,7 @@ from typing import Literal
 from uuid import uuid4
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from tiger_cloud.model_runtime import GenerationRequest, GenerationResult, ModelManifest, ModelRuntimeError, OllamaRuntime, RuntimeProbeResult
@@ -29,6 +29,7 @@ from tiger_cloud.registry import InvalidTransition, registry
 from tiger_cloud.repository import CloudRepository
 from tiger_cloud.security import require_tenant_id
 from tiger_cloud.sql_repository import SqlAlchemyRepository
+from tiger_cloud.object_store import ObjectStore, object_store_from_env
 
 
 database_url = os.getenv("TIGER_CLOUD_DATABASE_URL")
@@ -48,6 +49,7 @@ model_runtime = (
     if os.getenv("TIGER_CLOUD_OLLAMA_URL")
     else None
 )
+object_store: ObjectStore = object_store_from_env()
 
 logger = logging.getLogger("tiger_cloud.reservation_reaper")
 
@@ -602,6 +604,83 @@ async def delete_model_artifact(
         return {"deleted": await cache.delete(model_id, revision, tenant_id=tenant_id)}
     except ModelArtifactError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+def storage_object_limit_bytes() -> int:
+    try:
+        limit = int(os.getenv("TIGER_CLOUD_OBJECT_MAX_BYTES", str(25 * 1024**2)))
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail="Object storage size limit is invalid") from exc
+    if limit < 1 or limit > 1024**3:
+        raise HTTPException(status_code=503, detail="Object storage size limit must be between 1 byte and 1 GiB")
+    return limit
+
+
+@app.put("/api/v1/storage/objects/{object_key:path}", tags=["storage"])
+async def put_storage_object(
+    object_key: str,
+    request: Request,
+    tenant_id: str = Depends(require_tenant_id),
+) -> dict:
+    """Store an object beneath the authenticated tenant's private namespace."""
+    limit = storage_object_limit_bytes()
+    content_length = request.headers.get("content-length")
+    if content_length:
+        try:
+            if int(content_length) > limit:
+                raise HTTPException(status_code=413, detail="Object exceeds the configured size limit")
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="Invalid Content-Length") from exc
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > limit:
+            raise HTTPException(status_code=413, detail="Object exceeds the configured size limit")
+        body.extend(chunk)
+    content_type = request.headers.get("content-type", "application/octet-stream")
+    try:
+        stored = await asyncio.to_thread(
+            object_store.put, tenant_id + "/" + object_key, bytes(body),
+            content_type=content_type, metadata={"tenant_id": tenant_id},
+        )
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail="Invalid object key or metadata") from exc
+    return {"key": object_key, "size_bytes": len(stored.body), "content_type": stored.content_type}
+
+
+@app.get("/api/v1/storage/objects/{object_key:path}", tags=["storage"])
+async def get_storage_object(
+    object_key: str,
+    tenant_id: str = Depends(require_tenant_id),
+) -> Response:
+    """Read only objects within the authenticated tenant's namespace."""
+    try:
+        stored = await asyncio.to_thread(object_store.get, tenant_id + "/" + object_key)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Object not found") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Invalid object key") from exc
+    return Response(
+        content=stored.body,
+        media_type=stored.content_type,
+        headers={"Cache-Control": "private, no-store", "X-Tiger-Object-Key": object_key},
+    )
+
+
+@app.delete("/api/v1/storage/objects/{object_key:path}", tags=["storage"])
+async def delete_storage_object(
+    object_key: str,
+    tenant_id: str = Depends(require_tenant_id),
+) -> dict[str, bool]:
+    """Delete only objects within the authenticated tenant's namespace."""
+    scoped_key = tenant_id + "/" + object_key
+    try:
+        exists = await asyncio.to_thread(object_store.exists, scoped_key)
+        if not exists:
+            raise HTTPException(status_code=404, detail="Object not found")
+        await asyncio.to_thread(object_store.delete, scoped_key)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Invalid object key") from exc
+    return {"deleted": True}
+
 
 @app.get("/dashboard", include_in_schema=False)
 def cloud_dashboard() -> FileResponse:
