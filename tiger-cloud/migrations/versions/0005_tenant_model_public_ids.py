@@ -12,13 +12,14 @@ def upgrade():
     op.add_column("cloud_models", sa.Column("public_model_id", sa.String(128), nullable=True))
     # Existing rows are assigned their former primary key as the public ID.
     op.execute("UPDATE cloud_models SET public_model_id = model_id")
-    op.alter_column("cloud_models", "public_model_id", nullable=False)
-    op.create_unique_constraint(
-        "uq_cloud_models_tenant_public_id", "cloud_models",
-        ["tenant_id", "public_model_id"],
-    )
+    with op.batch_alter_table("cloud_models") as batch_op:
+        batch_op.alter_column("public_model_id", existing_type=sa.String(128), nullable=False)
+        batch_op.create_unique_constraint(
+            "uq_cloud_models_tenant_public_id", ["tenant_id", "public_model_id"]
+        )
 
 
 def downgrade():
-    op.drop_constraint("uq_cloud_models_tenant_public_id", "cloud_models", type_="unique")
-    op.drop_column("cloud_models", "public_model_id")
+    with op.batch_alter_table("cloud_models") as batch_op:
+        batch_op.drop_constraint("uq_cloud_models_tenant_public_id", type_="unique")
+        batch_op.drop_column("public_model_id")
