@@ -729,6 +729,36 @@ async def delete_storage_object(
     return {"deleted": True}
 
 
+@app.get("/api/v1/storage/objects", tags=["storage"])
+def list_storage_objects(
+    prefix: str = Query(default="", max_length=900),
+    limit: int = Query(default=100, ge=1, le=500),
+    cursor: str | None = Query(default=None, max_length=2048),
+    tenant_id: str = Depends(require_tenant_id),
+) -> dict:
+    """List only the authenticated tenant's objects using bounded pagination."""
+    listing = getattr(object_store, "list_objects", None)
+    if not callable(listing):
+        raise HTTPException(status_code=503, detail="Object listing is unavailable")
+    scoped_prefix = tenant_id + "/" + prefix
+    try:
+        items, next_cursor = listing(scoped_prefix, limit=limit, continuation_token=cursor)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Invalid object prefix or cursor") from exc
+    tenant_prefix = tenant_id + "/"
+    return {
+        "items": [
+            {
+                "key": item.key[len(tenant_prefix):],
+                "size_bytes": item.size_bytes,
+                "last_modified": item.last_modified,
+            }
+            for item in items if item.key.startswith(tenant_prefix)
+        ],
+        "next_cursor": next_cursor,
+    }
+
+
 @app.get("/api/v1/storage/usage", tags=["storage"])
 def get_storage_usage(tenant_id: str = Depends(require_tenant_id)) -> dict:
     getter = getattr(repository, "get_storage_usage", None)
