@@ -264,8 +264,7 @@ an installed production scheduler.
 
 ### Audit integrity and append-only behavior
 
-Each audit event now carries a SHA-256 hash linked to the preceding event for the same
-tenant. `GET /api/v1/audit-events/verify` verifies the authenticated tenant's chain.
+Each audit event now carries a monotonic per-tenant sequence number and a SHA-256 hash linked to the preceding event for the same tenant. The sequence, not wall-clock time, defines chain order, so delayed heartbeat timestamps do not fork the chain. `GET /api/v1/audit-events/verify` verifies the authenticated tenant's chain.
 Migration `0007_audit_hash_chain` backfills prior events, adds hash columns and installs
 a PostgreSQL trigger that rejects UPDATE/DELETE operations on the audit table. SQL
 mutations serialize per tenant while appending events to avoid concurrent chain forks.
