@@ -86,8 +86,8 @@ def create_postgres_backup(
 
 def restore_postgres_backup(
     *, database_url: str, s3_client, bucket: str, key: str,
-    expected_sha256: str, confirm_destructive_restore: bool = False,
-    runner=subprocess.run,
+    expected_sha256: str, expected_tenant_id: str | None = None,
+    confirm_destructive_restore: bool = False, runner=subprocess.run,
 ) -> None:
     """Restore a verified backup; caller must explicitly authorize target replacement."""
     if not confirm_destructive_restore:
@@ -103,6 +103,8 @@ def restore_postgres_backup(
         metadata = head.get("Metadata", {})
         if metadata.get("sha256") != expected_sha256:
             raise BackupIntegrityError("backup metadata checksum does not match expected checksum")
+        if expected_tenant_id is not None and metadata.get("tenant-id") != expected_tenant_id:
+            raise BackupIntegrityError("backup metadata tenant does not match requested tenant")
         s3_client.download_file(bucket, key, str(dump_path))
         actual = hashlib.sha256(dump_path.read_bytes()).hexdigest()
         if actual != expected_sha256:
