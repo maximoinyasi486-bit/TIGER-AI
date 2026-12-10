@@ -569,3 +569,15 @@ Branch: `implementation/c1-c2-control-plane-storage` (based on `architecture/tig
 - [x] Added Alembic migration `0002_service_heartbeat` and API tests for memory and SQL adapters.
 - [ ] Node-agent registration/heartbeat, stale-node expiry, and alerting are still outstanding.
 - [ ] Latest migration/test/Docker CI run is pending at time of this update.
+
+
+### C1/C2 additional hardening
+
+- [x] Added persisted service heartbeats with audit events, SQL migration `0002_service_heartbeat`, and restart-persistence coverage.
+- [x] Added overlap-safe bearer-token rotation using `TIGER_CLOUD_API_PREVIOUS_TOKENS`; invalid rotation configuration fails closed.
+- [x] Added atomic S3 conditional create (`IfNoneMatch=*`) so concurrent writers cannot overwrite an immutable artifact revision.
+- [x] Added opt-in PostgreSQL custom-format backup to S3-compatible storage with SHA-256 metadata verification and server-side AES-256 encryption request.
+- [x] Added explicit-confirmation restore primitive; verifies downloaded checksum before invoking destructive `pg_restore`, and keeps DB password in libpq environment rather than command arguments.
+- [ ] Production C1 still requires tenant identity and database-enforced tenant isolation, scoped credentials/RBAC, node-agent lifecycle/heartbeat, quotas/admission/scheduler, rate limiting and audit tamper protection.
+- [ ] Production C2 still requires an approved live S3/MinIO bucket with IAM/policies, multipart/resumable transfer, lifecycle/retention, backup scheduling, independent credentials/key management, isolated PostgreSQL restore drills and RPO/RTO evidence.
+- [ ] Latest branch-head CI is pending. No live production DB, object store or paid infrastructure was provisioned.
