@@ -3,11 +3,11 @@
   "project": "TIGER-AI",
   "initiative": "TIGER CLOUD",
   "updated_at": "2026-12-10",
-  "branch": "security/tiger-cloud-tenant-isolation",
+  "branch": "model/tiger-cloud-model-engine",
   "base_branch": "feature/backend-ollama-deployment",
   "main_protected": true,
-  "status": "c2_persistence_and_object_storage_complete_ci_passed",
-  "current_phase": "C3_model_engine_and_self_hosted_inference",
+  "status": "c3_model_engine_foundation_ci_passed_live_inference_pending",
+  "current_phase": "C3_model_runtime_host_and_live_inference",
   "completed_in_this_branch": [
     "Created isolated roadmap/tiger-cloud-foundation branch",
     "Added self-hosted TIGER CLOUD architecture and phases C0-C8 to DEVELOPMENT_ROADMAP.md",
@@ -53,7 +53,12 @@
     "Added composite tenant foreign keys and RLS policies for all new tenant tables",
     "Added append-only task event and checkpoint triggers and least-privilege runtime/backup role grants",
     "Added local filesystem and S3-compatible object storage adapters, environment factory, optional boto3 dependency and safety tests",
-    "Passed 36 tests, PostgreSQL migrations, role provisioning, backup/restore and Docker build in runs 48488589574 and 48488581883"
+    "Passed 36 tests, PostgreSQL migrations, role provisioning, backup/restore and Docker build in runs 48488589574 and 48488581883",
+    "Added validated model manifest with license, revision, format, quantization, context, checksum, provenance and hardware/runtime requirements",
+    "Added deterministic model selection by CPU/RAM/VRAM and capability",
+    "Added asynchronous Ollama-compatible streaming runtime with time budget, cancellation checks, strict input validation, HTTPS requirements and redacted errors",
+    "Added HTTPS host-allowlisted model artifact cache with disk quotas, SHA-256/size verification, private atomic writes and deletion",
+    "Passed 46 tests, PostgreSQL migrations, backup/restore and Docker build in runs 48489691382 and 48489701248"
   ],
   "not_claimed_complete": [
     "Cloud control plane implementation",
@@ -75,7 +80,8 @@
     "Production database role provisioning and automated backup/restore drill",
     "Full C2 exit gate: broader workspace/task/event/checkpoint/approval/model metadata schema and object-storage interface",
     "Production cloud deployment and live model inference",
-    "Task/model HTTP upload integration, live S3 service integration, production cloud deployment and live inference"
+    "Task/model HTTP upload integration, live S3 service integration, production cloud deployment and live inference",
+    "Live model weights, live inference server, coding evaluation against a loaded model, and production model deployment"
   ],
   "blockers": [
     "No verified free cloud host with sufficient RAM/VRAM for a large model",
@@ -84,10 +90,10 @@
     "Persistent production database migration and backup/restore tests are still required"
   ],
   "next_actions": [
-    "Define model runtime/provider contracts and signed model manifests with license, revision, format, quantization, checksum and measured RAM/VRAM requirements",
-    "Implement an isolated local inference runtime with bounded timeouts, streaming and cancellation",
-    "Add safe model download/cache, checksum verification, disk quotas and resource measurement",
-    "Integrate object storage into artifact endpoints only after task auth, quotas and lifecycle controls are ready"
+    "Add a deterministic small coding-task evaluation set with expected outcomes and tool-free baseline",
+    "Measure target host CPU/RAM/VRAM/disk and network throughput before choosing a quantized model",
+    "Deploy a controlled Ollama or llama.cpp server only on a verified free/approved host; keep model server private and authenticated",
+    "Run real chat and coding smoke tests through TIGER CLOUD endpoint, recording model identity, latency and resource use"
   ],
   "safety_policy": {
     "no_direct_main_push": true,
@@ -141,7 +147,7 @@
     "latest_tenant_code_commit": "f76f6a5f052632dc5b26db87f2ac3304c96badb8",
     "postgresql_rls": "passed_non_owner_runtime_role",
     "sqlite_portability_fix": "passed",
-    "test_count": 36,
+    "test_count": 46,
     "runtime_role": "least_privilege_no_superuser_no_bypassrls",
     "backup_role": "separate_non_superuser_createdb_bypassrls",
     "backup_restore": "passed",
@@ -157,6 +163,20 @@
     "c2_phase": "complete",
     "tenant_data_schema": "passed",
     "object_storage": "local_and_s3_compatible_adapters_tested",
-    "live_s3": "not_configured"
+    "live_s3": "not_configured",
+    "c3_foundation": "passed",
+    "model_manifest": "implemented",
+    "resource_selection": "implemented",
+    "ollama_runtime": "mocked_streaming_tests_passed",
+    "model_cache": "https_allowlist_checksum_quota_tests_passed",
+    "c3_ci_run_ids": [
+      48489691382,
+      48489701248
+    ],
+    "c3_ci_urls": [
+      "https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48489691382",
+      "https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48489701248"
+    ],
+    "c3_ci_conclusion": "success"
   }
 }
