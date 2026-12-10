@@ -762,6 +762,21 @@ class SqlAlchemyRepository:
             } for row in rows]
 
     @contextmanager
+    def storage_tenant_lock(self, *, tenant_id: str):
+        """Hold a tenant-wide storage lock across mutations or full inventory reconciliation."""
+        if not tenant_id:
+            raise ValueError("tenant is required")
+        with self.sessions.begin() as session:
+            self._set_tenant(session, tenant_id)
+            if session.get_bind().dialect.name == "postgresql":
+                lock_key = int.from_bytes(
+                    hashlib.sha256(("storage:" + tenant_id).encode("utf-8")).digest()[:8],
+                    "big", signed=True,
+                )
+                session.execute(text("SELECT pg_advisory_xact_lock(:lock_key)"), {"lock_key": lock_key})
+            yield
+
+    @contextmanager
     def storage_object_lock(self, *, tenant_id: str, object_key: str):
         """Serialize read/modify/write cycles for one tenant object across API workers."""
         if not tenant_id or not object_key:
@@ -774,13 +789,13 @@ class SqlAlchemyRepository:
                 session.execute(text("SELECT pg_advisory_xact_lock(:lock_key)"), {"lock_key": lock_key})
             yield
 
-    def reserve_storage_bytes(self, *, tenant_id: str, delta_bytes: int, quota_bytes: int, now: datetime) -> bool:
+    def reserve_storage_bytes(self, *, tenant_id: str, delta_bytes: int, quota_bytes: int, now: datetime, lock_held: bool = False) -> bool:
         """Atomically account a tenant's storage delta before an object write."""
         if not tenant_id or delta_bytes < 0 or quota_bytes < 1:
             raise ValueError("invalid tenant storage reservation")
         with self.sessions.begin() as session:
             self._set_tenant(session, tenant_id)
-            if session.get_bind().dialect.name == "postgresql":
+            if not lock_held and session.get_bind().dialect.name == "postgresql":
                 lock_key = int.from_bytes(
                     hashlib.sha256(("storage:" + tenant_id).encode("utf-8")).digest()[:8],
                     "big", signed=True,
@@ -800,13 +815,13 @@ class SqlAlchemyRepository:
             session.flush()
             return True
 
-    def release_storage_bytes(self, *, tenant_id: str, size_bytes: int, now: datetime) -> int:
+    def release_storage_bytes(self, *, tenant_id: str, size_bytes: int, now: datetime, lock_held: bool = False) -> int:
         """Release accounted bytes without allowing a tenant balance to go negative."""
         if not tenant_id or size_bytes < 0:
             raise ValueError("invalid tenant storage release")
         with self.sessions.begin() as session:
             self._set_tenant(session, tenant_id)
-            if session.get_bind().dialect.name == "postgresql":
+            if not lock_held and session.get_bind().dialect.name == "postgresql":
                 lock_key = int.from_bytes(
                     hashlib.sha256(("storage:" + tenant_id).encode("utf-8")).digest()[:8],
                     "big", signed=True,
@@ -820,6 +835,30 @@ class SqlAlchemyRepository:
             released = min(row.used_bytes, size_bytes)
             row.used_bytes -= released
             row.updated_at = now
+            session.flush()
+            return row.used_bytes
+
+    def set_storage_usage(self, *, tenant_id: str, used_bytes: int, now: datetime, lock_held: bool = False) -> int:
+        """Replace a tenant usage counter from a complete object-store inventory."""
+        if not tenant_id or used_bytes < 0:
+            raise ValueError("invalid tenant storage reconciliation")
+        with self.sessions.begin() as session:
+            self._set_tenant(session, tenant_id)
+            if not lock_held and session.get_bind().dialect.name == "postgresql":
+                lock_key = int.from_bytes(
+                    hashlib.sha256(("storage:" + tenant_id).encode("utf-8")).digest()[:8],
+                    "big", signed=True,
+                )
+                session.execute(text("SELECT pg_advisory_xact_lock(:lock_key)"), {"lock_key": lock_key})
+            row = session.scalar(
+                select(StorageUsageRow).where(StorageUsageRow.tenant_id == tenant_id).with_for_update()
+            )
+            if row is None:
+                row = StorageUsageRow(tenant_id=tenant_id, used_bytes=used_bytes, updated_at=now)
+                session.add(row)
+            else:
+                row.used_bytes = used_bytes
+                row.updated_at = now
             session.flush()
             return row.used_bytes
 
