@@ -4,7 +4,7 @@ import os
 import asyncio
 import hashlib
 import hmac
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Literal
 from uuid import uuid4
 
@@ -185,10 +185,14 @@ def reserve_model_host_capacity(
         raise HTTPException(status_code=422, detail="Requested VRAM is below the model manifest requirement")
     if (model.required_vram_mb or 0) > 0 and not payload.require_gpu:
         raise HTTPException(status_code=422, detail="This model requires a GPU")
+    lease_ttl_seconds = int(os.getenv("TIGER_CLOUD_MODEL_RESERVATION_LEASE_SECONDS", "300"))
+    if not 30 <= lease_ttl_seconds <= 3600:
+        raise HTTPException(status_code=503, detail="Model reservation lease configuration must be 30–3600 seconds")
     reservation_id = uuid4().hex
+    now = datetime.now(timezone.utc)
     decision = reserve(
         reservation_id=reservation_id, tenant_id=tenant_id, node_id=node_id,
-        request=payload, now=datetime.now(timezone.utc),
+        request=payload, now=now, lease_ttl_seconds=lease_ttl_seconds,
     )
     if not decision.accepted:
         raise HTTPException(status_code=409, detail={"reasons": decision.reasons})
@@ -206,6 +210,26 @@ def release_model_host_capacity(
     if not release(tenant_id=tenant_id, reservation_id=reservation_id, now=datetime.now(timezone.utc)):
         raise HTTPException(status_code=404, detail="Active model capacity reservation not found")
     return {"released": True}
+
+
+@app.post("/api/v1/model-hosts/reservations/{reservation_id}/renew", tags=["model-hosts"])
+def renew_model_host_capacity(
+    reservation_id: str,
+    tenant_id: str = Depends(require_tenant_id),
+) -> dict:
+    renew = getattr(repository, "renew_model_capacity", None)
+    if not callable(renew):
+        raise HTTPException(status_code=503, detail="Persistent model capacity scheduler is unavailable")
+    lease_ttl_seconds = int(os.getenv("TIGER_CLOUD_MODEL_RESERVATION_LEASE_SECONDS", "300"))
+    if not 30 <= lease_ttl_seconds <= 3600:
+        raise HTTPException(status_code=503, detail="Model reservation lease configuration must be 30–3600 seconds")
+    expires_at = renew(
+        tenant_id=tenant_id, reservation_id=reservation_id,
+        now=datetime.now(timezone.utc), lease_ttl_seconds=lease_ttl_seconds,
+    )
+    if expires_at is None:
+        raise HTTPException(status_code=404, detail="Active, unexpired model capacity reservation not found")
+    return {"renewed": True, "expires_at": expires_at}
 
 
 @app.get("/api/v1/model-hosts/reservations", tags=["model-hosts"])
