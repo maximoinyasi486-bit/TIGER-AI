@@ -572,3 +572,14 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Added object-store tests for round-trip, metadata collision prevention, traversal rejection, private permissions, delete behavior and S3 client contract.
 - [x] Final PR run [48488589574](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48488589574) and push run [48488581883](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48488581883) both passed **36 tests, 1 warning**, PostgreSQL migrations, role provisioning, backup/restore and Docker build.
 - [ ] Object storage is not yet connected to task/model HTTP upload workflows; no live S3 bucket or model inference deployment is claimed.
+
+
+### TIGER CLOUD C3 model runtime foundation — 2026-12-10
+- [x] Added a provider-neutral `ModelRuntime` protocol and OpenAI-compatible adapter for private llama.cpp/Ollama-compatible inference endpoints.
+- [x] Added validated model manifest metadata (license, revision, format, quantization, context, checksum, RAM/VRAM and capabilities) plus incremental SHA-256 verification and resource-aware model selection.
+- [x] Added tenant-authenticated runtime configuration, readiness and bounded inference APIs. Readiness uses a five-second bounded `/v1/models` probe; failures return safe status only. Inference errors are redacted.
+- [x] Added a bounded model artifact cache library: exact HTTPS host allowlist, no redirects, maximum artifact size, free-disk check, streaming checksum verification, atomic private-file installation, explicit deletion and incomplete-download cleanup. No automatic download endpoint is exposed.
+- [x] Initial C3 foundation CI run [48490470580](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48490470580) passed Python tests, PostgreSQL migrations/role provisioning, backup/restore verification and Docker build.
+- [ ] Follow-up CI for readiness and artifact-cache hardening is running on [48490815459](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48490815459) and [48490820886](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48490820886); do not mark the latest commit green until these runs finish.
+- [ ] No model weights have been downloaded, no model server is deployed, and no live inference is claimed. Streaming/cancellation, actual resource measurement, a small coding evaluation set and live target-host smoke tests remain required for C3 exit.
+- [ ] Changes are isolated in PR [#9](https://github.com/maximoinyasi486-bit/TIGER-AI/pull/9), branch `cloud/c3-model-engine`, based on the validated C2 security branch. `main` remains untouched.
