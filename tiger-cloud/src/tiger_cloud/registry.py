@@ -7,13 +7,14 @@ replace this development adapter without changing API contracts.
 from threading import RLock
 
 from tiger_cloud.domain import DeploymentRecord, DeploymentState, ServiceRecord
+from tiger_cloud.repository import CloudRepository
 
 
 class InvalidTransition(ValueError):
     """Raised when a deployment state transition is not allowed."""
 
 
-class InMemoryRegistry:
+class InMemoryRegistry(CloudRepository):
     _allowed = {
         DeploymentState.REQUESTED: {DeploymentState.VALIDATING, DeploymentState.FAILED},
         DeploymentState.VALIDATING: {DeploymentState.BUILDING, DeploymentState.FAILED},
