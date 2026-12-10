@@ -72,7 +72,7 @@ class ModelDeploymentCreate(BaseModel):
     runtime: str = Field(default="ollama", pattern="^(ollama|vllm|openai_compatible)$")
     worker_id: UUID | None = None
 @router.get("/status")
-async def cloud_status(request: Request, user: UserRecord = Depends(require_user)):
+async def cloud_status(request: Request, user: UserRecord = Depends(require_active_user)):
     _init()
     with _connect() as db:
         workers = db.execute("SELECT status,last_seen FROM gpu_workers WHERE workspace_id=?", (_workspace(user),)).fetchall()
@@ -90,7 +90,7 @@ async def cloud_status(request: Request, user: UserRecord = Depends(require_user
       "services":{"api":"online","gpu_registry":"online","gpu_scheduler":"not_implemented","model_deployer":"registry_only","database_manager":"not_implemented","storage_manager":"not_implemented"},
     }
 @router.get("/gpu/workers")
-async def list_gpu_workers(user: UserRecord = Depends(require_user)):
+async def list_gpu_workers(user: UserRecord = Depends(require_active_user)):
     _init()
     with _connect() as db:
         rows=db.execute("SELECT worker_id,name,endpoint,status,gpu_name,gpu_memory_mb,driver,runtime,last_seen,created_at FROM gpu_workers WHERE workspace_id=? ORDER BY created_at DESC",(_workspace(user),)).fetchall()
@@ -101,7 +101,7 @@ async def list_gpu_workers(user: UserRecord = Depends(require_user)):
         result.append(item)
     return result
 @router.post("/gpu/workers",status_code=201)
-async def register_gpu_worker(payload: WorkerCreate, user: UserRecord = Depends(require_user)):
+async def register_gpu_worker(payload: WorkerCreate, user: UserRecord = Depends(require_active_user)):
     _init(); wid=str(uuid4()); token=secrets.token_urlsafe(36); now=_now()
     with _connect() as db:
         db.execute("INSERT INTO gpu_workers(worker_id,workspace_id,name,endpoint,token_hash,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",(wid,_workspace(user),payload.name,payload.endpoint,hashlib.sha256(token.encode()).hexdigest(),"pending",now,now))
@@ -118,13 +118,13 @@ async def gpu_worker_heartbeat(worker_id: UUID, payload: WorkerHeartbeat, author
         db.execute("UPDATE gpu_workers SET status='online',gpu_name=?,gpu_memory_mb=?,driver=?,runtime=?,last_seen=?,updated_at=? WHERE worker_id=?",(payload.gpu_name,payload.gpu_memory_mb,payload.driver,payload.runtime,now,now,str(worker_id)))
     return {"worker_id":str(worker_id),"status":"online","last_seen":now}
 @router.get("/models/deployments")
-async def list_model_deployments(user: UserRecord = Depends(require_user)):
+async def list_model_deployments(user: UserRecord = Depends(require_active_user)):
     _init()
     with _connect() as db:
         rows=db.execute("SELECT deployment_id,model_id,runtime,worker_id,status,endpoint,error_text,created_at,updated_at FROM model_deployments WHERE workspace_id=? ORDER BY created_at DESC",(_workspace(user),)).fetchall()
     return [dict(x) for x in rows]
 @router.post("/models/deployments",status_code=201)
-async def create_model_deployment(payload: ModelDeploymentCreate,user: UserRecord = Depends(require_user)):
+async def create_model_deployment(payload: ModelDeploymentCreate,user: UserRecord = Depends(require_active_user)):
     _init(); did=str(uuid4()); now=_now()
     if payload.worker_id is None:
         raise HTTPException(409,"No GPU worker selected. Register and connect a real worker before scheduling a model.")
@@ -136,12 +136,12 @@ async def create_model_deployment(payload: ModelDeploymentCreate,user: UserRecor
         db.execute("INSERT INTO model_deployments(deployment_id,workspace_id,model_id,runtime,worker_id,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",(did,_workspace(user),payload.model_id,payload.runtime,str(payload.worker_id),"queued",now,now))
     return {"deployment_id":did,"model_id":payload.model_id,"runtime":payload.runtime,"worker_id":str(payload.worker_id),"status":"queued","note":"Deployment is queued in the registry. A worker-side model deployment agent is not yet installed, so no inference endpoint is claimed."}
 @router.get("/database/status")
-async def database_status(user: UserRecord = Depends(require_user)):
+async def database_status(user: UserRecord = Depends(require_active_user)):
     _init()
     postgres=os.getenv("DATABASE_URL","").strip()
     return {"engine":"postgresql" if postgres else "sqlite","configured":bool(postgres),"connectivity":"not_checked","production_ready":False,"note":"PostgreSQL adapter, migrations and backup verification remain required." if not postgres else "Configured only; verify connectivity and migrations before production use."}
 @router.get("/storage/status")
-async def storage_status(user: UserRecord = Depends(require_user)):
+async def storage_status(user: UserRecord = Depends(require_active_user)):
     _init()
     keys=("TIGER_CLOUD_S3_ENDPOINT","TIGER_CLOUD_S3_BUCKET","TIGER_CLOUD_S3_ACCESS_KEY","TIGER_CLOUD_S3_SECRET_KEY")
     return {"provider":"s3_compatible" if all(os.getenv(k,"").strip() for k in keys) else "local_workspace","configured":all(os.getenv(k,"").strip() for k in keys),"persistent_volume_configured":bool(os.getenv("TIGER_CLOUD_STORAGE_PATH","").strip()),"object_storage_connectivity":"not_checked"}
