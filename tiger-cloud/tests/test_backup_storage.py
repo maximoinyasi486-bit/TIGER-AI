@@ -5,7 +5,8 @@ from tiger_cloud.backup_storage import prune_s3_backups,upload_backup_to_s3
 class FakeS3:
  def __init__(self): self.objects={}
  def upload_file(self,filename,bucket,key,ExtraArgs):
-  body=Path(filename).read_bytes(); self.objects[key]={"Body":body,"Metadata":ExtraArgs["Metadata"],"ServerSideEncryption":ExtraArgs["ServerSideEncryption"],"ContentLength":len(body),"LastModified":datetime.now(timezone.utc)}
+  import base64,hashlib
+  body=Path(filename).read_bytes(); self.objects[key]={"Body":body,"Metadata":ExtraArgs["Metadata"],"ServerSideEncryption":ExtraArgs["ServerSideEncryption"],"ContentLength":len(body),"ChecksumSHA256":base64.b64encode(hashlib.sha256(body).digest()).decode(),"LastModified":datetime.now(timezone.utc)}
   if "SSEKMSKeyId" in ExtraArgs:self.objects[key]["SSEKMSKeyId"]=ExtraArgs["SSEKMSKeyId"]
  def head_object(self,Bucket,Key,ChecksumMode=None):return {k:v for k,v in self.objects[Key].items() if k!="Body"}
  def download_file(self,bucket,key,filename):Path(filename).write_bytes(self.objects[key]["Body"])
