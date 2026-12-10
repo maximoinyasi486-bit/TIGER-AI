@@ -169,6 +169,7 @@ class ModelRow(Base):
     __tablename__ = "cloud_models"
 
     model_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    public_model_id: Mapped[str] = mapped_column(String(128), nullable=False)
     tenant_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
     model_name: Mapped[str] = mapped_column(String(256), nullable=False)
     provider: Mapped[str] = mapped_column(String(64), nullable=False)
@@ -328,7 +329,7 @@ class SqlAlchemyRepository:
     @staticmethod
     def _model_record(row: ModelRow) -> ModelRegistryRecord:
         return ModelRegistryRecord(
-            model_id=row.model_name,
+            model_id=row.public_model_id,
             tenant_id=row.tenant_id,
             model_name=row.model_name,
             provider=row.provider, revision=row.revision, license=row.license,
@@ -340,9 +341,9 @@ class SqlAlchemyRepository:
 
     def register_model(self, model: ModelRegistryRecord) -> ModelRegistryRecord:
         storage_id = self._model_storage_id(model.model_id, model.tenant_id)
-        stored = model.model_copy(update={"model_name": model.model_id})
-        values = stored.model_dump()
+        values = model.model_dump()
         values["model_id"] = storage_id
+        values["public_model_id"] = model.model_id
         try:
             with self.sessions.begin() as session:
                 self._set_tenant(session, model.tenant_id)
@@ -360,7 +361,7 @@ class SqlAlchemyRepository:
         with self.sessions() as session:
             self._set_tenant(session, tenant_id)
             row = session.scalar(select(ModelRow).where(
-                ModelRow.model_id == storage_id, ModelRow.tenant_id == tenant_id
+                ModelRow.public_model_id == model_id, ModelRow.tenant_id == tenant_id
             ))
             return self._model_record(row) if row else None
 
