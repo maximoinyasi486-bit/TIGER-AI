@@ -670,3 +670,12 @@ Branch: `implementation/c1-c2-control-plane-storage` (based on `architecture/tig
 - [x] Require `X-Node-Token` plus tenant operator identity for heartbeats of credential-protected nodes.
 - [x] Added migration `0008_node_agent_credentials` and in-memory/SQL tests for valid and invalid node tokens.
 - [ ] Automated secure token delivery/rotation, mTLS, signed hardware attestation and node-agent package/deployment remain.
+
+
+### C2 backup operations packaging
+
+- [x] Added `tiger-cloud-maintenance` CLI for database backup and tenant backup pruning.
+- [x] Added dedicated `Dockerfile.backup` with PostgreSQL client tools for pg_dump/pg_restore.
+- [x] Added CLI tests; retention remains dry-run unless `--confirm-delete` is supplied.
+- [x] CI now builds the backup maintenance image in addition to the control-plane image.
+- [ ] No scheduler has been activated; production still needs a protected cron/job runner, alerts, isolated restore drills and RPO/RTO measurements.
