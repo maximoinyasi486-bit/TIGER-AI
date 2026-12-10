@@ -144,3 +144,14 @@ def test_storage_usage_reconciliation_persists_exact_inventory_total(repository)
     assert repository.set_storage_usage(tenant_id="tenant-a", used_bytes=42, now=now) == 42
     assert repository.get_storage_usage(tenant_id="tenant-a") == 42
     assert repository.get_storage_usage(tenant_id="tenant-b") == 0
+
+
+def test_storage_usage_counter_supports_multi_gibibyte_quotas(repository):
+    from datetime import datetime, timezone
+
+    five_gib = 5 * 1024**3
+    repository.set_storage_usage(
+        tenant_id="large-storage-tenant", used_bytes=five_gib,
+        now=datetime.now(timezone.utc),
+    )
+    assert repository.get_storage_usage(tenant_id="large-storage-tenant") == five_gib
