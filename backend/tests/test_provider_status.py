@@ -45,6 +45,8 @@ def test_provider_status_reports_missing_provider_without_faking_connectivity(
         "model_id": None,
         "connectivity": "not_checked",
         "configuration_error": False,
+        "available_models": [],
+        "configured_model_listed": False,
     }
     assert body["capabilities"]["structured_planning"] == "configured_model_required"
     assert body["capabilities"]["research_synthesis"] is False
