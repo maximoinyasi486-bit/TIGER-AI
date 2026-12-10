@@ -8,8 +8,7 @@ from __future__ import annotations
 
 import logging
 import os
-import signal
-import time
+import threading
 from datetime import datetime, timezone
 from typing import Callable
 
@@ -22,10 +21,9 @@ DeploymentExecutor = Callable[[DeploymentJobRecord], dict]
 class DeploymentWorker:
     """Claims tenant-scoped jobs and delegates only to an injected safe executor.
 
-    The executor contract is intentionally narrow: it receives a claimed job and
-    returns a JSON-serializable result. It must be idempotent because a worker can
-    lose its lease after an external side effect. Execution time must be bounded
-    below lease_seconds until a renewable supervisor is configured.
+    The executor must be idempotent: lease loss can occur after an external side
+    effect. A renewal thread fences completion if the database rejects renewal.
+    The executor still needs its own bounded timeout and cancellation mechanism.
     """
 
     def __init__(
@@ -43,7 +41,11 @@ class DeploymentWorker:
             raise ValueError("lease_seconds must be between 10 and 3600")
         if not callable(executor):
             raise ValueError("a reviewed deployment executor is required")
-        for method in ("claim_next_deployment_job", "finish_deployment_job"):
+        for method in (
+            "claim_next_deployment_job",
+            "renew_deployment_job_lease",
+            "finish_deployment_job",
+        ):
             if not callable(getattr(repository, method, None)):
                 raise ValueError(f"repository does not implement {method}")
         self.repository = repository
@@ -52,17 +54,50 @@ class DeploymentWorker:
         self.executor = executor
         self.lease_seconds = lease_seconds
 
+    def _start_lease_renewer(self, job_id: str):
+        stopped = threading.Event()
+        lost = threading.Event()
+        interval = max(1.0, self.lease_seconds / 3.0)
+
+        def renew_loop() -> None:
+            while not stopped.wait(interval):
+                try:
+                    renewed = self.repository.renew_deployment_job_lease(
+                        tenant_id=self.tenant_id,
+                        job_id=job_id,
+                        worker_id=self.worker_id,
+                        now=datetime.now(timezone.utc),
+                        lease_seconds=self.lease_seconds,
+                    )
+                    if renewed is None:
+                        lost.set()
+                        logger.error("deployment job %s lease was rejected", job_id)
+                        return
+                except Exception:
+                    # Fail closed: do not commit completion without a confirmed lease.
+                    lost.set()
+                    logger.exception("deployment job %s lease renewal failed", job_id)
+                    return
+
+        thread = threading.Thread(
+            target=renew_loop,
+            name=f"deployment-lease-{job_id[:12]}",
+            daemon=True,
+        )
+        thread.start()
+        return stopped, lost, thread
+
     def run_once(self) -> DeploymentJobRecord | None:
-        now = datetime.now(timezone.utc)
         job = self.repository.claim_next_deployment_job(
             tenant_id=self.tenant_id,
             worker_id=self.worker_id,
-            now=now,
+            now=datetime.now(timezone.utc),
             lease_seconds=self.lease_seconds,
         )
         if job is None:
             return None
 
+        stopped, lease_lost, renewer = self._start_lease_renewer(job.job_id)
         succeeded = False
         result: dict
         try:
@@ -70,11 +105,18 @@ class DeploymentWorker:
             if not isinstance(result, dict):
                 raise TypeError("deployment executor must return a dictionary")
             succeeded = True
-        except Exception as exc:  # executor failures become bounded queue retries
+        except Exception as exc:
             logger.exception("deployment job %s failed", job.job_id)
             result = {"error": type(exc).__name__, "message": str(exc)[:1000]}
+        finally:
+            stopped.set()
+            renewer.join(timeout=max(2.0, self.lease_seconds / 3.0 + 1.0))
 
-        finished = self.repository.finish_deployment_job(
+        if lease_lost.is_set():
+            # A stale worker must never acknowledge a job after lease fencing.
+            return None
+
+        return self.repository.finish_deployment_job(
             tenant_id=self.tenant_id,
             job_id=job.job_id,
             worker_id=self.worker_id,
@@ -82,8 +124,6 @@ class DeploymentWorker:
             result=result,
             now=datetime.now(timezone.utc),
         )
-        # None means lease fencing rejected this worker; never report success.
-        return finished
 
 
 def main() -> None:
