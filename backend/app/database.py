@@ -30,6 +30,7 @@ def _translate_sql(sql: str) -> str:
             "WHERE table_schema = current_schema() AND table_name = "
             + "'" + table + "' ORDER BY ordinal_position"
         )
+    statement = re.sub(r"COLLATE\s+NOCASE", "", statement, flags=re.I)
     statement = re.sub(r"\bBEGIN\s+IMMEDIATE\b", "BEGIN", statement, flags=re.I)
     statement = re.sub(
         r"json_extract\(\s*([A-Za-z_][A-Za-z0-9_.]*)\s*,\s*'\$\.status'\s*\)",
