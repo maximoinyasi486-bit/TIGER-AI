@@ -98,7 +98,7 @@ def test_service_can_be_updated_and_retired_but_not_reactivated(client):
     assert retired.json()["status"] == "retired"
     blocked = client.put(
         "/api/v1/services/catalog",
-        json={"name": "Catalog API v2"}, headers=headers(),
+        json={"name": "Catalog API v2"},
         headers=headers(),
     )
     assert blocked.status_code == 409
