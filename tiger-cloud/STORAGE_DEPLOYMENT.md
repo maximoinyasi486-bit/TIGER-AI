@@ -9,12 +9,13 @@ the operator chooses and pays for the host before deployment.
 
 - PostgreSQL data: Docker volume `tiger_cloud_postgres` mounted at
   `/var/lib/postgresql/data`.
-- Object data: Docker volume `tiger_cloud_objects` mounted at `/data`.
+- Object data: Docker volume `tiger_cloud_objects` mounted at `/data`; separate `tiger-cloud-objects` and `tiger-cloud-backups` buckets.
 - Private network: database and object store are not published to the public host.
 - API: only bound to host loopback on port 8001; put an authenticated TLS reverse
   proxy in front before remote access.
 - Backups: custom-format `pg_dump`, SHA-256 metadata verification and S3
-  server-side encryption request. MinIO bucket versioning is enabled at init.
+  server-side encryption. Both buckets have versioning and default SSE-S3 enabled.
+  Application and backup workers use separate bucket-scoped credentials/policies.
 - Schedule: daily at 02:00 UTC by default (05:00 Tanzania), retention check one
   hour later. Change the UTC hour/minute in the protected environment.
 
@@ -27,7 +28,8 @@ the operator chooses and pays for the host before deployment.
    ```
 
    The script creates `.env` with mode 0600, refuses to overwrite an existing
-   file, generates high-entropy credentials locally and does not print them.
+   file, generates separate high-entropy application and backup credentials locally
+   and does not print them.
    Back up the MinIO KMS key securely; losing it can make encrypted objects
    unrecoverable. The root `.gitignore` excludes `.env`.
 2. Review storage capacity, host disk encryption, firewall, off-site backup
