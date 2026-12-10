@@ -1,6 +1,7 @@
 """TIGER CLOUD control-plane API."""
 
 import os
+import hashlib
 from datetime import datetime, timezone
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
@@ -100,6 +101,44 @@ def register_tenant_model(
         return repository.register_model(record)
     except ValueError as exc:
         raise HTTPException(status_code=409, detail="model is already registered for this tenant") from exc
+
+
+@app.post("/api/v1/models/{model_id}/activate", response_model=ModelRegistryRecord, tags=["models"])
+async def activate_tenant_model(
+    model_id: str,
+    tenant_id: str = Depends(require_tenant_id),
+    cache: ModelArtifactCache = Depends(require_model_cache),
+    runtime: OllamaRuntime = Depends(require_model_runtime),
+) -> ModelRegistryRecord:
+    model = repository.get_model(model_id, tenant_id=tenant_id)
+    if model is None:
+        raise HTTPException(status_code=404, detail="model is not registered for this tenant")
+    if model.provider.lower() != "ollama" or model.model_format.lower() != "gguf":
+        raise HTTPException(status_code=422, detail="only tenant-owned Ollama GGUF models can be activated")
+    if not model.revision or not model.license or not model.checksum_sha256 or not model.required_ram_mb:
+        raise HTTPException(status_code=409, detail="model manifest is incomplete")
+    manifest = ModelManifest(
+        model_id=model.model_id, revision=model.revision, license=model.license,
+        model_format=model.model_format, quantization=model.quantization,
+        context_length=model.context_length or 4096,
+        checksum_sha256=model.checksum_sha256,
+        required_ram_mb=model.required_ram_mb, required_vram_mb=model.required_vram_mb or 0,
+        runtime=model.provider, capabilities=tuple(model.capabilities),
+    )
+    try:
+        artifact_path = cache.verified_path(manifest, tenant_id=tenant_id)
+    except ModelArtifactError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    runtime_name = "tiger-" + hashlib.sha256((tenant_id + "\\0" + model.model_id).encode("utf-8")).hexdigest()[:16]
+    try:
+        await runtime.create_model(runtime_name, str(artifact_path))
+    except ModelRuntimeError as exc:
+        raise HTTPException(status_code=502, detail="model runtime activation failed") from exc
+    activated = model.model_copy(update={"model_name": runtime_name, "status": "ready"})
+    try:
+        return repository.update_model(activated)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="model is not registered for this tenant") from exc
 
 
 @app.get("/api/v1/models", response_model=list[ModelRegistryRecord], tags=["models"])
