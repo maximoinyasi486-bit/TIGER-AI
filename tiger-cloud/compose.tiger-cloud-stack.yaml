@@ -111,6 +111,13 @@ services:
       TIGER_CLOUD_HOST_TOKEN: ${TIGER_CLOUD_HOST_TOKEN:?Enroll this host and set its one-time credential}
       TIGER_CLOUD_MODEL_STORAGE: /var/lib/tiger-cloud/models
       TIGER_CLOUD_HEARTBEAT_INTERVAL_SECONDS: ${TIGER_CLOUD_HEARTBEAT_INTERVAL_SECONDS:-30}
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
     volumes:
       - tiger_cloud_model_artifacts:/var/lib/tiger-cloud/models:ro
     depends_on:
