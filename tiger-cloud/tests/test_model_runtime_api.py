@@ -1,18 +1,29 @@
 import json
+import asyncio
+import hashlib
 
 import pytest
 from fastapi.testclient import TestClient
 
 import tiger_cloud.app as app_module
 from tiger_cloud.registry import InMemoryRegistry
-from tiger_cloud.model_runtime import GenerationRequest, GenerationResult, RuntimeProbeResult
+from tiger_cloud.model_runtime import GenerationRequest, GenerationResult, RuntimeProbeResult, ModelManifest
+from tiger_cloud.model_artifacts import ModelArtifactCache
 
 
 class StubRuntime:
+    def __init__(self):
+        self.models = ["qwen-coder:latest"]
+        self.created = []
+
+    async def create_model(self, model_name: str, model_file_path: str) -> None:
+        self.created.append((model_name, model_file_path))
+        self.models.append(model_name)
+
     async def probe(self) -> RuntimeProbeResult:
         return RuntimeProbeResult(
             status="ready", runtime="ollama",
-            models=["qwen-coder:latest"],
+            models=sorted(self.models),
             capabilities=["generate", "stream"],
         )
 
@@ -27,8 +38,21 @@ class StubRuntime:
 @pytest.fixture
 def client(monkeypatch):
     monkeypatch.setenv("TIGER_CLOUD_TENANT_TOKENS", json.dumps({"model-test-token": "tenant-model-test"}))
-    monkeypatch.setattr(app_module, "model_runtime", StubRuntime())
-    monkeypatch.setattr(app_module, "repository", InMemoryRegistry())
+    runtime = StubRuntime()
+    repository = InMemoryRegistry()
+    cache = ModelArtifactCache(tmp_path / "model-cache", max_bytes=1024)
+    payload = b"verified test model"
+    manifest = ModelManifest(
+        model_id="qwen-coder", revision="rev-1", license="Apache-2.0",
+        model_format="gguf", context_length=4096,
+        checksum_sha256=hashlib.sha256(payload).hexdigest(),
+        required_ram_mb=2048, required_vram_mb=0, runtime="ollama",
+        capabilities=("chat", "code"),
+    )
+    asyncio.run(cache.install(manifest, _chunks(payload), tenant_id="tenant-model-test"))
+    monkeypatch.setattr(app_module, "model_runtime", runtime)
+    monkeypatch.setattr(app_module, "repository", repository)
+    monkeypatch.setattr(app_module, "model_cache", cache)
     client = TestClient(app_module.app)
     registration = client.post(
         "/api/v1/models",
@@ -36,7 +60,7 @@ def client(monkeypatch):
             "manifest": {
                 "model_id": "qwen-coder", "revision": "rev-1", "license": "Apache-2.0",
                 "model_format": "gguf", "context_length": 4096,
-                "checksum_sha256": "b" * 64, "required_ram_mb": 2048,
+                "checksum_sha256": hashlib.sha256(payload).hexdigest(), "required_ram_mb": 2048,
                 "required_vram_mb": 0, "runtime": "ollama",
                 "capabilities": ["chat", "code"],
             },
@@ -45,7 +69,13 @@ def client(monkeypatch):
         headers={"Authorization": "Bearer model-test-token"},
     )
     assert registration.status_code == 201
+    registered = repository.get_model("qwen-coder", tenant_id="tenant-model-test")
+    repository.update_model(registered.model_copy(update={"status": "ready"}))
     return client
+
+
+async def _chunks(payload):
+    yield payload
 
 
 def auth():
@@ -169,3 +199,35 @@ def test_generation_fails_closed_when_registered_model_is_not_loaded(client, mon
     )
     assert response.status_code == 503
     assert response.json()["detail"] == "registered model is not loaded in the model runtime"
+
+
+def test_model_activation_requires_verified_tenant_artifact_and_marks_ready(client):
+    repository = app_module.repository
+    registered = repository.get_model("qwen-coder", tenant_id="tenant-model-test")
+    repository.update_model(registered.model_copy(update={"status": "registered"}))
+
+    response = client.post("/api/v1/models/qwen-coder/activate", headers=auth())
+    assert response.status_code == 200
+    result = response.json()
+    assert result["status"] == "ready"
+    assert result["model_name"].startswith("tiger-")
+    created_name, created_path = app_module.model_runtime.created[-1]
+    assert created_name == result["model_name"]
+    assert created_path.endswith("/tenant-model-test/qwen-coder/rev-1/model.gguf")
+
+
+def test_model_activation_fails_when_tenant_artifact_is_missing(client):
+    asyncio.run(app_module.model_cache.delete("qwen-coder", "rev-1", tenant_id="tenant-model-test"))
+    response = client.post("/api/v1/models/qwen-coder/activate", headers=auth())
+    assert response.status_code == 409
+
+
+def test_registered_model_cannot_generate_until_activated(client):
+    registered = app_module.repository.get_model("qwen-coder", tenant_id="tenant-model-test")
+    app_module.repository.update_model(registered.model_copy(update={"status": "registered"}))
+    response = client.post(
+        "/api/v1/models/generate",
+        json={"model": "qwen-coder", "prompt": "write code"},
+        headers=auth(),
+    )
+    assert response.status_code == 404
