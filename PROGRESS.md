@@ -660,3 +660,11 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Latest CI run [48510296613](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48510296613) passed on `e34c407e6b1ee99fd25baa13a3111c9484ec29cf`.
 - [ ] C3 is not complete: real host, live model artifact, activation, inference smoke test and measured performance are still missing.
 - [ ] Keep C3 active; do not proceed to C4/C5 or claim live model readiness until a controlled host is connected. No paid resources or inference APIs are authorized.
+
+### Isolated model-runtime Compose CI validation — 2026-12-10
+- [x] Added a CI validation step for `tiger-cloud/compose.isolated-model-runtime.yaml` using explicit CI-only environment values.
+- [x] Push run [48512736281](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48512736281) completed **success**.
+- [x] Pull-request run [48512745937](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48512745937) completed **success**.
+- [x] Both runs passed TIGER CLOUD tests, PostgreSQL migrations, least-privilege role provisioning, backup/restore, Docker build and isolated model-runtime Compose validation.
+- [ ] This validates configuration syntax and CI contracts only. It does not provision Ollama, download a model, measure a real host, or prove live inference.
+- [ ] C3 remains blocked on a controlled model host with measured RAM/VRAM and persistent storage; no paid host or inference API has been authorized.
