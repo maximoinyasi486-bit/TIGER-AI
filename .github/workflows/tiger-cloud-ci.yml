@@ -80,6 +80,25 @@ jobs:
       - name: Build independent Docker image
         working-directory: .
         run: docker build --file tiger-cloud/Dockerfile --tag tiger-cloud:ci .
+      - name: Validate complete self-hosted TIGER CLOUD stack
+        env:
+          POSTGRES_IMAGE: postgres:16@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          TIGER_CLOUD_POSTGRES_ADMIN_USER: tiger_bootstrap
+          TIGER_CLOUD_POSTGRES_ADMIN_PASSWORD: ci-bootstrap-password
+          TIGER_CLOUD_POSTGRES_APP_USER: tiger_cloud_app
+          TIGER_CLOUD_POSTGRES_APP_PASSWORD: ci-app-password
+          TIGER_CLOUD_TENANT_TOKENS: '{"ci-tenant":"ci-only-token"}'
+          TIGER_CLOUD_HOST_ENROLLMENT_TOKEN: ci-enrollment-only-token
+          TIGER_CLOUD_MODEL_HOST_RAM_MB: "8192"
+          TIGER_CLOUD_MODEL_HOST_VRAM_MB: "16384"
+          POSTGRES_MEMORY_LIMIT: 2g
+          POSTGRES_CPU_LIMIT: "2"
+          OLLAMA_IMAGE: ollama/ollama:0.5.7@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          OLLAMA_MEMORY_LIMIT: 24g
+          OLLAMA_CPU_LIMIT: "8"
+        run: |
+          docker compose --file compose.tiger-cloud-stack.yaml config --format json > "$RUNNER_TEMP/tiger-cloud-full-stack.json"
+          python -c 'import json,sys; c=json.load(open(sys.argv[1])); s=c["services"]; assert "tiger-db" in s and "api" in s and "model-runtime" in s; assert not s["tiger-db"].get("ports"); assert s["model-runtime"]["deploy"]["resources"]["reservations"]["devices"][0]["capabilities"] == ["gpu"]; assert "tiger_cloud_postgres_data" in [v["source"] for v in s["tiger-db"]["volumes"]]; assert "tiger_cloud_ollama_models" in [v["source"] for v in s["model-runtime"]["volumes"]]' "$RUNNER_TEMP/tiger-cloud-full-stack.json"
       - name: Validate isolated model-runtime Compose configuration
         env:
           TIGER_CLOUD_DATABASE_URL: postgresql+psycopg://tiger_cloud_app:ci-test-password@postgres:5432/tiger_cloud
