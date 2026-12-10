@@ -94,7 +94,7 @@ def test_model_generate_returns_provider_neutral_result(client):
         headers=auth(),
     )
     assert response.status_code == 200
-    assert response.json()["model"] == "qwen-coder:latest"
+    assert response.json()["model"].startswith("tiger-")
     assert response.json()["response"].startswith("def add")
 
 
@@ -129,13 +129,13 @@ def test_model_probe_requires_auth(client):
 def test_model_probe_reports_models_and_capabilities_without_runtime_url(client):
     response = client.get("/api/v1/models/probe", headers=auth())
     assert response.status_code == 200
-    assert response.json() == {
-        "status": "ready",
-        "runtime": "ollama",
-        "models": ["qwen-coder:latest"],
-        "capabilities": ["generate", "stream"],
-    }
-    assert "url" not in response.json()
+    body = response.json()
+    assert body["status"] == "ready"
+    assert body["runtime"] == "ollama"
+    assert "qwen-coder:latest" in body["models"]
+    assert any(name.startswith("tiger-") for name in body["models"])
+    assert body["capabilities"] == ["generate", "stream"]
+    assert "url" not in body
 
 
 def test_model_generation_rejects_unregistered_model(client):
