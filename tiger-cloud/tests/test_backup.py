@@ -6,7 +6,7 @@ import pytest
 from tiger_cloud.backup import (
     BackupIntegrityError, RestoreNotAuthorizedError, postgres_client_environment,
     restore_postgres_backup,
-    prune_postgres_backups, prune_postgres_backups,
+    prune_postgres_backups,
 )
 
 
@@ -80,7 +80,8 @@ def test_backup_uploads_custom_dump_with_checksum_and_server_side_encryption(tmp
             }
 
         def head_object(self, *, Bucket, Key):
-            return {"Metadata": self.objects[(Bucket, Key)]["metadata"]}
+            stored = self.objects[(Bucket, Key)]
+        return {"Metadata": stored["metadata"], "ServerSideEncryption": stored["encryption"]}
 
     def fake_pg_dump(args, *, check, env, capture_output, text):
         output = args[args.index("--file") + 1]
