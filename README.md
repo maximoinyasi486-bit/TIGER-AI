@@ -34,3 +34,13 @@ TIGER AI must use least-privilege tools, isolated workspaces, bounded autonomous
 
 ## Planned local development
 The first backend milestone uses Python and FastAPI. See [backend/README.md](backend/README.md) for setup.
+
+
+## Monorepo projects
+
+This repository contains two independently buildable projects:
+
+- **TIGER AI** — agent, reasoning, memory, tools and Codex workflows.
+- **TIGER CLOUD** — independent cloud control plane, service lifecycle and model-serving orchestration. See [tiger-cloud/README.md](tiger-cloud/README.md).
+
+Each project owns its dependencies, tests, container build and deployment lifecycle. They integrate through versioned, authenticated APIs; neither imports the other's internal application modules.
