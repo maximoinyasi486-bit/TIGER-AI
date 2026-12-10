@@ -28,8 +28,8 @@ the operator chooses and pays for the host before deployment.
    ```
 
    The script creates `.env` with mode 0600, refuses to overwrite an existing
-   file, generates separate high-entropy application and backup credentials locally
-   and does not print them.
+   file, generates separate high-entropy application and backup credentials locally,
+   binds the API bearer token to the supplied tenant ID, and does not print secrets.
    Back up the MinIO KMS key securely; losing it can make encrypted objects
    unrecoverable. The root `.gitignore` excludes `.env`.
 2. Review storage capacity, host disk encryption, firewall, off-site backup
