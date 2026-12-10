@@ -79,14 +79,14 @@ class SqlAlchemyRepository:
 
     @contextmanager
     def _tenant_transaction(self, tenant_id: str):
-        with self._tenant_transaction(tenant_id) as session:
+        with self.sessions.begin() as session:
             if self.engine.dialect.name == "postgresql":
                 session.execute(text("SELECT set_config('app.tenant_id', :tenant_id, true)"), {"tenant_id": tenant_id})
             yield session
 
     @contextmanager
     def _tenant_session(self, tenant_id: str):
-        with self._tenant_session(tenant_id) as session:
+        with self.sessions() as session:
             if self.engine.dialect.name == "postgresql":
                 session.execute(text("SELECT set_config('app.tenant_id', :tenant_id, true)"), {"tenant_id": tenant_id})
             yield session
