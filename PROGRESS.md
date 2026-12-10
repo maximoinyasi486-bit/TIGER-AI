@@ -633,5 +633,7 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Added static, non-executing coding evaluation and authenticated live smoke-test utility for readiness, chat, coding prompt and SSE.
 - [x] Added isolated self-hosted Compose template with private model/data networks, loopback API binding, resource limits, migrations and least-privilege PostgreSQL roles.
 - [x] CI run [48494284053](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48494284053) passed: test suite, PostgreSQL migrations, least-privilege role provisioning, smoke-test compilation, backup/restore, Docker build and Compose configuration validation.
+- [x] Added four automated tests for the live smoke utility (successful health/chat/coding/SSE path, missing-token fail-closed behavior, unready runtime, and HTTP error redaction).
+- [x] Fixed an SSE fixture line-ending defect discovered by CI. Follow-up CI run [48495252229](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48495252229) passed: **74 tests, 1 warning**, smoke-test compilation, PostgreSQL migration/roles, backup/restore, Docker build and Compose validation.
 - [ ] Live host provisioning, verified model-server image digest, licensed model weights, actual inference and resource/latency measurement remain unverified. C3 exit gate is still open.
 - [ ] No paid compute or inference API was provisioned; main remains unchanged and PR #9 remains draft.
