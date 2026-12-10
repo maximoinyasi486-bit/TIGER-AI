@@ -236,10 +236,11 @@
     "openai_compatible_bridge": "implemented_ci_passed",
     "tiger_ai_planner_compatibility": "OpenAICompatibleProvider contract matched; live end-to-end inference pending",
     "latest_c4_bridge_commit": "d1668c2d7ee23064e5aeedb59e0e0d9dfee50aa6",
-    "latest_c4_bridge_ci_run_id": 48504349925,
-    "latest_c4_bridge_ci_url": "https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48504349925",
+    "latest_c4_bridge_ci_run_id": 48504665132,
+    "latest_c4_bridge_ci_url": "https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48504665132",
     "latest_c4_bridge_ci_conclusion": "success",
     "latest_c4_bridge_test_count": 96,
-    "production_model_host": "not_provisioned"
+    "production_model_host": "not_provisioned",
+    "openai_compatible_endpoints": "GET /v1/models, POST /v1/chat/completions, SSE streaming; tenant-authenticated; ready-model-only"
   }
 }
