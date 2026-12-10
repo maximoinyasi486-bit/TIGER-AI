@@ -5,9 +5,11 @@ on:
     branches:
       - main
       - "development/**"
+      - "feature/backend-ollama-deployment"
   pull_request:
     branches:
       - main
+      - "development/**"
   workflow_dispatch:
 
 permissions:
