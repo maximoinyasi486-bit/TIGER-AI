@@ -600,3 +600,11 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Added regression tests for cgroup v2 CPU/RAM limits, disk availability, unknown GPU handling and model selection under measured capacity.
 - [ ] Validation of the latest C3 code commit [f99a008b281143b9566a455a89e8d131163a69f0](https://github.com/maximoinyasi486-bit/TIGER-AI/commit/f99a008b281143b9566a455a89e8d131163a69f0) is running in [48491500588](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48491500588). Do not mark it green before the run completes.
 - [ ] A fixed small coding evaluation set and live inference on a controlled host remain open.
+
+
+### C3 static coding smoke-evaluation set — 2026-12-10
+- [x] Added three deterministic Python coding prompts covering function construction, incremental SHA-256 file hashing and input normalization.
+- [x] Added a static AST evaluator that checks Python syntax, required top-level functions and required imports without executing model-generated source.
+- [x] Added tests for accepted output, missing definitions/imports and syntax failures.
+- [ ] This static check does not prove behavioral correctness. Executable coding tests remain deferred until a disposable, resource-limited sandbox is available.
+- [ ] Full C3 CI validation for the current PR head is running in [48491624126](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48491624126) and [48491630225](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48491630225).
