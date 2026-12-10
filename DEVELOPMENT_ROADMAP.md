@@ -533,7 +533,8 @@ These phases extend the original C0–C8 plan. They are separate acceptance gate
 - [x] Add a remote backup verification command that downloads an off-host dump, hashes actual remote bytes and restores into a disposable PostgreSQL database.
 - [ ] Verify off-host backup schedule, IAM/KMS permissions and remote restore against a real independent bucket; measure RPO/RTO.
 - [x] Add a dedicated scheduled PostgreSQL backup worker with off-host S3-compatible uploads, remote size/SHA-256 verification, server-side encryption and remote retention pruning (provider deployment remains unverified).
-- [ ] Add automated scheduled object reconciliation, retention/lifecycle policy and storage alerting.
+- [x] Add an in-process periodic tenant object-usage reconciliation loop at API startup, with bounded interval, per-tenant isolation, retry-on-next-cycle logging and tenant-wide mutation locking.
+- [ ] Verify the periodic reconciler on a live persistent object store; add explicit lifecycle/retention enforcement and storage capacity alerting.
 - [x] Add crash-injection tests for quota reservation, object write and object delete boundaries; reconciliation restores exact inventory-based quota usage.
 - [x] Fsync local object-store parent directories after atomic rename/delete.
 - [ ] Exercise the same recovery process on a live persistent object-store target and verify restart durability.

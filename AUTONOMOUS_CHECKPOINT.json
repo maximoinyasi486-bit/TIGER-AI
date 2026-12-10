@@ -109,7 +109,8 @@
     "CI run 48578514053 passed on commit d121f9fd308a7a8d8897ceeed82256e4a3524c66 after enforcing HTTPS-only S3 endpoints for API object storage and off-site backup clients; tests cover plaintext HTTP, embedded credentials, fragments and accepted HTTPS.",
     "C11 code/CI verification now covers PostgreSQL migrations and restore schema checks, least-privilege roles, local persistent-volume Compose wiring, S3 server-side encryption, streamed remote backup read-back SHA-256, off-site download integrity, retention logic, and HTTPS endpoint validation.",
     "CI run 48579254418 passed on commit 850efaf0157330152d8f3a2043ef62a6b2b32d19, validating the C11 checkpoint update against the repository workflow.",
-    "Reconciled autonomous checkpoint with DEVELOPMENT_ROADMAP.md: removed stale CI/crash-injection tasks already completed and retained live provider, persistent-host, scheduled reconciliation, observability and disaster-recovery acceptance gates."
+    "Reconciled autonomous checkpoint with DEVELOPMENT_ROADMAP.md: removed stale CI/crash-injection tasks already completed and retained live provider, persistent-host, scheduled reconciliation, observability and disaster-recovery acceptance gates.",
+    "Confirmed the API lifespan starts a bounded periodic tenant object-usage reconciler when durable tenant locking/accounting and object listing are available; it reconciles each configured tenant under the tenant-wide lock and logs per-tenant failures for retry on the next cycle. Live deployment validation and lifecycle/alerting remain open."
   ],
   "not_claimed_complete": [
     "Cloud control plane implementation",
@@ -333,7 +334,7 @@
     "Provision an actual production PostgreSQL host with separately attached persistent storage; apply migrations and least-privilege roles, restart services, and verify database persistence.",
     "Configure an independent S3-compatible bucket with workload identity/IAM, HTTPS, private access, versioning/retention and SSE-S3 or SSE-KMS; execute real upload, remote read-back and off-site restore verification.",
     "Run an independent-host disaster recovery rehearsal and record measured RPO/RTO; CI restore tests are not production recovery evidence.",
-    "Add automated scheduled object-usage reconciliation, retention/lifecycle enforcement and storage capacity alerts; test scheduler failure/retry and crash recovery against a real persistent store.",
+    "Verify the in-process periodic reconciler on a deployed multi-instance API and real persistent object store; add explicit object lifecycle/retention enforcement and storage capacity alerts.",
     "Complete live verification of backup-worker schedule, IAM/KMS permissions, remote restore, and retention policy after provider deployment.",
     "Connect a real compatible GPU/CPU host with measured RAM, VRAM and persistent disk; validate authenticated enrollment, heartbeat, model activation and inference.",
     "Complete the isolated build and deployment execution engine: gVisor/Kata sandbox, supervised worker with trusted executor, OCI build/launch, health-gated activation and rollback; run hostile-code isolation tests.",
