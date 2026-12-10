@@ -21,8 +21,13 @@ from tiger_cloud.sql_repository import SqlAlchemyRepository
 
 database_url = os.getenv("TIGER_CLOUD_DATABASE_URL")
 repository: CloudRepository = SqlAlchemyRepository(database_url) if database_url else registry
+_model_cache_max_bytes = int(os.getenv("TIGER_CLOUD_MODEL_CACHE_MAX_BYTES", str(20 * 1024**3)))
 model_cache = (
-    ModelArtifactCache(os.environ["TIGER_CLOUD_MODEL_CACHE_DIR"], max_bytes=int(os.getenv("TIGER_CLOUD_MODEL_CACHE_MAX_BYTES", str(20 * 1024**3))))
+    ModelArtifactCache(
+        os.environ["TIGER_CLOUD_MODEL_CACHE_DIR"],
+        max_bytes=_model_cache_max_bytes,
+        max_tenant_bytes=int(os.getenv("TIGER_CLOUD_MODEL_CACHE_TENANT_MAX_BYTES", str(_model_cache_max_bytes))),
+    )
     if os.getenv("TIGER_CLOUD_MODEL_CACHE_DIR")
     else None
 )
