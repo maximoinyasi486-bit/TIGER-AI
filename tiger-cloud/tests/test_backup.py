@@ -259,3 +259,24 @@ def test_backup_ops_delete_requires_explicit_cli_flag(monkeypatch):
 
     assert backup_ops.main(["prune", "--retention-days", "30", "--delete-expired"]) == 0
     assert fake.deleted == ["database-backups/tenant-a/expired.dump"]
+
+
+def test_restore_rejects_backup_from_different_tenant():
+    body = b"verified dump"
+    digest = hashlib.sha256(body).hexdigest()
+
+    class TenantS3(FakeS3):
+        def head_object(self, *, Bucket, Key):
+            return {"Metadata": {"sha256": self.digest, "tenant-id": "tenant-a"}}
+
+    called = []
+    with pytest.raises(BackupIntegrityError, match="tenant"):
+        restore_postgres_backup(
+            database_url="postgresql://restore:secret@db.example/tiger",
+            s3_client=TenantS3(body, digest), bucket="tiger-backups",
+            key="database-backups/tenant-b/backup.dump",
+            expected_sha256=digest, expected_tenant_id="tenant-b",
+            confirm_destructive_restore=True,
+            runner=lambda *args, **kwargs: called.append(args),
+        )
+    assert called == []
