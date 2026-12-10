@@ -40,6 +40,35 @@ class InMemoryRegistry(CloudRepository):
             ))
             return service
 
+    def update_service(self, service_id: str, service: ServiceRecord) -> ServiceRecord:
+        with self._lock:
+            current = self._services.get(service_id)
+            if current is None:
+                raise KeyError("service not found")
+            if current.status == "retired":
+                raise ValueError("retired service cannot be updated")
+            updated = service.model_copy(update={"service_id": service_id})
+            self._services[service_id] = updated
+            self._audit_events.append(AuditEventRecord(
+                event_type="service.updated", aggregate_type="service", aggregate_id=service_id,
+                details={"name": updated.name},
+            ))
+            return updated
+
+    def retire_service(self, service_id: str) -> ServiceRecord:
+        with self._lock:
+            current = self._services.get(service_id)
+            if current is None:
+                raise KeyError("service not found")
+            if current.status == "retired":
+                return current
+            updated = current.model_copy(update={"status": "retired"})
+            self._services[service_id] = updated
+            self._audit_events.append(AuditEventRecord(
+                event_type="service.retired", aggregate_type="service", aggregate_id=service_id,
+            ))
+            return updated
+
     def list_services(self) -> list[ServiceRecord]:
         with self._lock:
             return list(self._services.values())
@@ -48,8 +77,9 @@ class InMemoryRegistry(CloudRepository):
         with self._lock:
             if deployment.deployment_id in self._deployments:
                 raise ValueError("deployment already exists")
-            if deployment.service_id not in self._services:
-                raise KeyError("service not found")
+            service = self._services.get(deployment.service_id)
+            if service is None or service.status == "retired":
+                raise KeyError("active service not found")
             self._deployments[deployment.deployment_id] = deployment
             self._audit_events.append(AuditEventRecord(
                 event_type="deployment.created", aggregate_type="deployment",
