@@ -10,7 +10,7 @@ from tiger_cloud import __version__
 from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, ServiceRecord
 from tiger_cloud.registry import InvalidTransition, registry
 from tiger_cloud.repository import CloudRepository
-from tiger_cloud.security import _role_for_tenant, _tenant_tokens, require_control_admin, require_control_operator, require_control_reader
+from tiger_cloud.security import _role_for_tenant, _tenant_tokens, require_control_admin, require_control_operator, require_control_reader, require_control_token
 from tiger_cloud.sql_repository import SqlAlchemyRepository
 from tiger_cloud.quotas import QuotaExceededError
 
