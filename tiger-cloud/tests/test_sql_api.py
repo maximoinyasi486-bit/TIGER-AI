@@ -179,8 +179,16 @@ def test_sql_node_inventory_persists_and_is_tenant_scoped(monkeypatch, tmp_path)
         reopened = SqlAlchemyRepository(f"sqlite:///{tmp_path / 'nodes.db'}")
         monkeypatch.setattr(app_module, "repository", reopened)
         assert client.get("/api/v1/nodes", headers=auth_a).json()[0]["node_id"] == "sql-gpu-01"
-        heartbeat = client.post("/api/v1/nodes/sql-gpu-01/heartbeat", headers=auth_a)
+        node_token = created.json()["agent_token"]
+        heartbeat = client.post(
+            "/api/v1/nodes/sql-gpu-01/heartbeat",
+            headers={**auth_a, "X-Node-Token": node_token},
+        )
         assert heartbeat.status_code == 200
+        assert client.post(
+            "/api/v1/nodes/sql-gpu-01/heartbeat",
+            headers={**auth_a, "X-Node-Token": "wrong-token"},
+        ).status_code == 404
         assert heartbeat.json()["status"] == "online"
         reopened.close()
     finally:
