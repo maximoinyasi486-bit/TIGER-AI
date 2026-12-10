@@ -59,6 +59,13 @@ class InMemoryRegistry(CloudRepository):
             ))
             return deployment
 
+    def list_deployments(self, tenant_id: str = "default") -> list[DeploymentRecord]:
+        with self._lock:
+            return sorted(
+                (item for item in self._deployments.values() if item.tenant_id == tenant_id),
+                key=lambda item: item.deployment_id,
+            )
+
     def get_deployment(self, deployment_id: str, tenant_id: str = "default") -> DeploymentRecord | None:
         with self._lock:
             item = self._deployments.get(deployment_id)
