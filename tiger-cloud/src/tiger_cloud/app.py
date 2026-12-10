@@ -188,6 +188,92 @@ def resolve_tenant_model(model_id: str, tenant_id: str, *, capability: str) -> M
     return model
 
 
+@app.get("/v1/models", tags=["openai-compatible"])
+def list_openai_compatible_models(tenant_id: str = Depends(require_tenant_id)) -> dict:
+    ready_models = [model for model in repository.list_models(tenant_id=tenant_id) if model.status == "ready"]
+    return {
+        "object": "list",
+        "data": [
+            {
+                "id": model.model_id,
+                "object": "model",
+                "created": int(model.created_at.timestamp()),
+                "owned_by": "tiger-cloud",
+            }
+            for model in ready_models
+        ],
+    }
+
+
+@app.post("/v1/chat/completions", tags=["openai-compatible"])
+async def openai_compatible_chat_completions(
+    payload: OpenAIChatCompletionRequest,
+    tenant_id: str = Depends(require_tenant_id),
+    runtime: OllamaRuntime = Depends(require_model_runtime),
+):
+    model = resolve_tenant_model(payload.model, tenant_id, capability="chat")
+    await require_loaded_tenant_model(runtime, model)
+    system_text = "\\n".join(message.content for message in payload.messages if message.role == "system")
+    conversation = [message for message in payload.messages if message.role != "system"]
+    if not any(message.role == "user" for message in conversation):
+        raise HTTPException(status_code=422, detail="at least one user message is required")
+    prompt = "\\n".join(f"{message.role.upper()}: {message.content}" for message in conversation) + "\\nASSISTANT:"
+    if len(prompt) > 100_000 or len(system_text) > 20_000:
+        raise HTTPException(status_code=413, detail="chat context exceeds the configured request limit")
+    generation = GenerationRequest(
+        model=model.model_name, prompt=prompt, system=system_text or None,
+        temperature=payload.temperature, max_tokens=payload.max_tokens,
+    )
+    completion_id = "chatcmpl-" + uuid4().hex
+    created = int(datetime.now(timezone.utc).timestamp())
+    if payload.stream:
+        async def events():
+            import json
+            try:
+                async for chunk in runtime.stream(generation):
+                    event = {
+                        "id": completion_id, "object": "chat.completion.chunk",
+                        "created": created, "model": payload.model,
+                        "choices": [{"index": 0, "delta": {"content": chunk}, "finish_reason": None}],
+                    }
+                    yield "data: " + json.dumps(event) + "\\n\\n"
+                final_event = {
+                    "id": completion_id, "object": "chat.completion.chunk",
+                    "created": created, "model": payload.model,
+                    "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}],
+                }
+                yield "data: " + json.dumps(final_event) + "\\n\\n"
+                yield "data: [DONE]\\n\\n"
+            except ModelRuntimeError:
+                yield 'data: {"error":{"message":"model runtime stream failed"}}\\n\\n'
+        return StreamingResponse(events(), media_type="text/event-stream")
+    try:
+        result = await runtime.generate(generation)
+    except ModelRuntimeError as exc:
+        raise HTTPException(status_code=502, detail="model runtime request failed") from exc
+    usage = None
+    if result.prompt_tokens is not None or result.completion_tokens is not None:
+        prompt_tokens = result.prompt_tokens or 0
+        completion_tokens = result.completion_tokens or 0
+        usage = {
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
+            "total_tokens": prompt_tokens + completion_tokens,
+        }
+    return {
+        "id": completion_id,
+        "object": "chat.completion",
+        "created": created,
+        "model": payload.model,
+        "choices": [{
+            "index": 0,
+            "message": {"role": "assistant", "content": result.response},
+            "finish_reason": "stop",
+        }],
+        "usage": usage,
+    }
+
+
 @app.get("/api/v1/models/probe", response_model=RuntimeProbeResult, tags=["models", "operations"])
 async def probe_model_runtime(
     tenant_id: str = Depends(require_tenant_id),
