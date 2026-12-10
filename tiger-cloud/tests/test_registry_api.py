@@ -88,7 +88,7 @@ def test_service_can_be_updated_and_retired_but_not_reactivated(client):
     assert created.status_code == 201
     updated = client.put(
         "/api/v1/services/catalog",
-        json={"name": "Catalog API", "endpoint": "https://catalog.internal"}, headers=headers(),
+        json={"name": "Catalog API", "endpoint": "https://catalog.internal"},
         headers=headers(),
     )
     assert updated.status_code == 200
