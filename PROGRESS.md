@@ -718,3 +718,12 @@ The C1–C14 register has been added to `DEVELOPMENT_ROADMAP.md`. Stages are not
 6. Resume C3/C4 live model work only when a genuinely available controlled host is connected; do not invent GPU capacity or use paid services without approval.
 7. C13 migration remains last: preserve Render as fallback until explicit cutover approval and tested rollback.
 
+
+
+## Master capability inventory — 2026-12-10
+- [x] Added [TIGER_MASTER_CAPABILITY_REGISTER.md](TIGER_MASTER_CAPABILITY_REGISTER.md), a cross-project register for TIGER AI and TIGER CLOUD.
+- [x] Inventory covers research/source verification, interactive browser, documents/OCR/export, Codex GitHub/repository/sandbox/PR workflow, multi-agent/evaluation, cloud control plane/tenant security, GPU/model serving, deployment worker/build/rollback, storage/backup/recovery, monitoring/security/DR, migration and production acceptance.
+- [x] Each capability has a stable ID, explicit current status and concrete acceptance evidence; CI-only foundations are distinguished from live verification.
+- [x] Linked the register from README and DEVELOPMENT_ROADMAP and recorded it in AUTONOMOUS_CHECKPOINT.json.
+- [ ] The register is an inventory, not proof that all features are implemented. Open work remains C5, C10, C11 crash recovery, C3/C4 live model host, C14 operations and C13 migration.
+- [x] Deployment queue/dashboard latest CI run [48553381222](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48553381222) passed on commit `4bbc4fce5929ad8a71bc427b158b810b24ec3571`.
