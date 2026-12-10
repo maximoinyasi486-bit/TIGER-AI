@@ -525,3 +525,14 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Duplicate event run [48483203465](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48483203465) also completed successfully.
 - [x] Both runs passed PostgreSQL container initialization, Python dependency installation, Alembic PostgreSQL migrations, TIGER CLOUD tests, and independent Docker image build.
 - [ ] Tenant-scoped ownership/visibility, production database backup/restore, tamper-resistant audit, deployment executor, and live model runtime remain incomplete. No cloud deployment or live inference is claimed.
+
+
+## TIGER CLOUD C2 tenant isolation and audit hardening — 2026-12-10
+- [x] Created isolated branch `security/tiger-cloud-tenant-isolation` and draft PR [#7](https://github.com/maximoinyasi486-bit/TIGER-AI/pull/7); `main` remains unchanged.
+- [x] Replaced caller-selected tenant IDs with server-owned bearer-token-to-tenant mapping (`TIGER_CLOUD_TENANT_TOKENS`); missing/invalid configuration fails closed.
+- [x] Scoped in-memory and SQL service lists, deployment creation/lookup/transitions, and audit-event reads by authenticated tenant.
+- [x] Added Alembic migration for tenant ownership columns and indexes.
+- [x] Added PostgreSQL trigger to reject audit-event UPDATE/DELETE, plus integration tests for the append-only guard.
+- [x] Added regression tests for tenant spoofing, cross-tenant resource access, cross-tenant deployment, and audit visibility.
+- [ ] Latest CI run [48484678530](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48484678530) is in progress; validation is not yet claimed.
+- [ ] PostgreSQL row-level security, restricted DB-role ownership/permissions, backup/restore drills, rate limits and quotas remain unimplemented. No cloud deployment or live inference is claimed.
