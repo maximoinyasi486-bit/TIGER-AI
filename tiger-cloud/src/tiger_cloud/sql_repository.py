@@ -516,6 +516,13 @@ class SqlAlchemyRepository:
             age = now.astimezone(timezone.utc) - observed.astimezone(timezone.utc)
             if age.total_seconds() < -30 or age.total_seconds() > heartbeat_ttl_seconds:
                 return PlacementDecision(accepted=False, reasons=["host heartbeat is stale or from the future"])
+            existing = session.scalar(select(ModelReservationRow).where(
+                ModelReservationRow.tenant_id == tenant_id,
+                ModelReservationRow.model_id == request.model_id,
+                ModelReservationRow.status == "active",
+            ))
+            if existing is not None:
+                return PlacementDecision(accepted=False, reasons=["model already has an active capacity reservation"])
             report = host.capacity_report
             if not report.get("runtime_ready", False):
                 return PlacementDecision(accepted=False, reasons=["model runtime is not ready"])
