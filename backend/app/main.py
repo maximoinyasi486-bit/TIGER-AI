@@ -30,7 +30,7 @@ app.include_router(cloud_router)
 @app.on_event("startup")
 async def initialize_task_store():
  if getattr(app.state,"task_store",None) is None:
-  app.state.task_store=SQLiteTaskStore(os.getenv("TIGER_AI_DATABASE_PATH","data/tiger_ai.sqlite3"))
+  app.state.task_store=SQLiteTaskStore(os.getenv("TIGER_AI_POSTGRES_URL") or os.getenv("TIGER_AI_DATABASE_PATH","data/tiger_ai.sqlite3"))
  if getattr(app.state,"tool_gateway",None) is None:
   gateway=ToolGateway()
   workspace_files=register_workspace_file_tools(gateway,os.getenv("TIGER_AI_WORKSPACE_ROOT"))
@@ -72,7 +72,7 @@ async def stop_background_worker():
 def get_store(request):
  store=getattr(request.app.state,"task_store",None)
  if store is None:
-  store=SQLiteTaskStore(os.getenv("TIGER_AI_DATABASE_PATH","data/tiger_ai.sqlite3"));request.app.state.task_store=store
+  store=SQLiteTaskStore(os.getenv("TIGER_AI_POSTGRES_URL") or os.getenv("TIGER_AI_DATABASE_PATH","data/tiger_ai.sqlite3"));request.app.state.task_store=store
  return store
 def get_planning_engine(request:Request,user:UserRecord=Depends(require_user)):
  store=get_store(request);verify_active_user(user,store)
