@@ -202,3 +202,20 @@ def test_sql_node_staleness_is_derived_from_persisted_heartbeat(tmp_path):
         assert nodes[0].status == "stale"
     finally:
         repository.close()
+
+
+def test_sql_audit_hash_chain_detects_modified_event(tmp_path):
+    from sqlalchemy import text
+    repository = SqlAlchemyRepository(f"sqlite:///{tmp_path / 'audit-chain.db'}", create_schema=True)
+    try:
+        repository.register_service(ServiceRecord(service_id="audit-sql", name="Audit SQL"), tenant_id="tenant-a")
+        assert repository.verify_audit_chain("tenant-a") is True
+        with repository.engine.begin() as connection:
+            connection.execute(
+                text("UPDATE cloud_audit_events SET details = :details WHERE aggregate_id = :aggregate_id"),
+                {"details": '{"name":"tampered"}', "aggregate_id": "audit-sql"},
+            )
+        assert repository.verify_audit_chain("tenant-a") is False
+        assert repository.verify_audit_chain("tenant-b") is True
+    finally:
+        repository.close()
