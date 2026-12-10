@@ -640,6 +640,14 @@ def list_services(tenant_id: str = Depends(require_tenant_id)) -> list[ServiceRe
     return repository.list_services(tenant_id=tenant_id)
 
 
+@app.get("/api/v1/deployments", response_model=list[DeploymentRecord], tags=["deployments"])
+def list_deployments(tenant_id: str = Depends(require_tenant_id)) -> list[DeploymentRecord]:
+    listing = getattr(repository, "list_deployments", None)
+    if not callable(listing):
+        raise HTTPException(status_code=503, detail="Persistent deployment listing is unavailable")
+    return listing(tenant_id=tenant_id)
+
+
 @app.post(
     "/api/v1/deployments",
     response_model=DeploymentRecord,
