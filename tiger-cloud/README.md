@@ -260,3 +260,17 @@ It lists only the selected tenant's backup prefix and defaults to a dry run; obj
 deletion requires the explicit `confirm_delete=True` flag. The caller must schedule it
 with protected credentials and alert on failures. This is a retention primitive, not
 an installed production scheduler.
+
+
+### Audit integrity and append-only behavior
+
+Each audit event now carries a SHA-256 hash linked to the preceding event for the same
+tenant. `GET /api/v1/audit-events/verify` verifies the authenticated tenant's chain.
+Migration `0007_audit_hash_chain` backfills prior events, adds hash columns and installs
+a PostgreSQL trigger that rejects UPDATE/DELETE operations on the audit table. SQL
+mutations serialize per tenant while appending events to avoid concurrent chain forks.
+
+This is tamper-evidence and database-level append-only protection, not protection
+against a PostgreSQL superuser or a compromised database host. Production hardening
+should periodically anchor chain heads outside the database and protect signing/
+verification material independently.
