@@ -58,6 +58,14 @@ Re-run the role provisioning script after applying migrations that add new table
 
 Configure tenant credentials as a JSON object mapping high-entropy bearer tokens to tenant IDs using the secret environment variable TIGER_CLOUD_TENANT_TOKENS. Never commit real tokens. Tenant identity is derived exclusively from the bearer token; caller-supplied tenant fields are ignored by API create operations.
 
+## Web control center
+
+A responsive TIGER CLOUD dashboard is served at `/dashboard` by the same FastAPI application. It includes a collapsible three-line navigation menu, grouped sections for Overview, AI Models, GPU & Servers, Deployments & Jobs, Storage, Monitoring, Tenants & Security, and Settings.
+
+The browser asks for a tenant bearer token and keeps it only in the current browser session. The live Overview, AI Models and GPU & Servers views read tenant-scoped model-host and model-registry APIs. Sections whose production APIs are not yet implemented are explicitly marked as pending integration; the UI does not fabricate storage, deployment, monitoring or GPU capacity values.
+
+For local access, start the API as described above and open `http://127.0.0.1:8001/dashboard`.
+
 ## API
 
 All management endpoints require a tenant bearer token. If TIGER_CLOUD_TENANT_TOKENS is absent or invalid, management endpoints fail closed with HTTP 503. Invalid credentials receive HTTP 401. The liveness endpoint is public and does not expose service inventory.
