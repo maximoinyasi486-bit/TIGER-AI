@@ -93,3 +93,64 @@ def test_s3_adapter_rejects_mismatched_tenant_metadata():
     adapter.client.objects[key]["metadata"]["tenant-id"] = "tenant-b"
     with pytest.raises(ObjectIntegrityError, match="tenant/revision"):
         adapter.get(tenant_id="tenant-a", object_name="model", revision="v1")
+
+
+class FakeMultipartS3(FakeS3):
+    def __init__(self):
+        super().__init__()
+        self.uploads = {}
+        self.aborted = []
+
+    def create_multipart_upload(self, **kwargs):
+        upload_id = f"upload-{len(self.uploads) + 1}"
+        self.uploads[upload_id] = {"kwargs": kwargs, "parts": {}}
+        return {"UploadId": upload_id}
+
+    def upload_part(self, *, Bucket, Key, UploadId, PartNumber, Body):
+        self.uploads[UploadId]["parts"][PartNumber] = Body
+        return {"ETag": f'"part-{PartNumber}"'}
+
+    def complete_multipart_upload(self, *, Bucket, Key, UploadId, MultipartUpload, IfNoneMatch):
+        upload = self.uploads.pop(UploadId)
+        body = b"".join(upload["parts"][part["PartNumber"]] for part in MultipartUpload["Parts"])
+        self.objects[(Bucket, Key)] = {
+            "body": body,
+            "metadata": upload["kwargs"]["Metadata"],
+        }
+
+    def abort_multipart_upload(self, *, Bucket, Key, UploadId):
+        self.aborted.append(UploadId)
+        self.uploads.pop(UploadId, None)
+
+
+def test_large_file_uses_streaming_multipart_and_verifies_checksum(tmp_path):
+    data = b"a" * (5 * 1024 * 1024) + b"tail"
+    source = tmp_path / "model.bin"
+    source.write_bytes(data)
+    client = FakeMultipartS3()
+    adapter = S3ObjectStore(bucket="tiger-artifacts", client=client)
+    record = adapter.put_file_immutable(
+        tenant_id="tenant-a", object_name="models/qwen", revision="sha256-v2",
+        file_path=source, part_size_bytes=5 * 1024 * 1024,
+    )
+    assert record.size_bytes == len(data)
+    assert record.sha256 == hashlib.sha256(data).hexdigest()
+    assert adapter.get(tenant_id="tenant-a", object_name="models/qwen", revision="sha256-v2") == data
+
+
+def test_multipart_upload_aborts_incomplete_upload_on_failure(tmp_path):
+    class FailingMultipartS3(FakeMultipartS3):
+        def upload_part(self, **kwargs):
+            raise RuntimeError("simulated network interruption")
+
+    source = tmp_path / "model.bin"
+    source.write_bytes(b"x" * (5 * 1024 * 1024 + 1))
+    client = FailingMultipartS3()
+    adapter = S3ObjectStore(bucket="tiger-artifacts", client=client)
+    with pytest.raises(RuntimeError, match="network interruption"):
+        adapter.put_file_immutable(
+            tenant_id="tenant-a", object_name="models/qwen", revision="interrupted",
+            file_path=source, part_size_bytes=5 * 1024 * 1024,
+        )
+    assert client.aborted == ["upload-1"]
+    assert not client.uploads
