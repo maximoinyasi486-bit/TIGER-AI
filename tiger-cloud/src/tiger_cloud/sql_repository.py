@@ -191,7 +191,7 @@ class ModelRow(Base):
 class ModelHostRow(Base):
     __tablename__ = "cloud_model_hosts"
     __table_args__ = (
-        UniqueConstraint("tenant_id", "node_id", name="uq_cloud_model_hosts_tenant_node"),
+        UniqueConstraint("node_id", name="uq_cloud_model_hosts_node_global"),
     )
 
     host_id: Mapped[str] = mapped_column(String(64), primary_key=True)
