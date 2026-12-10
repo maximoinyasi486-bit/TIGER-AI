@@ -626,3 +626,48 @@ At every checkpoint, report: per-phase percentage, verified criteria/total, exac
 ## Component-level implementation and verification index
 
 The exhaustive component inventory for every C1–C14 requirement is maintained in [TIGER_CLOUD_COMPONENT_MATRIX.md](TIGER_CLOUD_COMPONENT_MATRIX.md). That matrix decomposes each phase into atomic components, records the initial audit state, states the exact acceptance evidence, and documents cross-phase dependencies. Treat it as part of this roadmap: every component must be individually implemented and verified; phase completion is blocked while any required component or exit gate is incomplete. Update the matrix and PROGRESS.md in the same delivery increment as the relevant implementation and tests.
+
+
+## TIGER CLOUD self-hosted AI delivery track — mandatory
+
+This track is part of the product's completion criteria, not an optional future idea. Track each item in `TIGER_CLOUD_COMPONENT_MATRIX.md` and update `PROGRESS.md` with links to test runs and live evidence. Do not mark an item complete because a design or mock exists.
+
+### Track A — Durable model storage
+- [ ] Implement a durable S3-compatible (or equivalent) object-storage adapter and metadata registry.
+- [ ] Add resumable/multipart model downloads, checksum verification, publisher/revision/license manifests and integrity tests.
+- [ ] Enforce tenant-scoped object access, quotas, retention, encryption and explicit deletion.
+- [ ] Prove model files and metadata survive API/container restart and redeployment.
+- [ ] Implement encrypted backup and a clean-target restore drill.
+
+### Track B — Remote compute and GPU node management
+- [ ] Implement authenticated node registration, heartbeat, revocation and stale-node handling.
+- [ ] Inventory measured CPU architecture/cores, RAM, disk/free space, GPU/VRAM, drivers, runtime versions and health.
+- [ ] Add resource admission, quotas and hard limits for CPU, RAM, disk, VRAM, jobs and wall-clock time.
+- [ ] Reject model loads and deployments when measured capacity is insufficient; test oversubscription and node-loss cases.
+- [ ] Keep phone-side controls lightweight; do not treat Android GPU/RAM as cloud compute.
+- [ ] Integrate only explicitly approved remote compute. No billable GPU/server/storage provisioning without explicit user approval.
+
+### Track C — Model runtime and inference API
+- [ ] Define and test a runtime-neutral load/unload/generate/stream/cancel/readiness/health contract.
+- [ ] Add model manifests containing source, publisher, revision, license, checksum, format, quantization and hardware requirements.
+- [ ] Implement and test compatible runtime adapters (evaluate vLLM for supported NVIDIA GPUs and llama.cpp/Ollama for suitable CPU/GPU targets).
+- [ ] Add model artifact download/cache lifecycle, persistent storage, disk quotas and safe eviction.
+- [ ] Build an authenticated, versioned inference API with streaming, bounded context/output, timeouts, cancellation and redacted errors.
+- [ ] Add model evaluation and telemetry for identity, load time, RAM/VRAM, latency, throughput and failures.
+
+### Track D — TIGER AI connection and no-paid-fallback guarantee
+- [ ] Connect TIGER AI's provider/router to the TIGER CLOUD inference API using the existing OpenAI-compatible adapter or a documented compatible contract.
+- [ ] Verify real planner and agent tasks use the self-hosted model rather than only passing mocked adapter tests.
+- [ ] Disable paid third-party inference fallback by default and test that provider outage/unavailability never contacts a paid API.
+- [ ] Return explicit unavailable errors when no approved self-hosted model is ready; never fabricate plans or results.
+- [ ] Verify authentication, tenant isolation, budgets, streaming disconnects, cancellation and error handling end to end.
+
+### First large-model target and release gate
+- [ ] Verify the chosen Qwen2.5-Coder-32B Q4 artifact's publisher, license, revision and checksum before use.
+- [ ] Measure actual node RAM, GPU model, VRAM, driver/runtime, free disk and network before attempting a load.
+- [ ] Load and serve the model on an approved remote GPU node only when resource admission passes.
+- [ ] Run a real general prompt and a coding task through the public-facing TIGER-owned authenticated API; capture model identity, resource use, latency and throughput.
+- [ ] Record a cost report and operational limits. Do not describe free compute as permanent or unlimited.
+- [ ] If no suitable GPU is available, mark the live-model gate BLOCKED-EXTERNAL; finish the hardware-independent implementation and tests without claiming live Qwen inference.
+
+**Track completion rule:** A track is complete only when all its checklist items have implementation and the required automated/live evidence recorded in the component matrix and PROGRESS.md. No paid resources may be provisioned without explicit approval. Do not merge to `main` as part of this roadmap update.
