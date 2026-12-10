@@ -561,7 +561,7 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Added custom-format PostgreSQL backup, archive validation, retention cleanup, disposable restore verification, schema-revision/table checks and secure temporary-file permissions.
 - [x] CI now provisions both roles, verifies tenant isolation and audit restrictions, performs a real PostgreSQL backup/restore, and builds the independent Docker image.
 - [x] Final push run [48486772582](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48486772582) and PR run [48486780390](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48486780390) passed **24 tests, 1 warning**, migrations, role provisioning, backup/restore verification and Docker build.
-- [ ] Broader workspace/task/event/checkpoint/approval/model metadata schema and object-storage interface remain outstanding. No production deployment or live inference is claimed.
+- [x] Broader tenant-scoped workspace/task/event/checkpoint/approval/model schema and object-storage adapters are now implemented and CI-verified. Task/model HTTP upload wiring, live S3 configuration, production deployment and live inference remain unverified.
 
 
 ### TIGER CLOUD C2 persistence and object-storage phase complete — 2026-12-10
