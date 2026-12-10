@@ -25,14 +25,10 @@ services:
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in tiger-cloud/.env}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in tiger-cloud/.env}
+      MINIO_KMS_SECRET_KEY: ${MINIO_KMS_SECRET_KEY:?Set MINIO_KMS_SECRET_KEY for SSE-S3 encryption}
     volumes:
       - tiger_cloud_objects:/data
     expose: ["9000", "9001"]
-    healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
-      interval: 15s
-      timeout: 10s
-      retries: 10
     networks: [tiger_private]
     security_opt: [no-new-privileges:true]
 
