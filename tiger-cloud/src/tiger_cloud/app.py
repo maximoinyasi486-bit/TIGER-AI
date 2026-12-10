@@ -8,7 +8,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from tiger_cloud import __version__
-from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, ServiceRecord
+from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, ModelRegistryRecord, ServiceRecord
 from tiger_cloud.model_engine import InferenceRequest, InferenceResult, ModelRuntimeError, OpenAICompatibleRuntime
 from tiger_cloud.registry import InvalidTransition, registry
 from tiger_cloud.repository import CloudRepository
@@ -92,6 +92,27 @@ def transition_deployment(deployment_id: str, payload: DeploymentTransition,
 def list_audit_events(limit: int = Query(default=100, ge=1, le=500),
                       tenant_id: str = Depends(require_tenant_id)) -> list[AuditEventRecord]:
     return repository.list_audit_events(limit=limit, tenant_id=tenant_id)
+
+
+@app.post("/api/v1/model-registry", response_model=ModelRegistryRecord, status_code=status.HTTP_201_CREATED, tags=["model-registry"])
+def register_model(model: ModelRegistryRecord, tenant_id: str = Depends(require_tenant_id)) -> ModelRegistryRecord:
+    try:
+        return repository.register_model(model.model_copy(update={"tenant_id": tenant_id}))
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.get("/api/v1/model-registry", response_model=list[ModelRegistryRecord], tags=["model-registry"])
+def list_models(tenant_id: str = Depends(require_tenant_id)) -> list[ModelRegistryRecord]:
+    return repository.list_models(tenant_id=tenant_id)
+
+
+@app.get("/api/v1/model-registry/{model_id}", response_model=ModelRegistryRecord, tags=["model-registry"])
+def get_model(model_id: str, tenant_id: str = Depends(require_tenant_id)) -> ModelRegistryRecord:
+    model = repository.get_model(model_id, tenant_id=tenant_id)
+    if model is None:
+        raise HTTPException(status_code=404, detail="model not found")
+    return model
 
 
 @app.get("/api/v1/models/runtime", tags=["models"])
