@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 import hashlib
+import hmac
 import json
 from contextlib import contextmanager
 
@@ -33,6 +34,7 @@ class NodeRow(Base):
     gpu_count: Mapped[int] = mapped_column(nullable=False, default=0)
     gpu_memory_mb: Mapped[int] = mapped_column(nullable=False, default=0)
     labels: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    agent_token_hash: Mapped[str | None] = mapped_column(String(64))
     registered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     last_heartbeat: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
@@ -140,7 +142,7 @@ class SqlAlchemyRepository:
             tenant_id=row.tenant_id, node_id=row.node_id, hostname=row.hostname,
             status=status, cpu_cores=row.cpu_cores, memory_mb=row.memory_mb,
             gpu_count=row.gpu_count, gpu_memory_mb=row.gpu_memory_mb,
-            labels=row.labels, registered_at=row.registered_at,
+            labels=row.labels, agent_token_hash=row.agent_token_hash, registered_at=row.registered_at,
             last_heartbeat=heartbeat,
         )
 
@@ -170,13 +172,17 @@ class SqlAlchemyRepository:
             ).all()
             return [self._node(row, stale_after_seconds=stale_after_seconds) for row in rows]
 
-    def heartbeat_node(self, node_id: str, occurred_at: datetime, tenant_id: str = "default") -> NodeRecord:
+    def heartbeat_node(self, node_id: str, occurred_at: datetime, tenant_id: str = "default", agent_token: str | None = None) -> NodeRecord:
         with self._tenant_transaction(tenant_id) as session:
             row = session.scalar(select(NodeRow).where(
                 NodeRow.node_id == node_id, NodeRow.tenant_id == tenant_id
             ))
             if row is None:
                 raise KeyError("node not found")
+            if row.agent_token_hash:
+                supplied_hash = hashlib.sha256((agent_token or "").encode("utf-8")).hexdigest()
+                if not agent_token or not hmac.compare_digest(supplied_hash, row.agent_token_hash):
+                    raise KeyError("node not found")
             row.last_heartbeat = occurred_at
             row.status = "online"
             self._append_audit(session, AuditEventRecord(
