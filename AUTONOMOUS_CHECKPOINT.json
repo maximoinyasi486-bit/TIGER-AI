@@ -6,7 +6,7 @@
   "branch": "cloud/c3-model-engine",
   "base_branch": "security/tiger-cloud-tenant-isolation",
   "main_protected": true,
-  "status": "c3_model_engine_implemented_ci_validation_running",
+  "status": "c3_model_engine_foundation_and_model_registry_ci_passed_live_host_pending",
   "current_phase": "C3_model_engine_and_self_hosted_inference",
   "completed_in_this_branch": [
     "Created isolated roadmap/tiger-cloud-foundation branch",
@@ -87,11 +87,10 @@
     "Model weights and live self-hosted inference remain unconfigured; no free unlimited compute is assumed"
   ],
   "next_actions": [
-    "Verify C3 model registry CI run 48492343698; repair any remaining failures",
-    "Document the persistent model registry API and the no-live-model limitation",
-    "Choose a license-compatible small quantized model only after a permitted host's RAM, VRAM, CPU, disk and free-tier limits are measured",
-    "Run real prompt and coding smoke tests through TIGER's endpoint on an isolated host",
-    "Connect verified self-hosted inference to the planner only after live smoke tests pass"
+    "Create and validate an isolated self-hosted model stack with no public model-server port and explicit CPU/RAM limits",
+    "Require a locally supplied, license-checked model file and immutable model-server image digest; do not auto-download weights",
+    "Only after host capacity and free-tier terms are verified, run a real prompt and coding smoke test through TIGER's endpoint",
+    "Connect verified self-hosted inference to the planner after live smoke tests; keep paid compute disabled without explicit approval"
   ],
   "safety_policy": {
     "no_direct_main_push": true,
@@ -170,8 +169,10 @@
     "latest_c3_ci_run_ids": [
       48492343698
     ],
-    "latest_c3_ci_conclusion": "in_progress",
+    "latest_c3_ci_conclusion": "success",
     "model_artifact_download": "library_implemented_not_deployed",
-    "coding_evaluation": "static_ast_only_no_generated_code_execution"
+    "coding_evaluation": "static_ast_only_no_generated_code_execution",
+    "latest_c3_test_count": 70,
+    "latest_c3_warning_count": 1
   }
 }
