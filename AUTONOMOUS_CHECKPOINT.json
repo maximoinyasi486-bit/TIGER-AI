@@ -224,6 +224,11 @@
     "latest_c3_model_activation_ci_run_id": 48503205253,
     "latest_c3_model_activation_ci_url": "https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48503205253",
     "latest_c3_model_activation_ci_conclusion": "success",
-    "latest_c3_model_activation_test_count": 88
+    "latest_c3_model_activation_test_count": 88,
+    "model_hardware_budget_gate": "implemented_ci_passed",
+    "latest_c3_resource_budget_ci_run_id": 48503681608,
+    "latest_c3_resource_budget_ci_url": "https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48503681608",
+    "latest_c3_resource_budget_ci_conclusion": "success",
+    "latest_c3_resource_budget_test_count": 90
   }
 }
