@@ -230,3 +230,26 @@ Node registration and heartbeat currently use tenant operator credentials. A pro
 node agent must use per-node credentials/mTLS, signed hardware reports, replay protection,
 automated stale-node alerts and safe draining/eviction. Reported hardware values are
 inventory claims, not independently verified measurements or proof of a live GPU host.
+
+
+### Tenant-authenticated object storage API
+
+Configure `TIGER_CLOUD_OBJECT_BUCKET` and optional S3-compatible endpoint/region/credential
+variables (`TIGER_CLOUD_OBJECT_ENDPOINT_URL`, `TIGER_CLOUD_OBJECT_REGION`,
+`TIGER_CLOUD_OBJECT_ACCESS_KEY_ID`, `TIGER_CLOUD_OBJECT_SECRET_ACCESS_KEY`). The API
+then exposes:
+
+- `PUT /api/v1/objects/{object_name}?revision={immutable_revision}` — streams the raw
+  request body to a temporary file, then uploads with single-request or multipart S3
+  storage. Operator role required.
+- `GET /api/v1/objects/{object_name}?revision={immutable_revision}` — streams a
+  downloaded object only after tenant/revision metadata and SHA-256 have been verified.
+  Reader role required.
+- `DELETE /api/v1/objects/{object_name}?revision={immutable_revision}` — removes a
+  revision. Admin/owner role required.
+
+All object keys are derived from the authenticated tenant, not a client-supplied tenant
+parameter. If the bucket is not configured, these endpoints return HTTP 503. Upload
+size is bounded by `TIGER_CLOUD_MAX_OBJECT_BYTES` (default 50 GiB). Production still
+requires a real bucket, least-privilege IAM/bucket policies, encryption/key management,
+lifecycle/retention, network retry/resume and live durability testing.
