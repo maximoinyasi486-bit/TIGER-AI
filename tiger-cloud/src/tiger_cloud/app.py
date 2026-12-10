@@ -125,10 +125,10 @@ def infer_stream(payload: InferenceRequest, tenant_id: str = Depends(require_ten
     def events():
         try:
             for delta in model_runtime.generate_stream(payload):
-                yield f"data: {json.dumps({'text': delta}, ensure_ascii=False)}\\n\\n"
-            yield "data: [DONE]\\n\\n"
+                yield f"data: {json.dumps({'text': delta}, ensure_ascii=False)}\n\n"
+            yield "data: [DONE]\n\n"
         except ModelRuntimeError:
-            yield 'event: error\\ndata: {"detail":"Model streaming failed"}\\n\\n'
+            yield 'event: error\ndata: {"detail":"Model streaming failed"}\n\n'
 
     return StreamingResponse(
         events(), media_type="text/event-stream",
