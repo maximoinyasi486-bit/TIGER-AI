@@ -169,6 +169,8 @@ async def test_ollama_create_model_redacts_runtime_failure():
 
 def test_ollama_create_model_rejects_unsafe_name_and_path():
     runtime = OllamaRuntime("http://127.0.0.1:11434")
+    import asyncio
     with pytest.raises(ValueError, match="name"):
-        import asyncio
         asyncio.run(runtime.create_model("../other-tenant", "/var/lib/models/model.gguf"))
+    with pytest.raises(ValueError, match="path"):
+        asyncio.run(runtime.create_model("tiger-safe", "/var/lib/models/../tenant-b/model.gguf"))
