@@ -120,3 +120,22 @@ The restore verifier requires PostgreSQL client tools and the dedicated backup c
 - Run migrations with a dedicated schema-owner credential. The runtime application role must not own tables, be a superuser, or have `BYPASSRLS`. Grant it `SELECT`, `INSERT`, and `UPDATE` on service/deployment tables and only `SELECT`/`INSERT` on audit events; do not grant `DELETE`, `TRUNCATE`, DDL, or trigger-management privileges. The application role is still trusted to set its tenant context correctly; custom PostgreSQL settings are not cryptographically bound to the bearer token, so keep database credentials private and use parameterized SQL.
 - Audit access is tenant-scoped and read-only through the API; PostgreSQL triggers reject row updates/deletes. The runtime DB role should not own the audit table and must not receive truncate/DDL privileges. External immutable retention is not configured.
 - Rate limiting, resource quotas, deployment scheduling/execution, model runtime orchestration, backup/restore drills and production deployment remain incomplete.
+
+## C3 model runtime (first adapter)
+
+The model engine is provider-neutral. The initial adapter speaks to an already-running, operator-managed Ollama service over a private HTTP(S) endpoint. It does not download weights, start arbitrary model processes, or bundle model weights into the API container.
+
+Set:
+- `TIGER_CLOUD_OLLAMA_URL` to the private Ollama URL (unset disables inference routes).
+- `TIGER_CLOUD_MODEL_TIMEOUT_SECONDS` to a bounded request timeout (1–180 seconds).
+
+Authenticated endpoints:
+- `POST /api/v1/models/generate` — bounded generation request and normalized usage result.
+- `POST /api/v1/models/stream` — Server-Sent Events response; client disconnect cancels the upstream request.
+
+Example request body:
+```json
+{"model":"qwen-coder","prompt":"Write a Python function to add two numbers.","temperature":0.2,"max_tokens":256}
+```
+
+Model manifests require a pinned revision, explicit license, format, SHA-256 checksum, context length, runtime and estimated RAM/VRAM. These are declarations, not proof that the model artifact was downloaded or verified. Before enabling a model, independently verify its upstream license and checksum, then measure peak RAM, VRAM, disk use, cold-start and tokens/second on the actual host. Start with a small quantized model; do not assume a free CPU web host can run a large model. The inference adapter is CI-tested with a deterministic mock transport; no live Ollama host or live inference is claimed.
