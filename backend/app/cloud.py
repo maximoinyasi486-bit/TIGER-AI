@@ -182,7 +182,7 @@ async def create_model_deployment(payload: ModelDeploymentCreate,user: UserRecor
 async def database_status(user: UserRecord = Depends(require_active_user)):
     _init()
     postgres=bool(_database_url())
-    return {"engine":"sqlite","runtime_engine":"sqlite","postgres_target_configured":postgres,"postgres_connectivity":_postgres_connectivity(),"configured":postgres,"production_ready":False,"note":"SQLiteTaskStore and cloud control-plane remain the active runtime stores. PostgreSQL native stores, migration/cutover and restore verification are still required."}
+    return {"engine":"sqlite","runtime_engine":"sqlite","postgres_target_configured":postgres,"postgres_connectivity":_postgres_connectivity(),"connectivity":_postgres_connectivity(),"configured":postgres,"production_ready":False,"note":"SQLiteTaskStore and cloud control-plane remain the active runtime stores. PostgreSQL native stores, migration/cutover and restore verification are still required."}
 @router.get("/storage/status")
 async def storage_status(user: UserRecord = Depends(require_active_user)):
     _init()
