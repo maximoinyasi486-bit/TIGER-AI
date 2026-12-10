@@ -33,7 +33,7 @@ def _db_path() -> str:
     base = os.getenv("TIGER_AI_DATABASE_PATH", "data/tiger_ai.sqlite3")
     return str(Path(base).with_name("tiger_cloud_control.sqlite3"))
 def _connect():
-    postgres_url = (os.getenv("TIGER_CLOUD_POSTGRES_URL") or os.getenv("TIGER_CLOUD_DATABASE_URL") or "").strip()
+    postgres_url = _database_url()
     if postgres_url:
         return connect_database(postgres_url)
     return connect_database(_db_path())
@@ -134,13 +134,15 @@ async def cloud_status(request: Request, user: UserRecord = Depends(require_acti
     model_configured = bool(os.getenv("TIGER_AI_MODEL_BASE_URL","").strip() and os.getenv("TIGER_AI_MODEL_NAME","").strip())
     postgres = bool(_database_url())
     postgres_connectivity = _postgres_connectivity()
+    task_postgres = bool(os.getenv("TIGER_AI_POSTGRES_URL", "").strip())
+    runtime_database_engine = "postgresql" if task_postgres and postgres else ("mixed" if task_postgres or postgres else "sqlite")
     s3 = _object_storage_configured()
     active_workers = sum(1 for w in workers if w["status"]=="online" and w["last_seen"] and datetime.fromisoformat(w["last_seen"]) > datetime.now(timezone.utc)-timedelta(seconds=90))
     return {
       "control_plane":{"status":"online","version":"0.2.0"},
       "compute":{"status":"online" if active_workers else "not_connected","registered_workers":len(workers),"online_workers":active_workers,"gpu_inventory":[]},
       "models":{"status":"configured" if model_configured else "not_configured","runtime":"openai_compatible" if model_configured else None,"model_id":os.getenv("TIGER_AI_MODEL_NAME") if model_configured else None,"deployments":len(deployments),"running_deployments":sum(x["status"]=="running" for x in deployments)},
-      "database":{"status":"sqlite_runtime","engine":"sqlite","runtime_engine":"sqlite","postgres_target_configured":postgres,"postgres_connectivity":postgres_connectivity,"note":"The application control plane still runs on SQLite; a reachable PostgreSQL target is not a runtime cutover." if postgres else "SQLite control-plane metadata; PostgreSQL target is not configured."},
+      "database":{"status":"postgresql_runtime" if runtime_database_engine == "postgresql" else ("mixed_runtime" if runtime_database_engine == "mixed" else "sqlite_runtime"),"engine":runtime_database_engine,"runtime_engine":runtime_database_engine,"postgres_target_configured":postgres,"postgres_connectivity":postgres_connectivity,"note":"Task and control-plane stores use PostgreSQL." if runtime_database_engine == "postgresql" else ("Only one runtime store is configured for PostgreSQL; configure both TIGER_AI_POSTGRES_URL and TIGER_CLOUD_POSTGRES_URL." if runtime_database_engine == "mixed" else "SQLite runtime is active; PostgreSQL URLs are not configured.")},
       "storage":{"status":"configured" if s3 else "local_only","provider":"s3_compatible" if s3 else "local_workspace","object_storage_connectivity":_object_storage_connectivity()},
       "services":{"api":"online","gpu_registry":"online","gpu_scheduler":"not_implemented","model_deployer":"registry_only","database_manager":"not_implemented","storage_manager":"configured" if s3 else "not_configured"},
     }
@@ -197,7 +199,9 @@ async def database_status(user: UserRecord = Depends(require_active_user)):
     _init()
     postgres=bool(_database_url())
     connectivity=_postgres_connectivity()
-    return {"engine":"sqlite","runtime_engine":"sqlite","postgres_target_configured":postgres,"postgres_connectivity":connectivity,"connectivity":connectivity,"configured":postgres,"production_ready":False,"note":"SQLiteTaskStore and cloud control-plane remain the active runtime stores. PostgreSQL native stores, migration/cutover and restore verification are still required."}
+    task_postgres=bool(os.getenv("TIGER_AI_POSTGRES_URL", "").strip())
+    engine="postgresql" if task_postgres and postgres else ("mixed" if task_postgres or postgres else "sqlite")
+    return {"engine":engine,"runtime_engine":engine,"postgres_target_configured":postgres,"postgres_connectivity":connectivity,"connectivity":connectivity,"configured":postgres,"production_ready":False,"note":"PostgreSQL runtime is active for both stores; production_ready remains false until migration parity, backups and restore drill are verified." if engine == "postgresql" else ("Only one runtime store is configured for PostgreSQL; both task and cloud control stores must be configured." if engine == "mixed" else "SQLiteTaskStore and cloud control-plane are active; PostgreSQL runtime URLs are not configured.")}
 @router.get("/storage/status")
 async def storage_status(user: UserRecord = Depends(require_active_user)):
     _init()
