@@ -8,7 +8,8 @@ from tiger_cloud.registry import registry
 @pytest.fixture(autouse=True)
 def reset_registry(monkeypatch):
     registry._services.clear()
-    registry._deployments.clear()\n    registry._audit_events.clear()
+    registry._deployments.clear()
+    registry._audit_events.clear()
     monkeypatch.setenv("TIGER_CLOUD_API_TOKEN", "test-secret-token")
 
 
@@ -45,7 +46,10 @@ def test_register_service_and_create_deployment(client):
         headers=headers(),
     )
     assert response.status_code == 201
-    assert response.json()["state"] == "requested"\n    audit = client.get("/api/v1/audit-events", headers=headers())\n    assert audit.status_code == 200\n    assert [event["event_type"] for event in audit.json()] == ["deployment.created", "service.registered"]
+    assert response.json()["state"] == "requested"
+    audit = client.get("/api/v1/audit-events", headers=headers())
+    assert audit.status_code == 200
+    assert [event["event_type"] for event in audit.json()] == ["deployment.created", "service.registered"]
 
 
 def test_deployment_state_machine_rejects_skipped_transition(client):
