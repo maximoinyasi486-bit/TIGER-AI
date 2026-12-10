@@ -102,7 +102,25 @@ jobs:
           OLLAMA_CPU_LIMIT: "8"
         run: |
           docker compose --file compose.tiger-cloud-stack.yaml config --format json > "$RUNNER_TEMP/tiger-cloud-full-stack.json"
-          python -c 'import json,sys; c=json.load(open(sys.argv[1])); s=c["services"]; assert "tiger-db" in s and "api" in s and "model-runtime" in s and "host-agent" in s; assert s["host-agent"]["entrypoint"] == ["python", "-m", "tiger_cloud.host_agent"]; assert s["host-agent"]["deploy"]["resources"]["reservations"]["devices"][0]["capabilities"] == ["gpu"]; assert not s["tiger-db"].get("ports"); assert s["model-runtime"]["deploy"]["resources"]["reservations"]["devices"][0]["capabilities"] == ["gpu"]; assert "tiger_cloud_postgres_data" in [v["source"] for v in s["tiger-db"]["volumes"]]; assert "tiger_cloud_ollama_models" in [v["source"] for v in s["model-runtime"]["volumes"]]' "$RUNNER_TEMP/tiger-cloud-full-stack.json"
+          python - <<'PY'
+          import json, os
+          path = os.path.join(os.environ["RUNNER_TEMP"], "tiger-cloud-full-stack.json")
+          config = json.load(open(path, encoding="utf-8"))
+          services = config["services"]
+          checks = {
+              "required services": all(name in services for name in ("tiger-db", "api", "model-runtime", "host-agent")),
+              "host-agent entrypoint": services.get("host-agent", {}).get("entrypoint") == ["python", "-m", "tiger_cloud.host_agent"],
+              "host-agent NVIDIA GPU": services.get("host-agent", {}).get("deploy", {}).get("resources", {}).get("reservations", {}).get("devices", [{}])[0].get("capabilities") == ["gpu"],
+              "database not publicly published": not services.get("tiger-db", {}).get("ports"),
+              "model-runtime NVIDIA GPU": services.get("model-runtime", {}).get("deploy", {}).get("resources", {}).get("reservations", {}).get("devices", [{}])[0].get("capabilities") == ["gpu"],
+              "database persistent volume": "tiger_cloud_postgres_data" in [v["source"] for v in services.get("tiger-db", {}).get("volumes", [])],
+              "model weights persistent volume": "tiger_cloud_ollama_models" in [v["source"] for v in services.get("model-runtime", {}).get("volumes", [])],
+          }
+          for name, passed in checks.items():
+              print(f"{'PASS' if passed else 'FAIL'}: {name}")
+          if not all(checks.values()):
+              raise SystemExit(1)
+          PY
       - name: Validate isolated model-runtime Compose configuration
         env:
           TIGER_CLOUD_DATABASE_URL: postgresql+psycopg://tiger_cloud_app:ci-test-password@postgres:5432/tiger_cloud
