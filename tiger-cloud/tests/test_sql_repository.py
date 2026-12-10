@@ -20,7 +20,8 @@ def test_service_and_deployment_survive_repository_restart(repository, tmp_path)
     reopened = SqlAlchemyRepository(f"sqlite:///{tmp_path / 'cloud.db'}")
     try:
         assert reopened.list_services()[0].labels == {"tier": "control"}
-        assert reopened.get_deployment("d-1").revision == "abc"\n        assert [event.event_type for event in reopened.list_audit_events()] == ["deployment.created", "service.registered"]
+        assert reopened.get_deployment("d-1").revision == "abc"
+        assert [event.event_type for event in reopened.list_audit_events()] == ["deployment.created", "service.registered"]
     finally:
         reopened.close()
 
@@ -43,4 +44,8 @@ def test_sql_repository_enforces_lifecycle(repository):
     with pytest.raises(InvalidTransition):
         repository.transition("d-1", DeploymentState.HEALTHY)
     for state in [DeploymentState.VALIDATING, DeploymentState.BUILDING, DeploymentState.DEPLOYING, DeploymentState.HEALTHY]:
-        assert repository.transition("d-1", state).state is state\n    events = repository.list_audit_events()\n    assert len(events) == 6\n    assert events[0].event_type == "deployment.transitioned"\n    assert events[0].details == {"from": "deploying", "to": "healthy"}
+        assert repository.transition("d-1", state).state is state
+    events = repository.list_audit_events()
+    assert len(events) == 6
+    assert events[0].event_type == "deployment.transitioned"
+    assert events[0].details == {"from": "deploying", "to": "healthy"}
