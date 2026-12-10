@@ -226,10 +226,13 @@ class ModelArtifactStore:
 
     def __init__(
         self, root: str, *, allowed_hosts: set[str], max_artifact_bytes: int,
-        client: httpx.Client | None = None,
+        max_cache_bytes: int | None = None, client: httpx.Client | None = None,
     ) -> None:
         if max_artifact_bytes < 1:
             raise ValueError("max_artifact_bytes must be positive")
+        cache_limit = max_cache_bytes if max_cache_bytes is not None else max_artifact_bytes
+        if cache_limit < max_artifact_bytes:
+            raise ValueError("max_cache_bytes cannot be smaller than max_artifact_bytes")
         normalized = {host.lower().rstrip(".") for host in allowed_hosts}
         if not normalized or any(not host or "/" in host or ":" in host for host in normalized):
             raise ValueError("At least one valid exact download host is required")
@@ -237,6 +240,7 @@ class ModelArtifactStore:
         self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.allowed_hosts = normalized
         self.max_artifact_bytes = max_artifact_bytes
+        self.max_cache_bytes = cache_limit
         self._client = client
 
     @staticmethod
@@ -246,11 +250,15 @@ class ModelArtifactStore:
         return model_id
 
     def _validate_url(self, url: str) -> None:
-        parsed = urlsplit(url)
-        host = (parsed.hostname or "").lower().rstrip(".")
+        try:
+            parsed = urlsplit(url)
+            host = (parsed.hostname or "").lower().rstrip(".")
+            port = parsed.port
+        except ValueError:
+            raise ModelArtifactError("Model download URL is not permitted") from None
         if (
             parsed.scheme != "https" or host not in self.allowed_hosts
-            or parsed.username or parsed.password or parsed.port not in (None, 443)
+            or parsed.username or parsed.password or port not in (None, 443)
             or parsed.fragment
         ):
             raise ModelArtifactError("Model download URL is not permitted")
@@ -277,6 +285,12 @@ class ModelArtifactStore:
                 declared_length = response.headers.get("content-length")
                 if declared_length is not None and int(declared_length) > self.max_artifact_bytes:
                     raise ModelArtifactError("Model artifact exceeds configured size limit")
+                cached_bytes = sum(
+                    item.stat().st_size for item in self.root.glob("*.model")
+                    if item.is_file() and not item.is_symlink()
+                )
+                if cached_bytes + self.max_artifact_bytes > self.max_cache_bytes:
+                    raise ModelArtifactError("Model cache quota would be exceeded")
                 if shutil.disk_usage(self.root).free < self.max_artifact_bytes:
                     raise ModelArtifactError("Insufficient free disk space for configured artifact limit")
                 digest = hashlib.sha256()
@@ -296,7 +310,8 @@ class ModelArtifactStore:
             if digest.hexdigest() != expected_sha256.lower():
                 raise ModelArtifactError("Model artifact checksum verification failed")
             os.chmod(temporary_path, 0o600)
-            os.replace(temporary_path, destination)
+            os.link(temporary_path, destination)
+            temporary_path.unlink()
             temporary_path = None
             return destination
         except ModelArtifactError:
