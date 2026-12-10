@@ -411,3 +411,21 @@ This roadmap extends the existing TIGER AI Manus/Codex plan. It does not mark ex
 
 ## Global definition of done
 A phase is complete only when implementation, unit/integration/security tests, documentation, live evidence where applicable, resource measurements, and checkpoint updates agree. A green mocked test suite does not prove live deployment or real inference. main is protected until the user authorizes a merge after review.
+
+
+## Monorepo structure decision — independent TIGER CLOUD project
+
+TIGER AI and TIGER CLOUD live in one Git repository but are separate projects with independent build/test/deploy boundaries.
+
+- `backend/`, `tiger-ai/` and existing agent modules remain TIGER AI product code.
+- `tiger-cloud/` is the independent TIGER CLOUD Python project, with its own `pyproject.toml`, `src/tiger_cloud/`, `tests/`, `Dockerfile`, and configuration.
+- Cross-project communication uses versioned HTTP APIs and service authentication; no imports of internal modules across project boundaries.
+- Each project can be built and deployed independently. Shared repository-level CI may orchestrate both, but project-specific test commands remain isolated.
+- TIGER CLOUD's first scaffold exposes health/version endpoints and typed domain contracts only. Its registry is not yet persistent, and no real deployment orchestration or model serving is claimed.
+- Future model runtime, database, scheduler and sandbox services remain separately isolated components, not bundled into the public control-plane process.
+
+Recommended build context from repository root:
+`docker build -f tiger-cloud/Dockerfile -t tiger-cloud:dev .`
+
+Local development:
+`cd tiger-cloud && pip install -e '.[dev]' && uvicorn tiger_cloud.app:app --reload --port 8001`
