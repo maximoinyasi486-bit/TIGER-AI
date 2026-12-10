@@ -1,0 +1,36 @@
+\set ON_ERROR_STOP on
+\getenv app_password TIGER_CLOUD_APP_DB_PASSWORD
+\if :{?app_password}
+\else
+\echo 'TIGER_CLOUD_APP_DB_PASSWORD must be set in the environment'
+\quit 3
+\endif
+
+-- Run this once as a database administrator after applying Alembic migrations.
+-- The API role is deliberately not an owner, superuser, or BYPASSRLS role.
+SELECT NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'tiger_cloud_owner') AS owner_missing \gset
+\if :owner_missing
+CREATE ROLE tiger_cloud_owner NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
+\endif
+
+SELECT NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'tiger_cloud_app') AS app_missing \gset
+\if :app_missing
+CREATE ROLE tiger_cloud_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
+\endif
+ALTER ROLE tiger_cloud_app PASSWORD :'app_password';
+
+SELECT current_database() AS db_name \gset
+GRANT CONNECT ON DATABASE :"db_name" TO tiger_cloud_app;
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+GRANT USAGE, CREATE ON SCHEMA public TO tiger_cloud_owner;
+GRANT USAGE ON SCHEMA public TO tiger_cloud_app;
+
+ALTER TABLE cloud_services OWNER TO tiger_cloud_owner;
+ALTER TABLE cloud_deployments OWNER TO tiger_cloud_owner;
+ALTER TABLE cloud_audit_events OWNER TO tiger_cloud_owner;
+ALTER FUNCTION tiger_cloud_reject_audit_mutation() OWNER TO tiger_cloud_owner;
+
+REVOKE ALL ON TABLE cloud_services, cloud_deployments, cloud_audit_events FROM PUBLIC;
+GRANT SELECT, INSERT ON TABLE cloud_services TO tiger_cloud_app;
+GRANT SELECT, INSERT, UPDATE ON TABLE cloud_deployments TO tiger_cloud_app;
+GRANT SELECT, INSERT ON TABLE cloud_audit_events TO tiger_cloud_app;
