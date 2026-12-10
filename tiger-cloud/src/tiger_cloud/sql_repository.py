@@ -252,6 +252,12 @@ class SqlAlchemyRepository:
             Base.metadata.create_all(self.engine)
 
     @staticmethod
+    def _as_utc(value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc)
+
+    @staticmethod
     def _set_tenant(session, tenant_id: str) -> None:
         # PostgreSQL RLS policies read this transaction-local value. Explicit
         # tenant predicates remain in place as defense in depth and for SQLite.
@@ -528,7 +534,7 @@ class SqlAlchemyRepository:
             ).with_for_update())
             if existing is not None:
                 expiry = existing.expires_at
-                if expiry is not None and expiry <= now:
+                if expiry is not None and self._as_utc(expiry) <= self._as_utc(now):
                     existing.status = "expired"
                     existing.released_at = now
                     session.flush()
@@ -561,7 +567,7 @@ class SqlAlchemyRepository:
             ).with_for_update()).all()
             active_reservations = []
             for row in reservations:
-                if row.expires_at is not None and row.expires_at <= now:
+                if row.expires_at is not None and self._as_utc(row.expires_at) <= self._as_utc(now):
                     row.status = "expired"
                     row.released_at = now
                 else:
