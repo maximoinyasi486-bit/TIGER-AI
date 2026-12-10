@@ -640,3 +640,11 @@ Branch: `implementation/c1-c2-control-plane-storage` (based on `architecture/tig
 - [x] Added tenant-scoped object deletion with admin/owner authorization.
 - [x] Added tests for tenant boundary, upload/download/delete, streaming file integrity and corrupted download cleanup.
 - [ ] No live S3/MinIO bucket is configured or provisioned; production IAM, encryption, lifecycle, network retry/resume and durability proof remain external acceptance gates.
+
+
+### C2 backup retention increment
+
+- [x] Added tenant-prefix-scoped backup retention listing with pagination.
+- [x] Retention defaults to dry-run; deletion requires explicit `confirm_delete=True`.
+- [x] Added tests for tenant isolation, dry-run behavior, explicit deletion and invalid retention settings.
+- [ ] Production scheduler, protected backup credentials, alerts, retention policy approval and isolated restore drills remain outstanding.
