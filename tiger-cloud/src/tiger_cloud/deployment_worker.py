@@ -126,6 +126,34 @@ class DeploymentWorker:
         )
 
 
+    def serve(
+        self,
+        stop_event: threading.Event,
+        *,
+        idle_interval_seconds: float = 2.0,
+    ) -> int:
+        """Poll until stopped; return the number of jobs completed/acknowledged.
+
+        Database/queue errors are logged and retried after a bounded wait. A
+        running executor is not forcibly interrupted by this loop; the injected
+        executor must enforce its own deadline and cancellation boundary.
+        """
+        if not 0.1 <= idle_interval_seconds <= 60:
+            raise ValueError("idle_interval_seconds must be between 0.1 and 60")
+        completed = 0
+        while not stop_event.is_set():
+            try:
+                result = self.run_once()
+                if result is not None:
+                    completed += 1
+                    continue
+            except Exception:
+                logger.exception("deployment worker poll failed; retrying")
+            stop_event.wait(idle_interval_seconds)
+        logger.info("deployment worker %s stopped after %s acknowledged job(s)", self.worker_id, completed)
+        return completed
+
+
 def main() -> None:
     """Fail closed until a dedicated sandboxed executor is configured."""
     if not os.getenv("TIGER_CLOUD_DEPLOYMENT_EXECUTOR_MODULE"):
