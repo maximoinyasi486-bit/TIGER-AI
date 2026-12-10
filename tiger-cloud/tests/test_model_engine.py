@@ -322,3 +322,17 @@ def test_resource_telemetry_does_not_invent_gpu_or_memory_values(tmp_path, monke
     assert resources.ram_available_mb >= 0
     assert resources.gpu_detected is False
     assert resources.vram_available_mb is None
+
+
+def test_model_selection_uses_measured_host_ram_and_unknown_vram_as_zero():
+    from tiger_cloud.model_engine import HostResources, select_models_for_host
+
+    resources = HostResources(
+        cpu_count=2, ram_total_mb=4096, ram_available_mb=1536,
+        disk_free_mb=10000, gpu_detected=False,
+    )
+    selected = select_models_for_host(
+        [manifest("small", 1024), manifest("too-large", 2048), manifest("gpu", 512, 512)],
+        resources, capability="coding",
+    )
+    assert [item.model_id for item in selected] == ["small"]
