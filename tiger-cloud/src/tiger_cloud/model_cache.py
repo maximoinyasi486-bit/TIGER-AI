@@ -55,7 +55,11 @@ class ModelArtifactCache:
         path = self._path(manifest)
         if not path.is_file():
             return None
-        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        hasher = hashlib.sha256()
+        with path.open("rb") as cached_stream:
+            for chunk in iter(lambda: cached_stream.read(1024 * 1024), b""):
+                hasher.update(chunk)
+        digest = hasher.hexdigest()
         if digest != manifest.checksum_sha256:
             path.unlink(missing_ok=True)
             raise ModelArtifactError("cached model artifact checksum mismatch")
@@ -66,7 +70,7 @@ class ModelArtifactCache:
             raise ModelArtifactError("model manifest has no artifact source URL")
         source_url = str(manifest.source_url)
         parsed = urlsplit(source_url)
-        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
             raise ModelArtifactError("model artifacts must be downloaded from credential-free HTTPS URLs")
         if manifest.artifact_size_bytes and manifest.artifact_size_bytes > self.max_artifact_bytes:
             raise ModelArtifactError("model artifact exceeds the configured per-artifact quota")
