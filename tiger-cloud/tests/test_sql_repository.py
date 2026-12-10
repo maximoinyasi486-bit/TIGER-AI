@@ -128,3 +128,9 @@ def test_tenant_storage_usage_reservations_are_durable_and_isolated(repository, 
         assert reopened.get_storage_usage(tenant_id="tenant-b") == 10
     finally:
         reopened.close()
+
+
+def test_storage_object_lock_context_is_tenant_scoped(repository):
+    with repository.storage_object_lock(tenant_id="tenant-a", object_key="docs/a.bin"):
+        assert repository.get_storage_usage(tenant_id="tenant-a") == 0
+    assert repository.get_storage_usage(tenant_id="tenant-b") == 0
