@@ -122,3 +122,12 @@ Production readiness still requires a scheduler, retention policy, separate back
 credentials, bucket versioning/object lock where required, encryption-key management,
 restore drills against an isolated PostgreSQL instance, RPO/RTO measurements, alerting,
 and proof of backups surviving infrastructure loss.
+
+
+### Bearer token rotation
+
+Set `TIGER_CLOUD_API_TOKEN` to the new long random secret. During a planned rotation,
+set `TIGER_CLOUD_API_PREVIOUS_TOKENS` to a JSON array of still-valid previous secrets,
+for example `["old-secret"]`. Deploy clients with the new token, then remove the old
+secret from the previous-token list. Invalid rotation configuration fails closed.
+Keep both variables in a secret manager; never commit actual values.
