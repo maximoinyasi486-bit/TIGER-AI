@@ -64,6 +64,19 @@ def test_tenant_can_reserve_list_and_release_model_capacity(client):
     assert reserved.status_code == 201
     reservation_id = reserved.json()["reservation_id"]
     assert reserved.json()["node_id"] == "gpu-node-a"
+    assert reserved.json()["expires_at"] is not None
+    renewed = client.post(
+        f"/api/v1/model-hosts/reservations/{reservation_id}/renew",
+        headers=auth(),
+    )
+    assert renewed.status_code == 200
+    assert renewed.json()["renewed"] is True
+    assert renewed.json()["expires_at"] is not None
+    denied_renewal = client.post(
+        f"/api/v1/model-hosts/reservations/{reservation_id}/renew",
+        headers=auth("tenant-b-token"),
+    )
+    assert denied_renewal.status_code == 404
     own = client.get("/api/v1/model-hosts/reservations", headers=auth())
     other = client.get("/api/v1/model-hosts/reservations", headers=auth("tenant-b-token"))
     assert len(own.json()) == 1
