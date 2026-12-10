@@ -560,3 +560,64 @@ Migration must be service-by-service. Do not remove the old deployment before th
 - [ ] CI, security checks, operational runbooks and recovery evidence are attached to a reviewable PR.
 
 These are target requirements and pending acceptance gates until implementation and evidence are recorded in PROGRESS.md. Do not mark them complete based on documentation alone.
+
+
+---
+
+# C1–C14 100% completion policy (mandatory)
+
+**Directive:** TIGER CLOUD is not considered complete until **every phase C1, C2, … C14 independently reaches 100%**. Work must proceed in dependency order, while safe independent work may be parallelized. Do not stop at a percentage target, a scaffold, a mock, a passing unit-test suite, or a documentation-only milestone. Do not mark a checkbox complete until its implementation and evidence exist.
+
+## How phase percentages are calculated
+
+For each phase, convert every checklist item and every exit-gate assertion into a separately verifiable acceptance criterion. Record each criterion in PROGRESS.md with: status (not_started, in_progress, verified, or blocked), implementation/file or deployment reference, exact test/CI run or live evidence, date, and any limitation. Calculate progress as:
+
+**Phase progress = verified acceptance criteria ÷ total acceptance criteria × 100.**
+
+- A criterion counts only when its implementation is present and its required tests/evidence pass.
+- A mock, stub, placeholder, TODO, unexecuted test, documentation statement, or unverified external service counts as **0** for that criterion.
+- If an exit-gate requirement is not met, the phase cannot be called complete even if a simple checklist average appears to be 100%; add the missing gate as an acceptance criterion and recalculate.
+- Blocked work remains incomplete. Record the exact external dependency (for example, approved remote hardware, GPU, domain, credentials or user authorization) and continue all safe work that does not depend on it. Never bypass the blocker or incur a charge.
+- Re-run relevant regression tests after changes. A later regression reopens the affected criterion and phase.
+- Report percentages as evidence-backed estimates only; never fabricate precision or claim background work continues when no execution is running.
+
+## Universal definition of 100% for every C phase
+
+A phase reaches 100% only when all of the following apply in addition to its specific exit gate:
+1. All phase checklist items are implemented; no TODO/stub/mock is being counted as production functionality.
+2. Unit, integration, negative-path, failure-recovery and security tests appropriate to the phase pass in CI.
+3. Required live tests are performed on the actual target environment; mocked/local-only results are clearly distinguished from live evidence.
+4. Authentication, authorization, tenant boundaries, secret handling and resource limits are tested wherever relevant.
+5. Restart, persistence, rollback, backup/restore and failure behavior are verified wherever relevant.
+6. Resource measurements and operational limits are recorded; no unsupported capacity or free/unlimited hosting claims are made.
+7. Documentation, runbooks, configuration examples and PROGRESS.md match the actual implementation.
+8. A reviewable PR contains the implementation, tests and evidence. Protected main is not changed without the user's authorization.
+
+## Phase-by-phase completion gates
+
+The existing C1–C14 checklists above remain the required implementation scope. Use these explicit final gates to prevent partial work being reported as complete:
+
+| Phase | Required proof before 100% |
+|---|---|
+| C1 Cloud control plane | Authenticated service registration and heartbeat; valid/invalid deployment state transitions; tenant isolation; quota/admission and scheduling enforcement; audit/config validation; timeout and recovery integration tests. |
+| C2 Persistent data/storage | PostgreSQL migrations and production repository; object storage; tenant-isolation/integrity tests; restart persistence; automated backup and successful clean-target restore. |
+| C3 Model engine | Verified model license/provenance/revision/checksum; persistent cache and quota controls; compatible runtime on measured hardware; real prompt and coding smoke test through TIGER-owned endpoint; latency and RAM/VRAM measurements. |
+| C4 Agent integration | Real self-hosted inference connected to planner/synthesis; validated structured outputs; budgets and cancellation; no silent paid-provider fallback; end-to-end task evidence and evaluation results. |
+| C5 Codex sandbox | Least-privilege GitHub auth; disposable isolated workspace; CPU/RAM/disk/time/network limits; real branch edit, tests and diff; reviewable PR; proof main was untouched. |
+| C6 Deployment/operations | Reproducible images/manifests; isolated builds; readiness/health probes; logs/metrics; staged rollout and rollback; restart/recovery tests; explicit cost guardrails. |
+| C7 Studio | Dashboard for cloud, projects, tasks, models, approvals and resources; Android 4GB usability, accessibility, reconnect and low-bandwidth tests; all heavy compute remains remote. |
+| C8 Production hardening | Threat model and security review; dependency/container/secret scans; tenant and sandbox regression tests; load tests on measured hardware; model license review; release and rollback evidence. |
+| C9 Remote node | A real approved remote node securely registers; authenticated inventory verifies CPU/RAM/disk/GPU/VRAM/network; admission, quotas and hard limits are exercised. No billable node without approval. |
+| C10 App hosting | A real sample frontend and API build in isolated workers, deploy as separate services, become reachable over HTTPS through TIGER routing, and pass restart, release-history and rollback tests. |
+| C11 Production storage | Production PostgreSQL and persistent object/file storage; encryption and tenant boundaries; artifacts/data survive container replacement, redeploy and node restart; scheduled backup and clean restore drill pass. |
+| C12 Model fleet | At least one permitted model is downloaded and verified, stored persistently, served by an isolated worker and used for live chat plus repeatable coding evaluation; gateway auth/streaming/cancellation/quotas and no-paid-inference test pass. |
+| C13 Render migration | Every frontend/API/worker/database/file/model dependency is inventoried and migrated; end-to-end Android use, persistence, TLS, backup, rollback and live inference pass; Render is retired only after all gates and user approval. |
+| C14 Operations/security | Monitoring/alerts/logs/audit/RBAC/secrets/TLS/rate limits/network isolation; security scans; backup and disaster-recovery drills; rollback/load tests; measured service limits and production-readiness review. |
+
+## Required execution and reporting loop
+
+For each phase: inspect the current repository and deployed state → select the next unmet criterion → implement the smallest complete change → add positive and negative tests → run targeted tests and full relevant CI → inspect failures and fix them → run required live verification when infrastructure is available → record exact evidence in PROGRESS.md → update the checklist and percentage → proceed to the next unmet criterion. Repeat until C1–C14 are each independently 100%.
+
+At every checkpoint, report: per-phase percentage, verified criteria/total, exact passing test or deployment references, remaining blockers, and whether evidence is local, CI, staging or production. Never represent a CI pass as proof of production deployment. Never claim all C1–C14 are complete while any required live gate is blocked or unverified.
+
+**External prerequisites are real gates:** code cannot create remote CPU/RAM/GPU/VRAM, storage, bandwidth, power, domains or uptime. If a phase requires hardware or a billable service, prepare and test the software path first, record the blocker, and wait for explicit approval before provisioning. Keep the Android phone as a thin client only.
