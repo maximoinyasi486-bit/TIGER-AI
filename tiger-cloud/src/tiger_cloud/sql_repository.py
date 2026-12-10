@@ -10,6 +10,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
 from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, ModelRegistryRecord, ServiceRecord
 from tiger_cloud.registry import InvalidTransition
+from tiger_cloud.host_capacity import HostCapacityReport
 
 
 class Base(DeclarativeBase):
@@ -184,6 +185,22 @@ class ModelRow(Base):
     required_vram_mb: Mapped[int | None] = mapped_column(Integer)
     capabilities: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="registered")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ModelHostRow(Base):
+    __tablename__ = "cloud_model_hosts"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "node_id", name="uq_cloud_model_hosts_tenant_node"),
+    )
+
+    host_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    node_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    credential_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="pending")
+    capacity_report: Mapped[dict | None] = mapped_column(JSON)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
@@ -390,6 +407,65 @@ class SqlAlchemyRepository:
             row.status = model.status
             session.flush()
         return model
+
+    def register_model_host(
+        self, *, host_id: str, tenant_id: str, node_id: str,
+        credential_hash: str, created_at: datetime,
+    ) -> None:
+        """Persist a host credential digest under one tenant; plaintext is never stored."""
+        try:
+            with self.sessions.begin() as session:
+                self._set_tenant(session, tenant_id)
+                session.add(ModelHostRow(
+                    host_id=host_id, tenant_id=tenant_id, node_id=node_id,
+                    credential_hash=credential_hash, status="pending",
+                    created_at=created_at,
+                ))
+                session.flush()
+        except IntegrityError as exc:
+            raise ValueError("host already registered or credential already assigned") from exc
+
+    def record_model_host_heartbeat(
+        self, *, credential_hash: str, report: HostCapacityReport,
+    ) -> bool:
+        """Accept a heartbeat only for an active credential and its bound node."""
+        with self.sessions.begin() as session:
+            row = session.scalar(select(ModelHostRow).where(
+                ModelHostRow.credential_hash == credential_hash,
+                ModelHostRow.status == "active",
+            ).with_for_update())
+            if row is None or row.node_id != report.node_id:
+                return False
+            self._set_tenant(session, row.tenant_id)
+            row.capacity_report = report.model_dump(mode="json")
+            row.last_seen_at = report.observed_at
+            session.flush()
+            return True
+
+    def activate_model_host(self, *, host_id: str, tenant_id: str) -> bool:
+        with self.sessions.begin() as session:
+            self._set_tenant(session, tenant_id)
+            row = session.scalar(select(ModelHostRow).where(
+                ModelHostRow.host_id == host_id,
+                ModelHostRow.tenant_id == tenant_id,
+            ).with_for_update())
+            if row is None:
+                return False
+            row.status = "active"
+            session.flush()
+            return True
+
+    def list_model_hosts(self, *, tenant_id: str) -> list[dict]:
+        with self.sessions() as session:
+            self._set_tenant(session, tenant_id)
+            rows = session.scalars(select(ModelHostRow).where(
+                ModelHostRow.tenant_id == tenant_id,
+            ).order_by(ModelHostRow.created_at, ModelHostRow.host_id)).all()
+            return [{
+                "host_id": row.host_id, "node_id": row.node_id,
+                "status": row.status, "capacity_report": row.capacity_report,
+                "last_seen_at": row.last_seen_at,
+            } for row in rows]
 
     def close(self) -> None:
         self.engine.dispose()
