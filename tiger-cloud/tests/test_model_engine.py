@@ -44,7 +44,7 @@ def test_model_manifest_validates_checksum_and_resource_selection():
     assert select_compatible_model([large, small], resources, capability="code").model_id == "small"
     assert select_compatible_model([small], resources, capability="image") is None
     with pytest.raises(ValueError, match="hexadecimal"):
-        manifest(checksum_sha256="not-a-checksum")
+        manifest(checksum_sha256="g" * 64)
 
 
 def test_ollama_runtime_streams_content_and_health_without_leaking_errors():
