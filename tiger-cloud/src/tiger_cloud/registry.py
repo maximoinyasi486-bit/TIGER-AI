@@ -39,7 +39,8 @@ class InMemoryRegistry(CloudRepository):
             "event_type": event.event_type,
             "aggregate_type": event.aggregate_type,
             "aggregate_id": event.aggregate_id,
-            "occurred_at": event.occurred_at.isoformat(),
+            "occurred_at": (event.occurred_at.replace(tzinfo=timezone.utc) if event.occurred_at.tzinfo is None else event.occurred_at.astimezone(timezone.utc)).isoformat(),
+            "event_sequence": event.event_sequence,
             "details": event.details,
             "previous_hash": previous_hash,
         }
@@ -47,12 +48,14 @@ class InMemoryRegistry(CloudRepository):
         return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
     def _append_audit(self, event: AuditEventRecord) -> None:
-        previous = next(
-            (item.event_hash for item in reversed(self._audit_events) if item.tenant_id == event.tenant_id),
+        latest = next(
+            (item for item in reversed(self._audit_events) if item.tenant_id == event.tenant_id),
             None,
         )
+        previous = latest.event_hash if latest else None
+        sequence = (latest.event_sequence or 0) + 1 if latest else 1
+        event = event.model_copy(update={"previous_hash": previous, "event_sequence": sequence})
         self._audit_events.append(event.model_copy(update={
-            "previous_hash": previous,
             "event_hash": self._audit_hash(event, previous),
         }))
 
