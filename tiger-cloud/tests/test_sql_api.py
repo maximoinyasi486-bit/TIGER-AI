@@ -50,3 +50,23 @@ def test_sql_api_lists_deployments_with_tenant_scope(monkeypatch, tmp_path):
         assert other.json() == []
     finally:
         repository.close()
+
+
+def test_sql_api_queues_and_lists_deployment_jobs_per_tenant(monkeypatch, tmp_path):
+    repository = SqlAlchemyRepository(f"sqlite:///{tmp_path / 'deployment-jobs.db'}", create_schema=True)
+    monkeypatch.setattr(app_module, "repository", repository)
+    monkeypatch.setenv("TIGER_CLOUD_TENANT_TOKENS", json.dumps({
+        "tenant-a-token": "tenant-a", "tenant-b-token": "tenant-b",
+    }))
+    client = TestClient(app_module.app)
+    try:
+        headers_a = {"Authorization": "Bearer tenant-a-token"}
+        headers_b = {"Authorization": "Bearer tenant-b-token"}
+        assert client.post("/api/v1/services", json={"service_id": "svc", "name": "Service"}, headers=headers_a).status_code == 201
+        assert client.post("/api/v1/deployments", json={"deployment_id": "deploy-a", "service_id": "svc"}, headers=headers_a).status_code == 201
+        queued = client.post("/api/v1/deployments/deploy-a/jobs", json={"payload": {"source": "git"}}, headers=headers_a)
+        assert queued.status_code == 201
+        assert client.get("/api/v1/deployment-jobs", headers=headers_a).json()[0]["state"] == "queued"
+        assert client.get("/api/v1/deployment-jobs", headers=headers_b).json() == []
+    finally:
+        repository.close()
