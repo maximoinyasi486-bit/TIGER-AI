@@ -607,6 +607,67 @@ class SqlAlchemyRepository:
                 reserved_disk_gb=request.required_disk_gb,
             )
 
+    def reserve_model_capacity_any_host(
+        self, *, reservation_id: str, tenant_id: str,
+        request: ModelPlacementRequest, now: datetime,
+        heartbeat_ttl_seconds: int = 90, ram_safety_margin: float = 0.15,
+        lease_ttl_seconds: int = 300,
+    ) -> PlacementDecision:
+        """Choose the smallest healthy tenant host that can fit the request.
+
+        Candidate discovery is advisory; every actual reservation is rechecked
+        under the PostgreSQL model advisory lock and host row lock.
+        """
+        candidates: list[tuple[float, str]] = []
+        rejected: list[str] = []
+        for host in self.list_model_hosts(tenant_id=tenant_id):
+            node_id = host["node_id"]
+            report = host.get("capacity_report")
+            last_seen = host.get("last_seen_at")
+            if host.get("status") != "active" or not isinstance(report, dict) or last_seen is None:
+                rejected.append(f"{node_id}: host is inactive or has no capacity report")
+                continue
+            age = (self._as_utc(now) - self._as_utc(last_seen)).total_seconds()
+            if age < -30 or age > heartbeat_ttl_seconds:
+                rejected.append(f"{node_id}: hardware heartbeat is stale")
+                continue
+            if not report.get("runtime_ready", False):
+                rejected.append(f"{node_id}: model runtime is not ready")
+                continue
+            gpus = report.get("gpus") or []
+            free_vram = max((int(gpu["vram_free_mb"]) for gpu in gpus), default=0)
+            safe_ram = int(int(report["ram_available_mb"]) * (1 - ram_safety_margin))
+            if (request.require_gpu or request.required_vram_mb > 0) and not gpus:
+                rejected.append(f"{node_id}: GPU required but not detected")
+                continue
+            if safe_ram < request.required_ram_mb or free_vram < request.required_vram_mb:
+                rejected.append(f"{node_id}: insufficient RAM or per-device VRAM")
+                continue
+            if int(report["cpu_count"]) < request.required_cpu_count:
+                rejected.append(f"{node_id}: insufficient CPU capacity")
+                continue
+            if float(report["disk_free_gb"]) < request.required_disk_gb:
+                rejected.append(f"{node_id}: insufficient persistent disk capacity")
+                continue
+            score = safe_ram + free_vram + int(report["cpu_count"]) * 1024 + float(report["disk_free_gb"]) * 1024
+            candidates.append((score, node_id))
+
+        for _, node_id in sorted(candidates, key=lambda item: (item[0], item[1])):
+            decision = self.reserve_model_capacity(
+                reservation_id=reservation_id, tenant_id=tenant_id,
+                node_id=node_id, request=request, now=now,
+                heartbeat_ttl_seconds=heartbeat_ttl_seconds,
+                ram_safety_margin=ram_safety_margin,
+                lease_ttl_seconds=lease_ttl_seconds,
+            )
+            if decision.accepted:
+                return decision
+            rejected.extend(f"{node_id}: {reason}" for reason in decision.reasons)
+        return PlacementDecision(
+            accepted=False,
+            reasons=rejected or ["no healthy model host is registered for this tenant"],
+        )
+
     def release_model_capacity(self, *, tenant_id: str, reservation_id: str, now: datetime) -> bool:
         """Release only the caller tenant's reservation; repeated release is safe."""
         with self.sessions.begin() as session:
