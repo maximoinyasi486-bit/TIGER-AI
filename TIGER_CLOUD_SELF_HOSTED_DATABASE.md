@@ -12,13 +12,14 @@ The `compose.tiger-cloud-stack.yaml` stack defines:
 - `tiger_cloud_postgres_data`: persistent database data volume.
 - `tiger_cloud_postgres_backups`: backup staging volume. Production backups must also be copied to a separate off-host destination.
 - `tiger_cloud_model_artifacts` and `tiger_cloud_ollama_models`: separate persistent model storage; model weights never belong in PostgreSQL tables.
+- `model-runtime`: Ollama requests NVIDIA GPUs with the `compute,utility` driver capabilities. Deployment requires a Linux host with a compatible NVIDIA driver and NVIDIA Container Toolkit. CI validates the configuration declaration only; it does not supply or emulate a GPU.
 - `api`: connects to `tiger-db` using the restricted runtime account, not the bootstrap administrator.
 
-The database uses a separate volume from model weights so large model downloads cannot consume database data space. Database storage is physically limited by the host filesystem / attached disk. A Docker named volume does not create extra disk capacity and does not automatically expand a cloud disk. Operators must provision a persistent disk with headroom, monitor free bytes/inodes, and expand the underlying disk before it fills. Never report a configured quota as measured free capacity.
+The model runtime requests all NVIDIA GPUs exposed to Docker. A model must be admitted using measured host capacity and a successful runtime probe; a configured VRAM value is not proof of a real GPU. The database uses a separate volume from model weights so large model downloads cannot consume database data space. Database storage is physically limited by the host filesystem / attached disk. A Docker named volume does not create extra disk capacity and does not automatically expand a cloud disk. Operators must provision a persistent disk with headroom, monitor free bytes/inodes, and expand the underlying disk before it fills. Never report a configured quota as measured free capacity.
 
 ## Bootstrap and migrations
 
-1. Provision a Linux host and persistent disk. Measure available disk, RAM and CPU before setting `POSTGRES_MEMORY_LIMIT`, `POSTGRES_CPU_LIMIT` and model runtime limits.
+1. Provision a Linux host with compatible NVIDIA GPU hardware, drivers and NVIDIA Container Toolkit, plus persistent disk(s). Measure available GPU VRAM, disk, RAM and CPU before setting `POSTGRES_MEMORY_LIMIT`, `POSTGRES_CPU_LIMIT` and model runtime limits.
 2. Set `POSTGRES_IMAGE` to a verified PostgreSQL image pinned by immutable sha256 digest. Do not use floating tags in production.
 3. Set high-entropy `TIGER_CLOUD_POSTGRES_ADMIN_PASSWORD`, `TIGER_CLOUD_POSTGRES_APP_PASSWORD`, tenant credentials and other secrets in the host secret manager. Use URL-safe generated database passwords for the connection URL, or percent-encode reserved URL characters.
 4. Start PostgreSQL and wait for its health check.
@@ -41,4 +42,4 @@ Use `scripts/backup_postgres.py` with the dedicated backup account and a protect
 
 ## Current status and limitations
 
-This file and Compose stack define the self-hosted deployment path in code. They do not provision a physical server, create disk capacity, start containers, configure secrets, migrate a live production database, or prove a live backup/restore. Those gates require an actual host and measured storage. No paid resource is provisioned by this change. The existing CI PostgreSQL service is ephemeral test infrastructure, not the production TIGER CLOUD database.
+This file and Compose stack define the self-hosted deployment path in code. They do not provision a physical GPU server, create disk capacity, start containers, configure secrets, migrate a live production database, or prove a live backup/restore. Those gates require an actual host and measured storage. No paid resource is provisioned by this change. The existing CI PostgreSQL service is ephemeral test infrastructure, not the production TIGER CLOUD database.
