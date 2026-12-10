@@ -16,3 +16,15 @@ def test_versioned_api_root():
     response = client.get("/api/v1")
     assert response.status_code == 200
     assert response.json()["name"] == "TIGER CLOUD API"
+
+
+def test_dashboard_serves_control_center():
+    response = client.get("/dashboard")
+    assert response.status_code == 200
+    assert "TIGER CLOUD" in response.text
+    assert "id=\"menu\"" in response.text
+    assert "data-page=\"gpu\"" in response.text
+    assert "/api/v1/deployments" in response.text
+    assert "/api/v1/audit-events?limit=100" in response.text
+    assert "id=\"deployment-table\"" in response.text
+    assert "id=\"activity-table\"" in response.text

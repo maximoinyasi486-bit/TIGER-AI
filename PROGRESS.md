@@ -525,3 +525,160 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Duplicate event run [48483203465](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48483203465) also completed successfully.
 - [x] Both runs passed PostgreSQL container initialization, Python dependency installation, Alembic PostgreSQL migrations, TIGER CLOUD tests, and independent Docker image build.
 - [ ] Tenant-scoped ownership/visibility, production database backup/restore, tamper-resistant audit, deployment executor, and live model runtime remain incomplete. No cloud deployment or live inference is claimed.
+
+
+## TIGER CLOUD C2 tenant isolation and audit hardening — 2026-12-10
+- [x] Created isolated branch `security/tiger-cloud-tenant-isolation` and draft PR [#7](https://github.com/maximoinyasi486-bit/TIGER-AI/pull/7); `main` remains unchanged.
+- [x] Replaced caller-selected tenant IDs with server-owned bearer-token-to-tenant mapping (`TIGER_CLOUD_TENANT_TOKENS`); missing/invalid configuration fails closed.
+- [x] Scoped in-memory and SQL service lists, deployment creation/lookup/transitions, and audit-event reads by authenticated tenant.
+- [x] Added Alembic migration for tenant ownership columns and indexes.
+- [x] Added PostgreSQL trigger to reject audit-event UPDATE/DELETE, plus integration tests for the append-only guard.
+- [x] Added regression tests for tenant spoofing, cross-tenant resource access, cross-tenant deployment, and audit visibility.
+- [ ] Latest CI run [48484678530](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48484678530) is in progress; validation is not yet claimed.
+- [ ] PostgreSQL row-level security, restricted DB-role ownership/permissions, backup/restore drills, rate limits and quotas remain unimplemented. No cloud deployment or live inference is claimed.
+
+
+### Tenant isolation and append-only audit CI verification — 2026-12-10
+- [x] Pull-request validation [run 48484829951](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48484829951) completed successfully.
+- [x] Push validation [run 48484826851](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48484826851) completed successfully.
+- [x] Both runs passed PostgreSQL service startup, dependency installation, Alembic migrations (including append-only audit trigger), all TIGER CLOUD tests (including PostgreSQL mutation-rejection tests), and Docker image build.
+- [ ] Production database roles/row-level security and automated backup/restore drill remain outstanding; no production deployment or live model inference is claimed.
+
+
+### TIGER CLOUD PostgreSQL row-level security verification — 2026-12-10
+- [x] Added forced row-level security policies for services, deployments and audit events; SQL transactions set a tenant-local PostgreSQL context while retaining explicit tenant filters.
+- [x] Added PostgreSQL integration coverage using a non-owner, NOBYPASSRLS test role to prove tenant A cannot query tenant B rows.
+- [x] First CI attempt exposed an SQLite portability regression (PostgreSQL-only set_config was called on SQLite); fixed by applying the tenant session setting only on PostgreSQL.
+- [x] Final PR run [48485266637](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48485266637) and push run [48485260067](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48485260067) both passed: **23 tests, 1 warning**, PostgreSQL migrations, RLS/append-only integration tests and Docker image build.
+- [ ] Production role provisioning, backup/restore drill and live deployment/inference are not yet complete.
+
+
+### TIGER CLOUD C2 security, roles, backup and restore — verified 2026-12-10
+- [x] Added fail-closed per-tenant bearer-token authentication; tenant identity comes from server-side token mapping.
+- [x] Added tenant-scoped service/deployment/audit operations, forced PostgreSQL RLS, and an append-only audit trigger.
+- [x] Added a NOLOGIN table-owner role and a non-owner runtime role with only required SELECT/INSERT/UPDATE grants; runtime role has neither superuser nor BYPASSRLS.
+- [x] Added a separate backup role (non-superuser, CREATEDB, BYPASSRLS) so backups include every tenant's rows and restore verification can create a disposable database.
+- [x] Added custom-format PostgreSQL backup, archive validation, retention cleanup, disposable restore verification, schema-revision/table checks and secure temporary-file permissions.
+- [x] CI now provisions both roles, verifies tenant isolation and audit restrictions, performs a real PostgreSQL backup/restore, and builds the independent Docker image.
+- [x] Final push run [48486772582](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48486772582) and PR run [48486780390](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48486780390) passed **24 tests, 1 warning**, migrations, role provisioning, backup/restore verification and Docker build.
+- [x] Broader tenant-scoped workspace/task/event/checkpoint/approval/model schema and object-storage adapters are now implemented and CI-verified. Task/model HTTP upload wiring, live S3 configuration, production deployment and live inference remain unverified.
+
+
+### TIGER CLOUD C2 persistence and object-storage phase complete — 2026-12-10
+- [x] Added tenant-scoped external user, workspace, task, task-event, checkpoint, approval and model-registry records, with migrations, RLS and least-privilege grants.
+- [x] Added composite tenant foreign keys so a task cannot reference another tenant's workspace.
+- [x] Task events and checkpoints are append-only at PostgreSQL trigger level.
+- [x] Added an object-store protocol, private local filesystem adapter, S3-compatible adapter, environment factory and optional boto3 extra.
+- [x] Added object-store tests for round-trip, metadata collision prevention, traversal rejection, private permissions, delete behavior and S3 client contract.
+- [x] Final PR run [48488589574](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48488589574) and push run [48488581883](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48488581883) both passed **36 tests, 1 warning**, PostgreSQL migrations, role provisioning, backup/restore and Docker build.
+- [ ] Object storage is not yet connected to task/model HTTP upload workflows; no live S3 bucket or model inference deployment is claimed.
+
+
+## TIGER CLOUD C3 model engine implementation — 2026-12-10
+- [x] Added provider-neutral `ModelRuntime` protocol and strict `ModelManifest` / `GenerationRequest` / `GenerationResult` contracts.
+- [x] Added Ollama HTTP adapter with bounded timeouts, normalized usage metadata, streaming, upstream cancellation when the stream closes, redirect blocking and sanitized errors.
+- [x] Added authenticated `POST /api/v1/models/generate` and `POST /api/v1/models/stream` SSE endpoints. They return 503 until a private `TIGER_CLOUD_OLLAMA_URL` is explicitly configured.
+- [x] Added deterministic model selection using measured RAM/VRAM budgets, 15% default reserve and requested capability.
+- [x] Added mock-transport, manifest validation, API auth, SSE and resource-selection tests.
+- [ ] CI run [48497405653](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48497405653) is validating the C3 increment against PostgreSQL migrations, tests, backup/restore and Docker build; no pass is claimed yet.
+- [ ] No model weights downloaded, no live Ollama runtime configured, no model inference executed, and no cloud host provisioned. Model download/cache, disk quotas and live coding evaluation remain outstanding.
+
+
+### C3 first implementation CI result — 2026-12-10
+- [x] Push validation [run 48497399149](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48497399149) completed with conclusion **success**.
+- [x] PostgreSQL migrations and least-privilege role provisioning passed.
+- [x] TIGER CLOUD test step passed, including the newly added model runtime, authenticated inference API, SSE and resource-selection regression tests.
+- [x] PostgreSQL backup/restore verification and independent Docker image build passed.
+- [ ] This proves the mocked/runtime-contract implementation and container build only. A live Ollama host, downloaded model artifact and real inference remain unverified.
+
+
+### C3 model artifact cache — 2026-12-10
+- [x] Added tenant-namespaced local model cache with streamed artifact installation, manifest SHA-256 verification, total cache quota, atomic install, private file permissions and explicit deletion.
+- [x] Added authenticated tenant-scoped PUT/DELETE model artifact endpoints; cache endpoints remain disabled unless a private persistent cache directory is configured.
+- [x] Added API/cache tests for authorization, tenant separation, checksum mismatch, quota, path traversal, deletion and file permissions.
+- [x] Full CI run [48497830609](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48497830609) passed tests, PostgreSQL migrations, role provisioning, backup/restore and Docker build for the model artifact endpoint implementation.
+- [ ] A follow-up cache-directory permission hardening change is awaiting CI validation (latest attempts were cancelled during job initialization).
+- [ ] No external model downloader or live model artifact has been configured. The cache accepts a trusted byte stream and does not fetch arbitrary URLs.
+
+
+### C3 artifact-cache hardening CI result — 2026-12-10
+- [x] Follow-up push validation [run 48498063120](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48498063120) completed **success** after cache directory permission hardening.
+- [x] PostgreSQL migrations, runtime role provisioning, all TIGER CLOUD tests, backup/restore verification and Docker build passed.
+- [ ] C3 live-model exit gate remains open: no controlled inference host or real model artifact has been provisioned, and no live coding smoke test has been run.
+
+
+## TIGER CLOUD C3 model registry and isolation — 2026-12-10
+
+- [x] Implemented strict allowlisted HTTPS model download, redirect checks, bounded streaming, SHA-256 verification and tenant-scoped cache integration.
+- [x] Added authenticated runtime readiness/capability probes and redacted upstream failures.
+- [x] Added tenant-scoped model registry API and durable SQL persistence; public model IDs are unique within each tenant.
+- [x] Generate/stream endpoints reject models not owned by the authenticated tenant, reject undeclared capabilities, map public IDs to private runtime names, and fail closed if the model is not actually loaded.
+- [x] Probe output hides runtime models not registered to the requesting tenant.
+- [x] Added private model-runtime Compose template with no published Ollama port, mandatory immutable image digest, explicit CPU/RAM bounds, non-root API and persistent model artifact volume.
+- [x] CI run [48501203413](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48501203413) passed: **77 tests**, PostgreSQL migrations, least-privilege runtime role, backup/restore and Docker image build.
+- [ ] No production model host is provisioned; no live model download/activation or real inference is claimed.
+- [ ] Next: controlled model host, license-verified quantized coding model, measured RAM/VRAM/disk/cold-start/tokens-per-second, then coding evaluations and C4 integration.
+- [ ] `main` remains unchanged and PR #7 remains Draft.
+
+
+### Tenant artifact quota isolation — 2026-12-10
+- [x] Added a global cache quota and an independent per-tenant artifact quota, both checked during streamed installation.
+- [x] Added tests proving quota exhaustion for tenant A does not prevent tenant B from using its own allowance.
+- [x] CI run [48501677540](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48501677540) passed **79 tests**, PostgreSQL migrations, least-privilege role provisioning, backup/restore and Docker build.
+- [ ] Production host and live model inference remain unverified.
+
+
+### Verified tenant model activation — 2026-12-10
+- [x] Implemented GGUF activation from the authenticated tenant's checksum-reverified cache artifact into the private Ollama server.
+- [x] Ollama receives the artifact volume read-only; runtime names are tenant-specific and generated by the service.
+- [x] Models remain unavailable to inference until activation succeeds and the registry is marked ready.
+- [x] CI run [48503205253](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48503205253) passed **88 tests**, migrations, least-privilege role provisioning, backup/restore and Docker build.
+- [ ] Actual host provisioning, live model download/activation and inference evaluation remain outstanding.
+
+
+### Measured model hardware gate — 2026-12-10
+- [x] Activation checks model RAM/VRAM estimates against measured host resource budgets before loading.
+- [x] Compose requires the model host RAM budget and exposes the VRAM budget setting.
+- [x] CI run [48503681608](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48503681608) passed **90 tests**, migrations, role provisioning, backup/restore and Docker build.
+- [ ] No suitable model host is currently provisioned: the connected Render workspace has only the legacy free API service and no Postgres instance; Railway has no connected projects.
+
+
+### OpenAI-compatible TIGER AI bridge — 2026-12-10
+- [x] Implemented tenant-authenticated OpenAI-compatible model discovery and chat completions with streaming support.
+- [x] Only verified, activated tenant-owned models are exposed to TIGER AI's model router.
+- [x] Documented configuration for the existing TIGER AI OpenAICompatibleProvider and planning engine.
+- [x] CI run [48504349925](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48504349925) passed **96 tests**, PostgreSQL migrations, least-privilege role provisioning, backup/restore and Docker build.
+- [ ] Real model hosting and end-to-end inference/planning evaluation remain open.
+
+
+- [x] Final CI rerun [48504665132](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48504665132) passed **96 tests**, PostgreSQL migrations, least-privilege role, backup/restore and Docker build.
+
+
+## C3 live-host blocker audit — 2026-12-10
+- [x] Confirmed connected Render workspace has one service only: `tiger-ai-api-free`, plan `free`; no model runtime or PostgreSQL resource is present.
+- [x] Confirmed connected Railway account has zero projects.
+- [x] Latest CI run [48510296613](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48510296613) passed on `e34c407e6b1ee99fd25baa13a3111c9484ec29cf`.
+- [ ] C3 is not complete: real host, live model artifact, activation, inference smoke test and measured performance are still missing.
+- [ ] Keep C3 active; do not proceed to C4/C5 or claim live model readiness until a controlled host is connected. No paid resources or inference APIs are authorized.
+
+### Isolated model-runtime Compose CI validation — 2026-12-10
+- [x] Added a CI validation step for `tiger-cloud/compose.isolated-model-runtime.yaml` using explicit CI-only environment values.
+- [x] Push run [48512736281](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48512736281) completed **success**.
+- [x] Pull-request run [48512745937](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48512745937) completed **success**.
+- [x] Both runs passed TIGER CLOUD tests, PostgreSQL migrations, least-privilege role provisioning, backup/restore, Docker build and isolated model-runtime Compose validation.
+- [ ] This validates configuration syntax and CI contracts only. It does not provision Ollama, download a model, measure a real host, or prove live inference.
+- [ ] C3 remains blocked on a controlled model host with measured RAM/VRAM and persistent storage; no paid host or inference API has been authorized.
+
+### Compose security policy enforcement — 2026-12-10
+- [x] Added fail-closed policy validation for the rendered isolated model-runtime Compose configuration.
+- [x] Added regression tests covering immutable image digest, no public Ollama port, loopback-only API binding, read-only model artifact mount, persistent runtime volume, resource limits, and no-new-privileges.
+- [x] CI run [48513219531](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48513219531) completed **success** on commit `efc0129e3600cf80a74e52ab507c71691d0077b8`.
+- [x] PostgreSQL migrations, least-privilege role, TIGER CLOUD pytest suite, backup/restore, Docker image build, and rendered Compose security policy all passed.
+- [ ] No model host has been provisioned; no live model download, activation, or inference has been verified. C3 remains open pending measured host resources and persistent model storage.
+
+### Model-host hardware preflight — 2026-12-10
+- [x] Added a read-only preflight command that measures available RAM, cgroup memory ceiling, CPU count, free capacity on the model-storage filesystem, and visible NVIDIA GPU memory.
+- [x] Added fail-closed gates against declared RAM/disk requirements and optional GPU requirement; it does not install software or modify the host.
+- [x] Added regression tests for memory ceilings, insufficient storage, unknown measurements, and optional GPU checks.
+- [ ] CI for this addition is running: [48521583659](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48521583659).
+- [ ] A real model host is still not connected; no download, activation, or live inference has been run.

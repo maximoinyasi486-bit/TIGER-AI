@@ -1,4 +1,8 @@
 import pytest
+import httpx
+
+from backend.app.openai_compatible import OpenAICompatibleProvider
+from backend.app.providers import ModelRouter
 
 from backend.app.planning import (
     InvalidPlanError, ModelBackedPlanner, PlanStep, PlanningEngine, Supervisor, TaskPlan,
@@ -213,3 +217,75 @@ async def test_model_backed_planner_caps_memory_count_and_value_length():
     prompt = json.loads(router.request.prompt)
     assert len(prompt["project_memory"]) == 20
     assert all(len(item["value"]) == 1000 for item in prompt["project_memory"])
+
+
+@pytest.mark.asyncio
+async def test_tiger_cloud_openai_compatible_provider_drives_validated_planner_end_to_end():
+    import json
+
+    task = TaskRecord(goal="Create a safe two-step coding plan")
+    first_id = "11111111-1111-4111-8111-111111111111"
+    second_id = "22222222-2222-4222-8222-222222222222"
+    seen = {}
+
+    def handler(request):
+        seen["path"] = request.url.path
+        seen["authorization"] = request.headers.get("authorization")
+        payload = json.loads(request.content)
+        seen["messages"] = payload["messages"]
+        response_text = json.dumps({
+            "task_id": str(task.task_id),
+            "summary": "Inspect then implement",
+            "steps": [
+                {
+                    "step_id": first_id,
+                    "title": "Inspect repository",
+                    "objective": "Read the relevant files and identify constraints",
+                    "tool_name": "workspace.file.read",
+                    "tool_arguments": {"path": "README.md"},
+                },
+                {
+                    "step_id": second_id,
+                    "title": "Implement change",
+                    "objective": "Implement the smallest verified change",
+                    "tool_name": "workspace.file.write",
+                    "tool_arguments": {"path": "result.txt", "content": "verified"},
+                    "depends_on": [first_id],
+                    "requires_approval": True,
+                },
+            ],
+        })
+        return httpx.Response(200, json={
+            "id": "chatcmpl-tiger-cloud-test",
+            "object": "chat.completion",
+            "model": "public-coder",
+            "choices": [{"index": 0, "message": {"role": "assistant", "content": response_text}, "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": 42, "completion_tokens": 58, "total_tokens": 100},
+        })
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    provider = OpenAICompatibleProvider(
+        "https://tiger-cloud.example/v1", "public-coder",
+        api_key="tenant-scoped-test-token", provider_id="tiger-cloud",
+        client=client,
+    )
+    try:
+        planner = ModelBackedPlanner(
+            ModelRouter([provider]),
+            available_tools=(
+                {"name": "workspace.file.read", "risk": "read_only"},
+                {"name": "workspace.file.write", "risk": "write", "requires_approval": True},
+            ),
+        )
+        plan = await PlanningEngine(planner).plan(task)
+    finally:
+        await client.aclose()
+
+    assert seen["path"] == "/v1/chat/completions"
+    assert seen["authorization"] == "Bearer tenant-scoped-test-token"
+    assert seen["messages"][0]["role"] == "system"
+    assert "available_tools" in seen["messages"][1]["content"]
+    assert plan.summary == "Inspect then implement"
+    assert len(plan.steps) == 2
+    assert plan.steps[1].depends_on == (plan.steps[0].step_id,)
+    assert plan.steps[1].requires_approval is True

@@ -332,23 +332,26 @@ This roadmap extends the existing TIGER AI Manus/Codex plan. It does not mark ex
 **Exit gate:** local Docker Compose can run the control-plane services; integration tests prove service registration and health transitions. No public deployment is implied.
 
 ### Cloud Phase C2 — Persistent data and object storage
-- [ ] Introduce a database repository interface and PostgreSQL implementation.
-- [ ] Preserve SQLite only as a development/test adapter; explicitly prohibit multi-worker production on SQLite.
-- [ ] Create migrations for users, workspaces, tasks, events, checkpoints, approvals, model registry and deployment metadata.
-- [ ] Add object-storage interface with local test adapter and S3-compatible implementation.
-- [ ] Add backup, restore, retention, tenant isolation and integrity tests.
-- [ ] Keep Supabase optional through standard PostgreSQL connectivity; never make Supabase-specific APIs mandatory for core data access.
-**Exit gate:** PostgreSQL integration tests pass; data survives service restarts; backup restore and cross-tenant access tests pass.
+- [x] Introduce a database repository interface and PostgreSQL implementation (SQLAlchemy repository with PostgreSQL migrations).
+- [x] Preserve SQLite only as a development/test adapter; explicitly prohibit multi-worker production on SQLite.
+- [x] Create tenant-scoped migrations for external users, workspaces, tasks, events, checkpoints, approvals, model registry and deployment metadata.
+- [x] Add object-storage interface with private local test adapter and S3-compatible implementation.
+- [x] Add PostgreSQL backup, disposable restore verification, retention, tenant isolation and audit-integrity tests.
+- [x] Keep Supabase optional through standard PostgreSQL connectivity; core data access uses standard PostgreSQL URLs.
+**C2 complete — verified 2026-12-10:** CI passed PostgreSQL migrations for external users/workspaces/tasks/events/checkpoints/approvals/model registry, forced tenant RLS under the non-owner runtime role, append-only audit/event/checkpoint guards, composite cross-tenant foreign keys, local/S3 object-store contract tests, PostgreSQL backup and disposable restore verification, and Docker build. Latest runs: [48488589574](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48488589574) and [48488581883](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48488581883), **36 tests passed, 1 warning**. Exit gate satisfied for the C2 persistence/object-storage scope; no live S3 service, production deployment, or live model inference is claimed.
 
 ### Cloud Phase C3 — Model Engine and self-hosted inference
-- [ ] Define a provider/runtime contract independent of a single inference server.
-- [ ] Add a model manifest: model ID, revision, license, format, quantization, context length, checksum, minimum RAM/VRAM, runtime compatibility and provenance.
-- [ ] Implement a first local runtime adapter (llama.cpp or Ollama) with streaming, bounded timeouts, cancellation and safe error redaction.
-- [ ] Add model download/cache controls, disk quota checks, checksum verification and explicit model deletion.
-- [ ] Add model selection based on available CPU/RAM/VRAM and declared task capabilities.
-- [ ] Add deterministic smoke tests and a small coding-task evaluation set.
-- [ ] Test a small quantized open-weight coding/instruct model first; select larger models only after measuring actual available memory and throughput.
-- [ ] Do not embed model weights in the API container or assume a free CPU web service can host a large model.
+- [x] Define a provider/runtime protocol independent of a single inference server.
+- [x] Add strict model manifest validation for model ID, pinned revision, license, format, quantization, context length, SHA-256 checksum, RAM/VRAM estimates, runtime and capabilities.
+- [x] Implement the first Ollama HTTP runtime adapter with normalized responses, streaming, bounded timeouts, cancellation on stream close and sanitized errors.
+- [x] Add authenticated generate and Server-Sent Events endpoints; endpoints stay disabled until a private runtime URL is configured.
+- [x] Add deterministic mock-transport tests for generation, streaming, usage metadata and error redaction.
+- [x] Add resource-aware model selection with configurable memory headroom and task-capability matching.
+- [x] Add a tenant-scoped model artifact cache with streaming installation, total disk quota, SHA-256 verification, atomic replacement, private permissions and explicit deletion; exposed through authenticated upload/delete endpoints.
+- [ ] Add a trusted upstream model acquisition/downloader with host allowlisting, license/provenance verification and resumable download.
+- [ ] Run a small quantized open-weight coding/instruct model on a controlled host and measure actual RAM/VRAM, disk, cold-start and throughput.
+- [ ] Add a reproducible coding-task evaluation set against a live model.
+- [x] Keep model weights outside the API container; never assume a free CPU web service can host a large model.
 **Exit gate:** a model is loaded on a controlled server and completes a real prompt plus a coding smoke test through TIGER's own endpoint; logs record model identity, latency and resource use without exposing secrets.
 
 ### Cloud Phase C4 — Agent runtime integration
@@ -429,3 +432,68 @@ Recommended build context from repository root:
 
 Local development:
 `cd tiger-cloud && pip install -e '.[dev]' && uvicorn tiger_cloud.app:app --reload --port 8001`
+
+
+## TIGER CLOUD C3 verified checkpoint — 2026-12-10
+
+- [x] Added allowlisted HTTPS model acquisition with strict host/redirect validation, bounded streaming, tenant-scoped cache and SHA-256 verification.
+- [x] Added authenticated Ollama health/capability probe; raw runtime URLs and upstream error bodies are not exposed.
+- [x] Added tenant-owned model registry APIs and durable SQL storage with tenant-unique public model identifiers.
+- [x] Model generation/streaming now require tenant ownership, a declared coding/chat capability, and confirmation that the mapped runtime model is actually loaded.
+- [x] Runtime model inventory is filtered to the requesting tenant's registered models.
+- [x] Added an isolated model-runtime Compose template: Ollama port is not published, image digest must be supplied, and CPU/RAM limits are mandatory measured inputs.
+- [x] GitHub Actions run [48501203413](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48501203413) passed **77 tests**, PostgreSQL migrations, least-privilege role provisioning, backup/restore and independent Docker image build.
+- [ ] A production model host is not provisioned. No real model artifact has yet been activated on a controlled host, and live inference/coding quality/performance remain unverified.
+- [ ] Next C3 gate: acquire and activate a license-verified quantized coding model on controlled hardware; record RAM/VRAM, disk, cold start and tokens/second before C4 integration.
+- [ ] Keep PR #7 Draft and `main` unchanged until the live-model and remaining roadmap exit gates are satisfied.
+
+
+### C3 artifact quota isolation — 2026-12-10
+- [x] Added independent global and per-tenant model artifact cache quotas; a tenant cannot consume another tenant's per-tenant allowance.
+- [x] Added regression tests for tenant quota enforcement and configuration bounds.
+- [x] GitHub Actions run [48501677540](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48501677540) passed **79 tests**, PostgreSQL migrations, role provisioning, backup/restore and Docker build.
+- [ ] Live model host, verified model activation and inference evaluation remain open.
+
+
+### C3 verified tenant GGUF activation — 2026-12-10
+- [x] Added `POST /api/v1/models/{model_id}/activate`: validates tenant ownership, re-hashes the tenant artifact, imports it through the private Ollama API and assigns a deterministic tenant-specific runtime alias.
+- [x] Registry status becomes `ready` only after Ollama confirms model creation; generate/stream reject models that have not completed activation.
+- [x] Shared the artifact volume read-only with Ollama and blocked symlink traversal across tenant cache paths.
+- [x] GitHub Actions run [48503205253](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48503205253) passed **88 tests**, PostgreSQL migrations, least-privilege role provisioning, backup/restore and Docker build.
+- [ ] No production model host or real upstream model artifact has been provisioned; live inference and coding-quality measurements remain open.
+
+
+### C3 measured hardware activation gate — 2026-12-10
+- [x] Activation requires an operator-supplied measured RAM budget and rejects manifests whose RAM/VRAM requirements exceed the configured host budget.
+- [x] The isolated Compose template requires the model host RAM budget and allows explicit VRAM budget configuration.
+- [x] GitHub Actions run [48503681608](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48503681608) passed **90 tests**, PostgreSQL migrations, least-privilege role provisioning, backup/restore and Docker build.
+- [ ] Host inventory: Render currently has only the older `tiger-ai-api-free` service on `feature/backend-ollama-deployment` and no Postgres instance; Railway has no connected projects. No suitable model host is provisioned.
+- [ ] Next C3 exit gate remains real host provisioning, verified model acquisition/activation, and measured live inference/coding evaluation.
+
+
+### C4 OpenAI-compatible TIGER AI bridge — 2026-12-10
+- [x] Added tenant-authenticated `GET /v1/models` and `POST /v1/chat/completions`, including streaming SSE.
+- [x] Model discovery returns only tenant-owned models that have passed verified activation.
+- [x] The request/response contract matches TIGER AI's existing `OpenAICompatibleProvider` and `ModelBackedPlanner`; configuration is documented in `tiger-cloud/OPENAI_COMPATIBLE_INTEGRATION.md`.
+- [x] GitHub Actions run [48504349925](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48504349925) passed **96 tests**, PostgreSQL migrations, least-privilege role provisioning, backup/restore and Docker build.
+- [ ] Live end-to-end planning is not verified because no suitable model host or activated production model is available.
+
+
+- [x] Re-ran the complete CI after checkpoint/roadmap integration: [48504665132](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48504665132) passed **96 tests**, migrations, role provisioning, backup/restore and Docker build.
+
+
+### C4 bridge integration checkpoint — 2026-12-10
+- [x] Revalidated the latest branch head `d4706c78d922390bea894813e322f84aa0a28cf5`.
+- [x] Full GitHub Actions run [48504957551](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48504957551) passed: TIGER CLOUD tests, PostgreSQL migrations, least-privilege runtime-role provisioning, backup/restore verification and independent Docker image build.
+- [x] Updated `AUTONOMOUS_CHECKPOINT.json` with the latest verified commit and CI evidence.
+- [ ] Live end-to-end planner inference remains unverified: no production model host or activated coding model is available. Do not treat the mock CI bridge as proof of live inference.
+- [ ] Continue C4 contract and planner integration work while keeping the real-host inference gate explicit; no paid compute is provisioned without approval.
+
+
+### C3 host availability audit — 2026-12-10
+- [x] Re-audited connected infrastructure: Render workspace contains only `tiger-ai-api-free` (free web service); no dedicated model runtime or PostgreSQL instance is present.
+- [x] Railway account connection currently exposes zero projects.
+- [x] Latest branch CI [48510296613](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48510296613) passed for `e34c407e6b1ee99fd25baa13a3111c9484ec29cf`; this validates code and mocked contracts only, not live inference.
+- [ ] C3 remains the active phase. No host with verified RAM/VRAM and persistent model storage is connected, so live artifact activation, inference and performance measurements are blocked.
+- [ ] Do not deploy a coding model to the existing Render free web service: its available plan is not a verified model-serving host and it has no measured resource budget/persistent model volume.
+- [ ] No paid compute or paid inference API may be substituted. Resume C3 deployment when a user-owned or otherwise explicitly approved machine with measured resources is available.

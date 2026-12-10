@@ -14,6 +14,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: tiger-cloud-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test-and-build:
     runs-on: ubuntu-latest
@@ -33,6 +37,7 @@ jobs:
           --health-retries 5
     env:
       TIGER_CLOUD_TEST_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/tiger_cloud_test
+      TIGER_CLOUD_APP_TEST_DATABASE_URL: postgresql+psycopg://tiger_cloud_app:ci-test-password@localhost:5432/tiger_cloud_test
     defaults:
       run:
         working-directory: tiger-cloud
@@ -51,8 +56,82 @@ jobs:
         env:
           TIGER_CLOUD_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/tiger_cloud_test
         run: alembic upgrade head
+      - name: Provision least-privilege PostgreSQL runtime role
+        env:
+          PGHOST: localhost
+          PGPORT: "5432"
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: tiger_cloud_test
+          TIGER_CLOUD_APP_DB_PASSWORD: ci-test-password
+          TIGER_CLOUD_BACKUP_DB_PASSWORD: ci-backup-password
+        run: psql --no-psqlrc --file scripts/provision_postgres_roles.sql
       - name: Run TIGER CLOUD tests
         run: pytest
+      - name: Install PostgreSQL client tools
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Verify PostgreSQL backup and restore
+        env:
+          TIGER_CLOUD_BACKUP_DATABASE_URL: postgresql+psycopg://tiger_cloud_backup:ci-backup-password@localhost:5432/tiger_cloud_test
+        run: |
+          backup_dir="$RUNNER_TEMP/tiger-cloud-backups"
+          backup_path="$(python scripts/backup_postgres.py --directory "$backup_dir")"
+          python scripts/verify_postgres_restore.py "$backup_path"
       - name: Build independent Docker image
         working-directory: .
         run: docker build --file tiger-cloud/Dockerfile --tag tiger-cloud:ci .
+      - name: Validate complete self-hosted TIGER CLOUD stack
+        env:
+          POSTGRES_IMAGE: postgres:16@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          TIGER_CLOUD_POSTGRES_ADMIN_USER: tiger_bootstrap
+          TIGER_CLOUD_POSTGRES_ADMIN_PASSWORD: ci-bootstrap-password
+          TIGER_CLOUD_POSTGRES_APP_USER: tiger_cloud_app
+          TIGER_CLOUD_POSTGRES_APP_PASSWORD: ci-app-password
+          TIGER_CLOUD_TENANT_TOKENS: '{"ci-tenant":"ci-only-token"}'
+          TIGER_CLOUD_HOST_ENROLLMENT_TOKEN: ci-enrollment-only-token
+          TIGER_CLOUD_NODE_ID: ci-gpu-node-01
+          TIGER_CLOUD_TENANT_TOKEN: ci-only-token
+          TIGER_CLOUD_HOST_TOKEN: ci-host-token
+          TIGER_CLOUD_HEARTBEAT_INTERVAL_SECONDS: "30"
+          TIGER_CLOUD_MODEL_HOST_RAM_MB: "8192"
+          TIGER_CLOUD_MODEL_HOST_VRAM_MB: "16384"
+          POSTGRES_MEMORY_LIMIT: 2g
+          POSTGRES_CPU_LIMIT: "2"
+          OLLAMA_IMAGE: ollama/ollama:0.5.7@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          OLLAMA_MEMORY_LIMIT: 24g
+          OLLAMA_CPU_LIMIT: "8"
+        run: |
+          docker compose --profile gpu-node --file compose.tiger-cloud-stack.yaml config --format json > "$RUNNER_TEMP/tiger-cloud-full-stack.json"
+          python - <<'PY'
+          import json, os
+          path = os.path.join(os.environ["RUNNER_TEMP"], "tiger-cloud-full-stack.json")
+          config = json.load(open(path, encoding="utf-8"))
+          services = config["services"]
+          checks = {
+              "required services": all(name in services for name in ("tiger-db", "api", "model-runtime", "host-agent")),
+              "host-agent entrypoint": services.get("host-agent", {}).get("entrypoint") == ["python", "-m", "tiger_cloud.host_agent"],
+              "host-agent NVIDIA GPU": services.get("host-agent", {}).get("deploy", {}).get("resources", {}).get("reservations", {}).get("devices", [{}])[0].get("capabilities") == ["gpu"],
+              "database not publicly published": not services.get("tiger-db", {}).get("ports"),
+              "model-runtime NVIDIA GPU": services.get("model-runtime", {}).get("deploy", {}).get("resources", {}).get("reservations", {}).get("devices", [{}])[0].get("capabilities") == ["gpu"],
+              "database persistent volume": "tiger_cloud_postgres_data" in [v["source"] for v in services.get("tiger-db", {}).get("volumes", [])],
+              "model weights persistent volume": "tiger_cloud_ollama_models" in [v["source"] for v in services.get("model-runtime", {}).get("volumes", [])],
+          }
+          for name, passed in checks.items():
+              print(f"{'PASS' if passed else 'FAIL'}: {name}")
+          if not all(checks.values()):
+              raise SystemExit(1)
+          PY
+      - name: Validate isolated model-runtime Compose configuration
+        env:
+          TIGER_CLOUD_DATABASE_URL: postgresql+psycopg://tiger_cloud_app:ci-test-password@postgres:5432/tiger_cloud
+          TIGER_CLOUD_TENANT_TOKENS: '{"ci-tenant":"ci-only-token"}'
+          TIGER_CLOUD_MODEL_HOST_RAM_MB: "8192"
+          TIGER_CLOUD_MODEL_HOST_VRAM_MB: "0"
+          TIGER_CLOUD_MODEL_CACHE_MAX_BYTES: "21474836480"
+          TIGER_CLOUD_MODEL_CACHE_TENANT_MAX_BYTES: "10737418240"
+          OLLAMA_IMAGE: ollama/ollama:0.5.7@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          OLLAMA_MEMORY_LIMIT: 7g
+          OLLAMA_CPU_LIMIT: "4"
+        run: |
+          docker compose --file compose.isolated-model-runtime.yaml config --format json > "$RUNNER_TEMP/tiger-cloud-compose.json"
+          python -m tiger_cloud.compose_policy "$RUNNER_TEMP/tiger-cloud-compose.json"

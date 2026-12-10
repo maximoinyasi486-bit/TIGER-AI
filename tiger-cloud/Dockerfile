@@ -10,7 +10,9 @@ COPY tiger-cloud/src /app/src
 COPY tiger-cloud/migrations /app/migrations
 COPY tiger-cloud/alembic.ini /app/alembic.ini
 RUN pip install --no-cache-dir .
-RUN useradd --system --uid 10001 --create-home tiger
+RUN useradd --system --uid 10001 --create-home tiger \
+    && mkdir -p /var/lib/tiger-cloud/models \
+    && chown -R tiger:tiger /var/lib/tiger-cloud
 USER tiger
 
 EXPOSE 8001
