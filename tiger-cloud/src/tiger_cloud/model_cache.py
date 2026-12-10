@@ -135,3 +135,18 @@ class ModelArtifactCache:
         existed = path.is_file()
         path.unlink(missing_ok=True)
         return existed
+
+
+def model_artifact_cache_from_env() -> ModelArtifactCache:
+    """Build a cache with explicit host allowlist and bounded disk quotas."""
+    allowed_hosts = {
+        item.strip().lower()
+        for item in os.getenv("TIGER_CLOUD_MODEL_ALLOWED_HOSTS", "").split(",")
+        if item.strip()
+    }
+    return ModelArtifactCache(
+        os.getenv("TIGER_CLOUD_MODEL_CACHE_DIR", "./.tiger-cloud-model-cache"),
+        max_cache_bytes=int(os.getenv("TIGER_CLOUD_MODEL_CACHE_MAX_BYTES", str(20 * 1024**3))),
+        max_artifact_bytes=int(os.getenv("TIGER_CLOUD_MODEL_MAX_ARTIFACT_BYTES", str(12 * 1024**3))),
+        allowed_hosts=allowed_hosts,
+    )
