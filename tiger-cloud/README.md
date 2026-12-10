@@ -130,3 +130,19 @@ Configure `TIGER_CLOUD_MODEL_BASE_URL`, `TIGER_CLOUD_MODEL_ID`, optional secret 
 Model manifests record license, revision, format, quantization, context length, SHA-256, minimum RAM/VRAM, runtime and capabilities. The checksum helper hashes model files incrementally. Model selection filters declared resource requirements and capability. `ModelArtifactStore` is a library-only download/cache boundary with exact HTTPS host allowlisting, redirect refusal, per-file and aggregate cache quotas, disk-space checks, streaming checksum verification, atomic no-overwrite installation, and explicit deletion. It is not exposed as an automatic download API. These safeguards do not replace measuring actual memory and throughput.
 
 **C3 is not complete:** no model weights are bundled/downloaded, no inference server is deployed, and no live inference is claimed. The model server must be isolated and its admin interface must not be public. Test a small quantized model on an isolated host before selecting a larger model.
+
+
+## Isolated self-hosted model stack
+
+A Compose deployment template is provided at the repository root as `compose.tiger-cloud.yml`. It keeps PostgreSQL on an internal data network and the model server on a separate internal model network; the API joins both. Neither PostgreSQL nor the model server publishes a host port. The API binds to loopback by default, so place a separately configured TLS reverse proxy in front of it before remote access.
+
+1. Copy `tiger-cloud/.env.model-stack.example` to the repository-root `.env` and replace every placeholder with strong random secrets. Do not commit `.env`.
+2. Pin `TIGER_CLOUD_MODEL_SERVER_IMAGE` to an immutable image digest after verifying the upstream image and command-line flags. The example tag is illustrative, not a production pin.
+3. Put a model file that you are licensed to use under the configured model directory, and set its exact filename, model ID, context length, and resource limits. The stack deliberately does not download model weights.
+4. Validate configuration with `docker compose --env-file .env --file compose.tiger-cloud.yml config --quiet`.
+5. Start the stack with `docker compose --env-file .env --file compose.tiger-cloud.yml up -d --build`; run migrations and role provisioning are ordered before the API starts.
+6. Check `GET /health` for API liveness, then use authenticated `GET /api/v1/models/health` and a real prompt/coding smoke test to establish that the model actually loads and answers.
+
+The Compose file sets explicit CPU, memory, PID and read-only filesystem limits, uses internal networks, and does not mount the host Docker socket. The model file is mounted read-only. The example memory/CPU limits are deployment placeholders and must be reduced or increased only after measuring the target host. PostgreSQL data is in a named volume; local object storage is still temporary in this template and must be replaced with durable, backed-up storage before production. Configure a secure off-host backup destination before relying on this stack.
+
+**Deployment has not been performed by CI.** CI validates Compose configuration but does not provision a host, download model weights, start this stack, or prove live inference. Do not treat the template or a green CI run as a live model deployment.
