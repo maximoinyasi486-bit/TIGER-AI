@@ -6,8 +6,8 @@
   "branch": "security/tiger-cloud-tenant-isolation",
   "base_branch": "architecture/tiger-cloud-independent-project",
   "main_protected": true,
-  "status": "c11_scheduled_offsite_backup_worker_ci_pending",
-  "current_phase": "C11_backup_worker_CI_and_live_provider_acceptance; C11_crash_injection_and_persistent_volume_restarts; DEP05_KMS_and_signed_OCI; C5_sandbox; C3_live_GPU_host",
+  "status": "c11_crash_recovery_tests_and_offsite_restore_added_ci_pending",
+  "current_phase": "C11_CI_verification_and_live_offsite_restore; C11_live_persistent_volume_restart_and_storage_crash_drill; DEP05_KMS_and_signed_OCI; C5_sandbox; C3_live_GPU_host",
   "completed_in_this_branch": [
     "Created isolated roadmap/tiger-cloud-foundation branch",
     "Added self-hosted TIGER CLOUD architecture and phases C0-C8 to DEVELOPMENT_ROADMAP.md",
@@ -97,7 +97,13 @@
     "Granted least-privilege app role SELECT/INSERT only on artifact attestation metadata",
     "Added authenticated tenant-scoped GET API for persisted deployment artifact attestations, with digest validation and cross-tenant API tests",
     "Added ArtifactKeyProvider injection contract and fail-closed ArtifactKeyring.from_provider factory; no vendor KMS is claimed",
-    "Added a dedicated scheduled backup-worker Compose service, isolated backup DB URL, S3-compatible off-host uploads, remote size/SHA256 metadata verification, mandatory SSE-S3/SSE-KMS and remote retention pruning; live bucket and restore remain unverified"
+    "Added a dedicated scheduled backup-worker Compose service, isolated backup DB URL, S3-compatible off-host uploads, remote size/SHA256 metadata verification, mandatory SSE-S3/SSE-KMS and remote retention pruning; live bucket and restore remain unverified",
+    "Added crash-injection tests for process death after tenant quota reservation and after object deletion but before quota release; reconciliation restores exact inventory-based usage",
+    "Added a crash-recovery test for process death after object write and before response acknowledgement",
+    "Added fsync of parent directories after local object atomic rename and deletion for stronger filesystem crash durability",
+    "Added off-site backup download with actual remote byte-stream SHA-256 verification and disposable PostgreSQL restore verification script",
+    "Configured optional S3-compatible production object-store backend in self-hosted Compose and fixed non-root ownership for persistent object/model/backup volumes",
+    "Separated backup staging volume so only the dedicated backup worker mounts it"
   ],
   "not_claimed_complete": [
     "Cloud control plane implementation",
@@ -318,6 +324,7 @@
     "latest_artifact_attestation_metadata_commit": "pending"
   },
   "pending": [
+    "Verify CI on latest C11 commits; then run remote-bucket restore and persistent-host restart drills with real operator infrastructure.",
     "Validate C11 backup-worker Compose wiring and tests in CI; then add object mutation crash-injection tests and real provider restore runbook.",
     "Verify CI for artifact key-provider contract and fail-closed provider tests.",
     "Verify CI for authenticated artifact-attestation registry API.",

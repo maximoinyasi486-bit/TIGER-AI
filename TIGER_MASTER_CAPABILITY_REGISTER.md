@@ -110,7 +110,7 @@ Every capability must have: owner/project, dependencies, implementation link, au
 |---|---|---|---|
 | OPS-01 | Persistent PostgreSQL and object storage | IN_PROGRESS | Live external durable targets and restart test |
 | OPS-02 | Scheduled encrypted off-site PostgreSQL backup worker, S3-compatible upload verification and remote retention | IN_PROGRESS | Live independent bucket/IAM/KMS, remote restore drill and measured RPO/RTO |
-| OPS-03 | Object reconciliation and crash recovery | IN_PROGRESS | Kill-process injection at every mutation boundary |
+| OPS-03 | Tenant object reconciliation, crash-injection recovery tests and fsync-backed local atomic storage | IN_PROGRESS | Full mutation-boundary fault matrix, scheduled live reconciliation and exact usage on a real persistent store |
 | OPS-04 | Central metrics, logs, traces and dashboards | IN_PROGRESS | Correlated tenant-safe telemetry from live services |
 | OPS-05 | Alert routing and incident response runbooks | NOT_STARTED | Simulated incidents and alert acknowledgement |
 | OPS-06 | Security/dependency/container scanning | NOT_STARTED | CI gates, SBOM, image scanning and remediation policy |

@@ -529,10 +529,13 @@ These phases extend the original C0–C8 plan. They are separate acceptance gate
 - [x] Durable tenant quota accounting, object-level/tenant-level mutation locks, usage reconciliation endpoint and dashboard control.
 - [x] Separate persistent Compose volumes for PostgreSQL, backups, object data, model artifacts and Ollama model weights; Compose fail-closed policy checks.
 - [ ] Configure and verify a real persistent PostgreSQL and object-store target with restore evidence; no live S3 bucket is currently claimed.
-- [ ] Verify off-host backup schedule, IAM/KMS permissions and restore from the remote bucket; measure RPO/RTO.
+- [x] Add a remote backup verification command that downloads an off-host dump, hashes actual remote bytes and restores into a disposable PostgreSQL database.
+- [ ] Verify off-host backup schedule, IAM/KMS permissions and remote restore against a real independent bucket; measure RPO/RTO.
 - [x] Add a dedicated scheduled PostgreSQL backup worker with off-host S3-compatible uploads, remote size/SHA-256 verification, server-side encryption and remote retention pruning (provider deployment remains unverified).
 - [ ] Add automated scheduled object reconciliation, retention/lifecycle policy and storage alerting.
-- [ ] Exercise crash injection around object mutation/accounting and verify reconciliation restores exact usage.
+- [x] Add crash-injection tests for quota reservation, object write and object delete boundaries; reconciliation restores exact inventory-based quota usage.
+- [x] Fsync local object-store parent directories after atomic rename/delete.
+- [ ] Exercise the same recovery process on a live persistent object-store target and verify restart durability.
 **Exit gate:** live persistent database and object storage survive restart, tenant boundaries hold, backup restore is proven, and crash-recovery reconciliation is exercised.
 
 ### Cloud Phase C12 — Self-hosted AI model fleet
