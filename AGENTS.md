@@ -48,3 +48,17 @@ Before every implementation session, read these files in this order:
 4. `PROGRESS.md` — latest verified implementation and blockers.
 
 Then inspect the actual code, tests, and latest CI evidence. Select the earliest incomplete prerequisite in the active phase; do not jump to attractive later features while required dependencies remain incomplete. Update the blueprint and progress record after each verified increment. Never infer completion from a file existing or a feature being described. Keep statuses evidence-based and consistent across all four project-control documents.
+
+
+## TIGER CLOUD initiative rules
+- Treat DEVELOPMENT_ROADMAP.md as the human-readable roadmap for both the existing TIGER AI agent and the TIGER CLOUD infrastructure initiative.
+- Before infrastructure work, also read AUTONOMOUS_CHECKPOINT.json and verify that its branch, phase, blockers and evidence match PROGRESS.md.
+- Keep control plane, compute plane, model runtime, data plane and code sandbox as separate trust boundaries.
+- Build TIGER-owned orchestration and interfaces, but reuse maintained open-source runtimes and databases; do not reimplement cryptographic, container, database or model-kernel primitives without a compelling reviewed reason.
+- Never expose a host Docker socket to a public API or run untrusted repository code on the API host.
+- A self-hosted model is not considered available until a real inference smoke test succeeds on the target host. Model-list reachability or mocked tests are not inference proof.
+- Record model license, source, revision, checksum, quantization and measured resource needs before deployment.
+- Never enable a billable cloud resource, upgrade a plan, or attach paid GPU/compute without explicit user approval.
+- Free-tier assumptions must be validated against current quotas, sleep behavior, disk persistence and available RAM/VRAM. Do not promise unlimited or permanent free hosting.
+- Keep Supabase optional through portable PostgreSQL interfaces; do not couple core application logic to Supabase-only APIs.
+- Do not mark roadmap phases complete based on documentation alone. Require implementation, tests, security review and live evidence where applicable.

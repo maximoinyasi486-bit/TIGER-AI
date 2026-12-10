@@ -452,3 +452,18 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Corrected the canonical project blueprint to match the implemented authenticated live model-list reachability probe (five-second cap, no redirects, secret-safe `reachable`/`unreachable` result).
 - [x] Re-ran Backend CI for the blueprint change: [48359069394](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48359069394) passed **164 tests, 9 warnings, 6.84 seconds**.
 - [ ] This is still endpoint-reachability validation only. A real successful chat-completions inference smoke test, model quality/quota checks and live research-proxy DNS/IP enforcement remain blocked on an actual configured provider/proxy environment.
+
+
+---
+
+## TIGER CLOUD roadmap kickoff — 2026-12-10
+- [x] Created isolated branch: roadmap/tiger-cloud-foundation, based on feature/backend-ollama-deployment. No changes were made to main.
+- [x] Added the self-hosted TIGER CLOUD architecture and delivery phases C0–C8 to DEVELOPMENT_ROADMAP.md.
+- [x] Roadmap explicitly separates control plane, compute plane, model serving, data plane, agent plane, Codex sandbox and Studio.
+- [x] Documented free-tier-first constraints, no paid resource provisioning without explicit approval, model-license checks, and no unlimited-free-compute claims.
+- [x] Preserved existing FastAPI/provider architecture and specified PostgreSQL portability so Supabase remains optional rather than a hard dependency.
+- [ ] Machine-readable cloud capability inventory and autonomous checkpoint file are being added in this branch.
+- [ ] No application code, cloud resource, model deployment or live inference was changed or verified in this documentation-only increment.
+- [ ] Existing PR #3 (Codex tools) and PR #4 (Hugging Face Docker preparation) remain separate, open draft PRs; neither is merged by this work.
+- [ ] Next implementation gate: inspect existing backend/database abstractions and tests, then add a portable PostgreSQL repository adapter only if it fits the current architecture. Do not switch production storage or provision external resources before integration tests and explicit approval.
+- [ ] Validation for this documentation increment: pending GitHub Actions run after the branch PR is opened.
