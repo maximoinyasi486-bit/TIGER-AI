@@ -140,11 +140,14 @@ def test_c11_database_and_object_storage_environment_names_are_recognized(tmp_pa
         assert client.get("/cloud/storage/status").status_code == 401
         storage = client.get("/cloud/storage/status", headers=user).json()
 
-    assert status["database"]["engine"] == "postgresql"
+    assert status["database"]["engine"] == "sqlite"
+    assert status["database"]["postgres_target_configured"] is True
     assert status["storage"]["provider"] == "s3_compatible"
-    assert database["engine"] == "postgresql"
+    assert database["engine"] == "sqlite"
+    assert database["runtime_engine"] == "sqlite"
+    assert database["postgres_target_configured"] is True
     assert database["configured"] is True
-    assert database["connectivity"] == "not_checked"
+    assert database["connectivity"] == "unreachable"
     assert database["production_ready"] is False
     assert storage["configured"] is True
     assert storage["bucket_configured"] is True
