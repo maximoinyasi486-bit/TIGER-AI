@@ -19,9 +19,15 @@ def test_api_uses_configured_durable_repository(monkeypatch, tmp_path):
         heartbeat = client.post("/api/v1/services/worker/heartbeat", headers=headers)
         assert heartbeat.status_code == 200
         assert heartbeat.json()["last_heartbeat"] is not None
+        updated = client.put("/api/v1/services/worker", json={"name": "Worker v2", "labels": {"tier": "backend"}}, headers=headers)
+        assert updated.status_code == 200
+        assert updated.json()["name"] == "Worker v2"
+        retired = client.delete("/api/v1/services/worker", headers=headers)
+        assert retired.status_code == 200
+        assert retired.json()["status"] == "retired"
         audit = client.get("/api/v1/audit-events", headers=headers)
         assert audit.status_code == 200
-        assert [event["event_type"] for event in audit.json()] == ["service.heartbeat", "service.registered"]
+        assert [event["event_type"] for event in audit.json()] == ["service.retired", "service.updated", "service.heartbeat", "service.registered"]
     finally:
         repository.close()
 
