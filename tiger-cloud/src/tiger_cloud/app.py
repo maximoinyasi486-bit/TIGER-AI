@@ -1,6 +1,7 @@
 """TIGER CLOUD control-plane API."""
 
 import os
+from datetime import datetime, timezone
 
 from fastapi import Depends, FastAPI, HTTPException, Query, status
 from pydantic import BaseModel, Field
@@ -101,6 +102,19 @@ def update_service(service_id: str, payload: ServiceUpdate) -> ServiceRecord:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.post(
+    "/api/v1/services/{service_id}/heartbeat",
+    response_model=ServiceRecord,
+    dependencies=[Depends(require_control_token)],
+    tags=["services"],
+)
+def heartbeat_service(service_id: str) -> ServiceRecord:
+    try:
+        return repository.heartbeat_service(service_id, datetime.now(timezone.utc))
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @app.delete(
