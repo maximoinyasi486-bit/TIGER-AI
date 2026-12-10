@@ -67,10 +67,11 @@ class AllowlistedModelDownloader:
                         content_length = response.headers.get("content-length")
                         if content_length:
                             try:
-                                if int(content_length) > self.cache.max_bytes:
-                                    raise ModelDownloadError("model artifact exceeds configured cache quota")
+                                declared_size = int(content_length)
                             except ValueError as exc:
                                 raise ModelDownloadError("model source returned invalid size metadata") from exc
+                            if declared_size > self.cache.max_bytes:
+                                raise ModelDownloadError("model artifact exceeds configured cache quota")
                         path = await self.cache.install(
                             manifest, response.aiter_bytes(), tenant_id=tenant_id
                         )
