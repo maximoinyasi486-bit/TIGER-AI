@@ -211,8 +211,8 @@ def test_streaming_runtime_yields_text_deltas_and_closes_upstream_on_cancel():
             self.closed = False
 
         def __iter__(self):
-            yield b'data: {"choices":[{"delta":{"content":"first"}}]}\\n\\n'
-            yield b'data: {"choices":[{"delta":{"content":"second"}}]}\\n\\n'
+            yield b'data: {"choices":[{"delta":{"content":"first"}}]}\n\n'
+            yield b'data: {"choices":[{"delta":{"content":"second"}}]}\n\n'
 
         def close(self):
             self.closed = True
