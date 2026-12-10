@@ -287,3 +287,127 @@ Deployment requirement: configure `TIGER_AI_AUTH_SECRET` with a random secret of
 - [x] Added regression tests for HTTP proxy URLs, embedded credentials, non-standard ports, query/fragment injection and hostname case/trailing-dot normalization.
 - [x] CI run [48355536771](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48355536771) passed: **159 tests, 9 warnings, 10.41 seconds**.
 - [ ] Verify actual deployed egress proxy DNS/IP enforcement, private/loopback/link-local/multicast/reserved address blocking, DNS rebinding resistance and live allowlisted HTTPS connectivity. MockTransport tests do not establish network-layer safety.
+
+
+---
+
+# TIGER CLOUD — Self-hosted infrastructure roadmap (2026-12-10)
+
+This roadmap extends the existing TIGER AI Manus/Codex plan. It does not mark existing work complete a second time and does not replace the current backend. The goal is to own the orchestration, deployment, model-serving, storage interfaces, security policy, and user experience while using audited open-source components where appropriate.
+
+## Product principles
+1. **Self-hosted inference by default:** TIGER-controlled model runtime; no mandatory third-party inference API. Open-weight model licenses and redistribution terms must be checked per model.
+2. **Free-tier-first, not free-compute fiction:** no paid resources, upgrades, purchases, or billable deployments without explicit user approval. Free tiers can sleep, impose quotas, change terms, or disappear. No unlimited-usage promise.
+3. **Own the control plane, reuse safe components:** build TIGER orchestration and management code; use maintained components such as Docker, PostgreSQL, llama.cpp/Ollama, and S3-compatible storage rather than reimplementing container runtimes, databases, or GPU kernels.
+4. **Separate control plane from compute plane:** cloud control APIs must not expose host Docker sockets or execute untrusted code on the public API host. Model inference and coding sandboxes are isolated services.
+5. **Evidence before status:** a documented feature is planned, not implemented. A deployment is complete only after a live health check and task/inference smoke test.
+6. **Preserve compatibility:** existing FastAPI backend and provider adapter remain usable; self-hosted model runtime is introduced behind a replaceable provider interface.
+7. **Protect main:** all work occurs on feature branches and reviewable PRs. No direct pushes or automatic merges to main.
+
+## Target architecture
+- **TIGER Cloud Control Plane:** authenticated service registry, deployment records, configuration validation, health state, resource inventory, and operator dashboard.
+- **TIGER Compute Plane:** separately hosted API, model runtime, background workers, and isolated code-execution workers. Each service has explicit CPU/RAM/disk/time budgets.
+- **TIGER Model Engine:** model manifest/registry, license metadata, artifact integrity checks, download/cache lifecycle, runtime adapters, streaming inference, context limits, and evaluation harness.
+- **TIGER Data Plane:** PostgreSQL as the transactional source of truth; object storage for files/artifacts; optional pgvector for retrieval. Supabase may be used as an initial managed PostgreSQL service, but the schema and repository layer must remain portable to self-hosted PostgreSQL.
+- **TIGER Agent Plane:** existing task planner, tool gateway, approvals, memory, event stream, and task worker; progressively wired to verified model inference and sandboxed tools.
+- **TIGER Codex Plane:** repository inspection, branch-scoped edits, diff review, tests and PR workflows; all code execution in disposable, resource-limited sandboxes.
+- **TIGER Studio:** responsive web/mobile control surface; Android 4GB device remains a client, not the cloud model host.
+
+## Delivery phases and exit gates
+
+### Cloud Phase C0 — Architecture and project controls
+- [ ] Keep this roadmap, AGENTS.md, PROGRESS.md, and AUTONOMOUS_CHECKPOINT.json synchronized.
+- [ ] Maintain a machine-readable cloud capability inventory with planned/in_progress/verified status.
+- [ ] Document service boundaries, threat model, data classification, and free-tier assumptions.
+- [ ] Record baseline repository/branch/CI state before infrastructure changes.
+**Exit gate:** architecture reviewed; no contradictory status claims; branch and CI evidence recorded.
+
+### Cloud Phase C1 — Cloud Core control plane
+- [ ] Define typed service/deployment/resource models and versioned API contracts.
+- [ ] Add authenticated service registry and health/heartbeat endpoints.
+- [ ] Add deployment state machine (requested, validating, building, deploying, healthy, failed, rolled_back).
+- [ ] Add resource quotas and bounded job scheduling; deny deployment when limits are unknown or exceeded.
+- [ ] Add operator audit events and safe configuration validation.
+- [ ] Add tests for auth, tenant isolation, invalid transitions, timeouts, quota enforcement and failure recovery.
+**Exit gate:** local Docker Compose can run the control-plane services; integration tests prove service registration and health transitions. No public deployment is implied.
+
+### Cloud Phase C2 — Persistent data and object storage
+- [ ] Introduce a database repository interface and PostgreSQL implementation.
+- [ ] Preserve SQLite only as a development/test adapter; explicitly prohibit multi-worker production on SQLite.
+- [ ] Create migrations for users, workspaces, tasks, events, checkpoints, approvals, model registry and deployment metadata.
+- [ ] Add object-storage interface with local test adapter and S3-compatible implementation.
+- [ ] Add backup, restore, retention, tenant isolation and integrity tests.
+- [ ] Keep Supabase optional through standard PostgreSQL connectivity; never make Supabase-specific APIs mandatory for core data access.
+**Exit gate:** PostgreSQL integration tests pass; data survives service restarts; backup restore and cross-tenant access tests pass.
+
+### Cloud Phase C3 — Model Engine and self-hosted inference
+- [ ] Define a provider/runtime contract independent of a single inference server.
+- [ ] Add a model manifest: model ID, revision, license, format, quantization, context length, checksum, minimum RAM/VRAM, runtime compatibility and provenance.
+- [ ] Implement a first local runtime adapter (llama.cpp or Ollama) with streaming, bounded timeouts, cancellation and safe error redaction.
+- [ ] Add model download/cache controls, disk quota checks, checksum verification and explicit model deletion.
+- [ ] Add model selection based on available CPU/RAM/VRAM and declared task capabilities.
+- [ ] Add deterministic smoke tests and a small coding-task evaluation set.
+- [ ] Test a small quantized open-weight coding/instruct model first; select larger models only after measuring actual available memory and throughput.
+- [ ] Do not embed model weights in the API container or assume a free CPU web service can host a large model.
+**Exit gate:** a model is loaded on a controlled server and completes a real prompt plus a coding smoke test through TIGER's own endpoint; logs record model identity, latency and resource use without exposing secrets.
+
+### Cloud Phase C4 — Agent runtime integration
+- [ ] Connect verified model inference to the existing planner and synthesis adapters.
+- [ ] Add structured output validation, prompt/version tracking and model failure handling.
+- [ ] Add per-task token, time, step, tool and resource budgets.
+- [ ] Add task-level model selection and fallback only to explicitly configured local models.
+- [ ] Evaluate hallucination, refusal, tool-call correctness and recovery behavior.
+**Exit gate:** end-to-end task creation → model planning → approved tool execution → checkpoint → evidence-backed result passes with live self-hosted inference.
+
+### Cloud Phase C5 — Codex sandbox and repository workflow
+- [ ] Finish least-privilege GitHub authentication and repository permission UX.
+- [ ] Provide isolated ephemeral workspaces and sandboxed test execution; never mount a public API host Docker socket.
+- [ ] Add CPU, RAM, disk, process, wall-clock and network-egress limits.
+- [ ] Add branch-scoped multi-file editing, diff inspection, test/lint/type-check and PR creation.
+- [ ] Add approval gates for writes, pushes, PR publication and destructive operations.
+**Exit gate:** a real bounded repository task is edited and tested in isolation; a reviewable PR is created without touching main.
+
+### Cloud Phase C6 — Deployment and operations
+- [ ] Build reproducible Docker images and versioned deployment manifests.
+- [ ] Add health/readiness/liveness probes, structured logs and metrics.
+- [ ] Add deployment rollback, backup schedules and incident runbooks.
+- [ ] Add cost/usage visibility and hard stop controls for any resource with possible charges.
+- [ ] Test service restart, worker restart, model reload, backup restore and rollback.
+**Exit gate:** a staging deployment survives restart and recovery tests, and no billable resource is enabled without explicit approval.
+
+### Cloud Phase C7 — Studio and developer experience
+- [ ] Expose cloud health, model status, task progress, project files and approvals in the responsive dashboard.
+- [ ] Add model selection and resource visibility without exposing secrets.
+- [ ] Add Android usability, accessibility, reconnect and low-bandwidth tests.
+- [ ] Document setup, local development, deployment, backup and recovery.
+**Exit gate:** user can manage projects and run a bounded self-hosted model task from Android and desktop.
+
+### Cloud Phase C8 — Production hardening and release
+- [ ] Threat-model review and independent security review.
+- [ ] Dependency and container image scanning; secret scanning.
+- [ ] Tenant-isolation, auth abuse, rate-limit and sandbox escape regression tests.
+- [ ] Load tests against measured hardware limits; publish actual concurrency and context limits.
+- [ ] Verify model licenses, provenance, checksums and update policy.
+- [ ] Produce release checklist, rollback plan and known-limitations document.
+**Exit gate:** all release blockers closed, live inference and Codex workflows verified, backups restored successfully, and production readiness evidence attached to a PR.
+
+## Initial service topology
+- tiger-api: existing FastAPI application and authenticated public API.
+- tiger-control-plane: deployment/service registry and resource management; separate privilege boundary.
+- tiger-model-server: isolated self-hosted inference runtime; no public admin endpoint.
+- tiger-worker: durable background task worker connected to PostgreSQL/queue.
+- tiger-code-sandbox: disposable isolated test/edit execution environment, disabled unless its isolation is verified.
+- tiger-postgres: transactional database.
+- tiger-object-store: artifacts and model metadata; model weights may use a separate cache/volume.
+- tiger-studio: web/mobile dashboard.
+
+## Free-tier deployment strategy
+- Develop and test locally/CI first; use free-tier services only for components that fit their memory, disk, runtime and sleep constraints.
+- Keep Render as the existing backup until a replacement has passed live health and inference tests.
+- A free database does not provide model compute. A free CPU application host is not assumed to have enough RAM/VRAM for a 9B model.
+- Model weights are large artifacts; measure download size, disk quota, cold-start time and memory before choosing a host.
+- Do not promise always-on availability, unlimited inference, or permanent free hosting.
+- If no suitable free model host exists, keep the model server runnable locally or on an explicitly approved machine; do not silently switch to paid compute or a paid inference API.
+
+## Global definition of done
+A phase is complete only when implementation, unit/integration/security tests, documentation, live evidence where applicable, resource measurements, and checkpoint updates agree. A green mocked test suite does not prove live deployment or real inference. main is protected until the user authorizes a merge after review.
