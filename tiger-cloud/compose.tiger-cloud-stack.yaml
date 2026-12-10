@@ -30,6 +30,7 @@ services:
     stop_grace_period: 60s
 
   api:
+    image: tiger-cloud-api:local
     build:
       context: ..
       dockerfile: tiger-cloud/Dockerfile
@@ -94,6 +95,31 @@ services:
       timeout: 10s
       retries: 10
       start_period: 60s
+
+  host-agent:
+    image: tiger-cloud-api:local
+    restart: unless-stopped
+    entrypoint: ["python", "-m", "tiger_cloud.host_agent"]
+    environment:
+      TIGER_CLOUD_NODE_ID: ${TIGER_CLOUD_NODE_ID:?Set a unique model host node ID}
+      TIGER_CLOUD_API_URL: http://api:8001
+      TIGER_CLOUD_OLLAMA_URL: http://model-runtime:11434
+      TIGER_CLOUD_TENANT_TOKEN: ${TIGER_CLOUD_TENANT_TOKEN:?Set the tenant API token for this host}
+      TIGER_CLOUD_HOST_TOKEN: ${TIGER_CLOUD_HOST_TOKEN:?Enroll this host and set its one-time credential}
+      TIGER_CLOUD_MODEL_STORAGE: /var/lib/tiger-cloud/models
+      TIGER_CLOUD_HEARTBEAT_INTERVAL_SECONDS: ${TIGER_CLOUD_HEARTBEAT_INTERVAL_SECONDS:-30}
+    volumes:
+      - tiger_cloud_model_artifacts:/var/lib/tiger-cloud/models:ro
+    depends_on:
+      api:
+        condition: service_healthy
+      model-runtime:
+        condition: service_healthy
+    mem_limit: 512m
+    cpus: "1"
+    pids_limit: 64
+    security_opt:
+      - no-new-privileges:true
 
 volumes:
   tiger_cloud_postgres_data:
