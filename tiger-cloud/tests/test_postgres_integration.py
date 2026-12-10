@@ -50,9 +50,9 @@ def test_postgresql_audit_rows_are_append_only():
         repository.close()
 
 
-@pytest.mark.skipif(not os.getenv("TIGER_CLOUD_TEST_DATABASE_URL"), reason="PostgreSQL integration database not configured")
+@pytest.mark.skipif(not os.getenv("TIGER_CLOUD_APP_TEST_DATABASE_URL"), reason="least-privilege PostgreSQL app role not configured")
 def test_postgresql_row_level_security_isolates_tenants():
-    repository = SqlAlchemyRepository(os.environ["TIGER_CLOUD_TEST_DATABASE_URL"])
+    repository = SqlAlchemyRepository(os.environ["TIGER_CLOUD_APP_TEST_DATABASE_URL"])
     suffix = uuid4().hex
     service_a = f"rls-a-{suffix}"
     service_b = f"rls-b-{suffix}"
@@ -67,24 +67,24 @@ def test_postgresql_row_level_security_isolates_tenants():
         repository.create_deployment(DeploymentRecord(
             deployment_id=deployment_b, tenant_id="tenant-b", service_id=service_b
         ))
+
         with repository.engine.begin() as connection:
-            connection.execute(text("""
-                DO $$ BEGIN
-                    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'tiger_cloud_rls_test') THEN
-                        CREATE ROLE tiger_cloud_rls_test NOLOGIN NOBYPASSRLS;
-                    END IF;
-                END $$
-            """))
-            connection.execute(text(
-                "GRANT SELECT ON cloud_services, cloud_deployments, cloud_audit_events TO tiger_cloud_rls_test"
-            ))
+            role = connection.execute(text(
+                "SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user"
+            )).one()
+            assert role.rolsuper is False
+            assert role.rolbypassrls is False
+            owner = connection.execute(text(
+                "SELECT tableowner FROM pg_tables WHERE schemaname = 'public' AND tablename = 'cloud_services'"
+            )).scalar_one()
+            assert owner == "tiger_cloud_owner"
+            assert connection.execute(text("SELECT service_id FROM cloud_services")).all() == []
 
         for tenant, expected_service, expected_deployment in [
             ("tenant-a", service_a, deployment_a),
             ("tenant-b", service_b, deployment_b),
         ]:
             with repository.engine.begin() as connection:
-                connection.execute(text("SET LOCAL ROLE tiger_cloud_rls_test"))
                 connection.execute(
                     text("SELECT set_config('app.tenant_id', :tenant, true)"), {"tenant": tenant}
                 )
@@ -94,5 +94,27 @@ def test_postgresql_row_level_security_isolates_tenants():
                 assert services == {expected_service}
                 assert deployments == {expected_deployment}
                 assert audit_tenants == {tenant}
+    finally:
+        repository.close()
+
+
+@pytest.mark.skipif(not os.getenv("TIGER_CLOUD_APP_TEST_DATABASE_URL"), reason="least-privilege PostgreSQL app role not configured")
+def test_postgresql_runtime_role_cannot_mutate_or_truncate_audit():
+    repository = SqlAlchemyRepository(os.environ["TIGER_CLOUD_APP_TEST_DATABASE_URL"])
+    service_id = f"app-role-{uuid4().hex}"
+    try:
+        repository.register_service(ServiceRecord(service_id=service_id, tenant_id="app-tenant", name="App role test"))
+        statements = [
+            "UPDATE cloud_audit_events SET event_type = 'tampered'",
+            "DELETE FROM cloud_audit_events",
+            "TRUNCATE cloud_audit_events",
+        ]
+        for statement in statements:
+            with pytest.raises(DBAPIError):
+                with repository.engine.begin() as connection:
+                    connection.execute(text(
+                        "SELECT set_config('app.tenant_id', 'app-tenant', true)"
+                    ))
+                    connection.execute(text(statement))
     finally:
         repository.close()
