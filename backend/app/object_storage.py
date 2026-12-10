@@ -70,7 +70,7 @@ class S3ObjectStorage:
                 aws_access_key_id=self.settings.access_key_id,
                 aws_secret_access_key=self.settings.secret_access_key,
                 region_name=self.settings.region,
-                config=Config(s3={"addressing_style": "path"}, retries={"max_attempts": 3, "mode": "standard"}),
+                config=Config(s3={"addressing_style": "path"}, retries={"max_attempts": 1, "mode": "standard"}, connect_timeout=2, read_timeout=3),
             )
         return self._client
 
