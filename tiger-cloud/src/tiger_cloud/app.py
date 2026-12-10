@@ -37,6 +37,42 @@ class DeploymentTransition(BaseModel):
     state: DeploymentState
 
 
+def require_model_runtime() -> OllamaRuntime:
+    if model_runtime is None:
+        raise HTTPException(status_code=503, detail="self-hosted model runtime is not configured")
+    return model_runtime
+
+
+@app.post("/api/v1/models/generate", response_model=GenerationResult, tags=["models"])
+async def generate_with_model(
+    payload: GenerationRequest,
+    tenant_id: str = Depends(require_tenant_id),
+    runtime: OllamaRuntime = Depends(require_model_runtime),
+) -> GenerationResult:
+    del tenant_id
+    try:
+        return await runtime.generate(payload)
+    except ModelRuntimeError as exc:
+        raise HTTPException(status_code=502, detail="model runtime request failed") from exc
+
+
+@app.post("/api/v1/models/stream", tags=["models"])
+async def stream_with_model(
+    payload: GenerationRequest,
+    tenant_id: str = Depends(require_tenant_id),
+    runtime: OllamaRuntime = Depends(require_model_runtime),
+) -> StreamingResponse:
+    del tenant_id
+    async def events():
+        import json
+        try:
+            async for chunk in runtime.stream(payload):
+                yield "data: " + json.dumps({"text": chunk}) + "\n\n"
+            yield "event: done\ndata: {}\n\n"
+        except ModelRuntimeError:
+            yield "event: error\ndata: {\"detail\":\"model runtime stream failed\"}\n\n"
+    return StreamingResponse(events(), media_type="text/event-stream")
+
 @app.get("/health", tags=["operations"])
 def health() -> dict[str, str]:
     """Public liveness endpoint; does not disclose infrastructure details."""
