@@ -6,7 +6,7 @@
   "branch": "security/tiger-cloud-tenant-isolation",
   "base_branch": "feature/backend-ollama-deployment",
   "main_protected": true,
-  "status": "c2_persistence_and_object_storage_complete_ci_passed",
+  "status": "c3_runtime_implementation_ci_validation",
   "current_phase": "C3_model_engine_and_self_hosted_inference",
   "completed_in_this_branch": [
     "Created isolated roadmap/tiger-cloud-foundation branch",
@@ -53,7 +53,12 @@
     "Added composite tenant foreign keys and RLS policies for all new tenant tables",
     "Added append-only task event and checkpoint triggers and least-privilege runtime/backup role grants",
     "Added local filesystem and S3-compatible object storage adapters, environment factory, optional boto3 dependency and safety tests",
-    "Passed 36 tests, PostgreSQL migrations, role provisioning, backup/restore and Docker build in runs 48488589574 and 48488581883"
+    "Passed 36 tests, PostgreSQL migrations, role provisioning, backup/restore and Docker build in runs 48488589574 and 48488581883",
+    "Added provider-neutral model runtime protocol and strict model manifest, generation request and result contracts",
+    "Added Ollama HTTP runtime adapter with bounded timeout, streaming, cancellation and sanitized errors",
+    "Added authenticated generate and Server-Sent Events inference endpoints, disabled until private runtime URL is configured",
+    "Added deterministic resource-aware model selection using measured RAM/VRAM and task capabilities",
+    "Added mock transport, API authorization, streaming, manifest and model selection regression tests"
   ],
   "not_claimed_complete": [
     "Cloud control plane implementation",
@@ -75,7 +80,12 @@
     "Production database role provisioning and automated backup/restore drill",
     "Full C2 exit gate: broader workspace/task/event/checkpoint/approval/model metadata schema and object-storage interface",
     "Production cloud deployment and live model inference",
-    "Task/model HTTP upload integration, live S3 service integration, production cloud deployment and live inference"
+    "Task/model HTTP upload integration, live S3 service integration, production cloud deployment and live inference",
+    "CI validation of C3 runtime implementation",
+    "Live Ollama runtime configuration and live model inference",
+    "Model artifact download/cache, disk quota, downloaded artifact checksum verification and explicit model deletion",
+    "Measured model performance and coding-task evaluation on controlled host",
+    "Production deployment of model runtime"
   ],
   "blockers": [
     "No verified free cloud host with sufficient RAM/VRAM for a large model",
@@ -84,10 +94,11 @@
     "Persistent production database migration and backup/restore tests are still required"
   ],
   "next_actions": [
-    "Define model runtime/provider contracts and signed model manifests with license, revision, format, quantization, checksum and measured RAM/VRAM requirements",
-    "Implement an isolated local inference runtime with bounded timeouts, streaming and cancellation",
-    "Add safe model download/cache, checksum verification, disk quotas and resource measurement",
-    "Integrate object storage into artifact endpoints only after task auth, quotas and lifecycle controls are ready"
+    "Inspect C3 CI run 48497405653 and fix any dependency, syntax, API, test, PostgreSQL migration, backup/restore or Docker failure",
+    "Add secure model artifact cache with disk quotas, atomic downloads, SHA-256 verification and explicit deletion",
+    "Add model runtime health and capability discovery without exposing private runtime details",
+    "Run the smallest license-verified quantized coding model on a controlled host and measure actual RAM, disk, cold start and tokens per second",
+    "Connect verified inference to the task planner only after live model smoke test passes"
   ],
   "safety_policy": {
     "no_direct_main_push": true,
@@ -157,6 +168,11 @@
     "c2_phase": "complete",
     "tenant_data_schema": "passed",
     "object_storage": "local_and_s3_compatible_adapters_tested",
-    "live_s3": "not_configured"
+    "live_s3": "not_configured",
+    "c3_runtime": "implemented_ci_pending",
+    "c3_latest_ci_run": 48497405653,
+    "c3_latest_ci_url": "https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48497405653",
+    "model_download": "not_implemented",
+    "model_host": "not_provisioned"
   }
 }
