@@ -122,6 +122,17 @@ python scripts/verify_postgres_restore.py /secure/encrypted-volume/tiger-cloud/t
 
 The restore verifier requires PostgreSQL client tools and the dedicated backup credential allowed to create/drop disposable databases. Run backups on encrypted storage with restricted access; file permissions do not replace encryption at rest. CI exercises backup and restore against its temporary PostgreSQL service. Keep off-host copies and monitor backup age in production.
 
+## Tenant object storage quota
+
+Object uploads are tenant-scoped and accounted in PostgreSQL before the object is written. The default tenant quota is 10 GiB and can be changed with `TIGER_CLOUD_TENANT_STORAGE_QUOTA_BYTES` (1 byte–1 TiB). The per-object streaming cap remains controlled separately by `TIGER_CLOUD_OBJECT_MAX_BYTES` (default 25 MiB).
+
+- `GET /api/v1/storage/usage` reports the authenticated tenant's accounted bytes and configured quota.
+- `PUT /api/v1/storage/objects/{key}` reserves the positive size delta under a tenant-scoped PostgreSQL transaction lock and rejects uploads that exceed quota with HTTP 413. Replacing an existing object accounts only the size difference.
+- `DELETE /api/v1/storage/objects/{key}` releases the object's accounted bytes.
+- The dashboard Storage page displays the API-reported tenant usage and quota. Model artifact cache, Ollama weights and PostgreSQL data use separate volumes and are not included in this object-store quota.
+
+The durable SQL repository and PostgreSQL migration are required for uploads; the in-memory development adapter does not provide storage accounting and the API fails closed with HTTP 503 when it is unavailable. A crash between the database reservation and object-store write, or between object deletion and usage release, can require operator reconciliation; a background reconciliation job and tenant object inventory are still pending. S3 object listing, lifecycle/retention rules and per-tenant quota administration are not yet implemented.
+
 ## Security and current limitations
 
 - No billable cloud resources are provisioned by CI or this code.
@@ -130,7 +141,7 @@ The restore verifier requires PostgreSQL client tools and the dedicated backup c
 - Tenant isolation is enforced at the API authentication boundary, repository query/mutation boundary and PostgreSQL row-level security. The SQL repository sets a transaction-local `app.tenant_id`; requests without this context see no tenant rows. SQLite tests retain explicit tenant predicates and do not emulate PostgreSQL RLS.
 - Run migrations with a dedicated schema-owner credential. The runtime application role must not own tables, be a superuser, or have `BYPASSRLS`. Grant it `SELECT`, `INSERT`, and `UPDATE` on service/deployment tables and only `SELECT`/`INSERT` on audit events; do not grant `DELETE`, `TRUNCATE`, DDL, or trigger-management privileges. The application role is still trusted to set its tenant context correctly; custom PostgreSQL settings are not cryptographically bound to the bearer token, so keep database credentials private and use parameterized SQL.
 - Audit access is tenant-scoped and read-only through the API; PostgreSQL triggers reject row updates/deletes. The runtime DB role should not own the audit table and must not receive truncate/DDL privileges. External immutable retention is not configured.
-- Rate limiting, resource quotas, deployment scheduling/execution, model runtime orchestration, backup/restore drills and production deployment remain incomplete.
+- Rate limiting, compute/GPU quotas, deployment scheduling/execution, model runtime orchestration, backup/restore drills and production deployment remain incomplete.
 
 ## C3 model runtime (first adapter)
 
