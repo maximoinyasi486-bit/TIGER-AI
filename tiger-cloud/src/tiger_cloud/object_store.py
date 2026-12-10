@@ -1,0 +1,178 @@
+"""Tenant-neutral object storage interface with local and S3-compatible adapters."""
+from __future__ import annotations
+
+import json
+import os
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path, PurePosixPath
+from typing import Protocol, runtime_checkable
+
+
+@dataclass(frozen=True)
+class StoredObject:
+    key: str
+    body: bytes
+    content_type: str
+    metadata: dict[str, str]
+    etag: str | None = None
+
+
+@runtime_checkable
+class ObjectStore(Protocol):
+    def put(self, key: str, body: bytes, *, content_type: str = "application/octet-stream",
+            metadata: dict[str, str] | None = None) -> StoredObject: ...
+    def get(self, key: str) -> StoredObject: ...
+    def delete(self, key: str) -> None: ...
+    def exists(self, key: str) -> bool: ...
+
+
+def _validate_key(key: str) -> PurePosixPath:
+    if not isinstance(key, str) or not key or len(key) > 1024 or "\x00" in key:
+        raise ValueError("object key must be a non-empty string of at most 1024 characters")
+    path = PurePosixPath(key)
+    if path.is_absolute() or any(part in ("", ".", "..") for part in path.parts):
+        raise ValueError("object key must be a safe relative path")
+    return path
+
+
+def _validate_metadata(metadata: dict[str, str] | None) -> dict[str, str]:
+    if metadata is None:
+        return {}
+    if not isinstance(metadata, dict) or any(
+        not isinstance(key, str) or not isinstance(value, str) for key, value in metadata.items()
+    ):
+        raise ValueError("object metadata must be a string-to-string mapping")
+    if len(metadata) > 32 or any(len(key) > 128 or len(value) > 2048 for key, value in metadata.items()):
+        raise ValueError("object metadata exceeds supported limits")
+    return metadata
+
+
+class LocalObjectStore:
+    """Filesystem adapter for development and tests; writes atomically with private permissions."""
+
+    def __init__(self, root: str | Path) -> None:
+        self.root = Path(root).expanduser().resolve()
+        self.objects_root = self.root / "objects"
+        self.metadata_root = self.root / "metadata"
+        self.objects_root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        self.metadata_root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        os.chmod(self.root, 0o700)
+        os.chmod(self.objects_root, 0o700)
+        os.chmod(self.metadata_root, 0o700)
+
+    def _paths(self, key: str) -> tuple[Path, Path]:
+        relative = _validate_key(key)
+        object_path = (self.objects_root / Path(*relative.parts)).resolve()
+        metadata_path = (self.metadata_root / Path(*relative.parts)).with_suffix(".json").resolve()
+        if not object_path.is_relative_to(self.objects_root) or not metadata_path.is_relative_to(self.metadata_root):
+            raise ValueError("object key escapes storage root")
+        return object_path, metadata_path
+
+    @staticmethod
+    def _atomic_write(path: Path, body: bytes) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        os.chmod(path.parent, 0o700)
+        descriptor, temporary_name = tempfile.mkstemp(prefix=".tiger-object-", dir=path.parent)
+        temporary_path = Path(temporary_name)
+        try:
+            with os.fdopen(descriptor, "wb") as stream:
+                stream.write(body)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.chmod(temporary_path, 0o600)
+            os.replace(temporary_path, path)
+        finally:
+            temporary_path.unlink(missing_ok=True)
+
+    def put(self, key: str, body: bytes, *, content_type: str = "application/octet-stream",
+            metadata: dict[str, str] | None = None) -> StoredObject:
+        if not isinstance(body, bytes):
+            raise TypeError("object body must be bytes")
+        if not content_type or len(content_type) > 256:
+            raise ValueError("content_type must be a non-empty string of at most 256 characters")
+        clean_metadata = _validate_metadata(metadata)
+        object_path, metadata_path = self._paths(key)
+        self._atomic_write(object_path, body)
+        self._atomic_write(metadata_path, json.dumps({
+            "content_type": content_type, "metadata": clean_metadata,
+        }, sort_keys=True).encode("utf-8"))
+        return StoredObject(key=key, body=body, content_type=content_type, metadata=clean_metadata)
+
+    def get(self, key: str) -> StoredObject:
+        object_path, metadata_path = self._paths(key)
+        body = object_path.read_bytes()
+        stored = json.loads(metadata_path.read_text(encoding="utf-8"))
+        return StoredObject(
+            key=key,
+            body=body,
+            content_type=stored.get("content_type", "application/octet-stream"),
+            metadata=stored.get("metadata", {}),
+        )
+
+    def delete(self, key: str) -> None:
+        object_path, metadata_path = self._paths(key)
+        object_path.unlink(missing_ok=True)
+        metadata_path.unlink(missing_ok=True)
+
+    def exists(self, key: str) -> bool:
+        object_path, _ = self._paths(key)
+        return object_path.is_file()
+
+
+class S3ObjectStore:
+    """S3-compatible adapter; credentials are obtained from the boto3 provider chain."""
+
+    def __init__(self, bucket: str, *, endpoint_url: str | None = None, region_name: str | None = None,
+                 client=None) -> None:
+        if not bucket or len(bucket) > 255:
+            raise ValueError("bucket must be a non-empty name")
+        if client is None:
+            try:
+                import boto3
+            except ImportError as exc:
+                raise RuntimeError("Install tiger-cloud[s3] to use S3-compatible storage") from exc
+            client = boto3.client("s3", endpoint_url=endpoint_url, region_name=region_name)
+        self.bucket = bucket
+        self.client = client
+
+    def put(self, key: str, body: bytes, *, content_type: str = "application/octet-stream",
+            metadata: dict[str, str] | None = None) -> StoredObject:
+        _validate_key(key)
+        clean_metadata = _validate_metadata(metadata)
+        response = self.client.put_object(
+            Bucket=self.bucket, Key=key, Body=body, ContentType=content_type, Metadata=clean_metadata,
+        )
+        return StoredObject(key=key, body=body, content_type=content_type,
+                            metadata=clean_metadata, etag=response.get("ETag"))
+
+    def get(self, key: str) -> StoredObject:
+        _validate_key(key)
+        response = self.client.get_object(Bucket=self.bucket, Key=key)
+        try:
+            body = response["Body"].read()
+        finally:
+            response["Body"].close()
+        return StoredObject(
+            key=key,
+            body=body,
+            content_type=response.get("ContentType", "application/octet-stream"),
+            metadata=response.get("Metadata", {}),
+            etag=response.get("ETag"),
+        )
+
+    def delete(self, key: str) -> None:
+        _validate_key(key)
+        self.client.delete_object(Bucket=self.bucket, Key=key)
+
+    def exists(self, key: str) -> bool:
+        _validate_key(key)
+        try:
+            self.client.head_object(Bucket=self.bucket, Key=key)
+            return True
+        except Exception as exc:
+            response = getattr(exc, "response", {})
+            code = response.get("Error", {}).get("Code")
+            if code in {"404", "NoSuchKey", "NotFound"}:
+                return False
+            raise
