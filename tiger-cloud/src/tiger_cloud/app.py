@@ -189,6 +189,9 @@ def require_model_runtime() -> OllamaRuntime:
 def require_model_cache() -> ModelArtifactCache:
     if model_cache is None:
         raise HTTPException(status_code=503, detail="model artifact cache is not configured")
+    require_persistent = os.getenv("TIGER_CLOUD_REQUIRE_PERSISTENT_MODEL_STORAGE", "false").strip().lower() in {"1", "true", "yes"}
+    if require_persistent and not os.path.ismount(str(model_cache.root)):
+        raise HTTPException(status_code=503, detail="model artifact storage is not mounted as a persistent volume")
     return model_cache
 
 
@@ -639,6 +642,39 @@ async def delete_model_artifact(
         return {"deleted": await cache.delete(model_id, revision, tenant_id=tenant_id)}
     except ModelArtifactError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+@app.get("/api/v1/models/artifacts/status", tags=["models"])
+def list_model_artifact_status(
+    tenant_id: str = Depends(require_tenant_id),
+    cache: ModelArtifactCache = Depends(require_model_cache),
+) -> dict:
+    """Inspect checksum and persistence state for only this tenant's registered models."""
+    models = repository.list_models(tenant_id=tenant_id)
+    artifacts = []
+    for model in models:
+        if not all((model.revision, model.license, model.checksum_sha256, model.required_ram_mb)):
+            state = {"status": "manifest_incomplete", "size_bytes": 0}
+        else:
+            manifest = ModelManifest(
+                model_id=model.model_id, revision=model.revision, license=model.license,
+                model_format=model.model_format, quantization=model.quantization,
+                context_length=model.context_length or 4096,
+                checksum_sha256=model.checksum_sha256,
+                required_ram_mb=model.required_ram_mb, required_vram_mb=model.required_vram_mb or 0,
+                runtime=model.provider, capabilities=tuple(model.capabilities),
+            )
+            state = cache.inspect_artifact(manifest, tenant_id=tenant_id)
+        artifacts.append({
+            "model_id": model.model_id,
+            "revision": model.revision,
+            **state,
+        })
+    return {
+        "tenant_used_bytes": cache.usage_bytes(tenant_id=tenant_id),
+        "tenant_quota_bytes": cache.max_tenant_bytes,
+        "artifacts": artifacts,
+    }
+
 
 def storage_object_limit_bytes() -> int:
     try:
