@@ -151,3 +151,21 @@ def test_model_probe_hides_models_not_registered_to_requesting_tenant(client, mo
     )
     assert response.status_code == 200
     assert response.json()["models"] == []
+
+
+def test_generation_fails_closed_when_registered_model_is_not_loaded(client, monkeypatch):
+    class EmptyRuntime(StubRuntime):
+        async def probe(self):
+            return RuntimeProbeResult(
+                status="ready", runtime="ollama", models=[],
+                capabilities=["generate", "stream"],
+            )
+
+    monkeypatch.setattr(app_module, "model_runtime", EmptyRuntime())
+    response = client.post(
+        "/api/v1/models/generate",
+        json={"model": "qwen-coder", "prompt": "write code"},
+        headers=auth(),
+    )
+    assert response.status_code == 503
+    assert response.json()["detail"] == "registered model is not loaded in the model runtime"
