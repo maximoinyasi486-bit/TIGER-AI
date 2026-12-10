@@ -136,3 +136,16 @@ def test_model_generation_maps_public_id_to_private_runtime_name(client):
     )
     assert response.status_code == 200
     assert response.json()["model"] == "qwen-coder:latest"
+
+
+def test_model_probe_hides_models_not_registered_to_requesting_tenant(client, monkeypatch):
+    monkeypatch.setenv("TIGER_CLOUD_TENANT_TOKENS", json.dumps({
+        "model-test-token": "tenant-model-test",
+        "other-token": "tenant-other",
+    }))
+    response = client.get(
+        "/api/v1/models/probe",
+        headers={"Authorization": "Bearer other-token"},
+    )
+    assert response.status_code == 200
+    assert response.json()["models"] == []
