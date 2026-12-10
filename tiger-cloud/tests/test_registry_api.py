@@ -77,3 +77,43 @@ def test_deployment_state_machine_rejects_skipped_transition(client):
         )
         assert response.status_code == 200
         assert response.json()["state"] == state
+
+
+def test_service_can_be_updated_and_retired_but_not_reactivated(client):
+    created = client.post(
+        "/api/v1/services",
+        json={"service_id": "catalog", "name": "Catalog"},
+        headers=headers(),
+    )
+    assert created.status_code == 201
+    updated = client.put(
+        "/api/v1/services/catalog",
+        json={"name": "Catalog API", "endpoint": "https://catalog.internal"},
+        headers=headers(),
+    )
+    assert updated.status_code == 200
+    assert updated.json()["name"] == "Catalog API"
+    retired = client.delete("/api/v1/services/catalog", headers=headers())
+    assert retired.status_code == 200
+    assert retired.json()["status"] == "retired"
+    blocked = client.put(
+        "/api/v1/services/catalog",
+        json={"name": "Catalog API v2"},
+        headers=headers(),
+    )
+    assert blocked.status_code == 409
+
+
+def test_retired_service_cannot_receive_new_deployments(client):
+    client.post(
+        "/api/v1/services",
+        json={"service_id": "old-service", "name": "Old"},
+        headers=headers(),
+    )
+    client.delete("/api/v1/services/old-service", headers=headers())
+    response = client.post(
+        "/api/v1/deployments",
+        json={"deployment_id": "deploy-old", "service_id": "old-service"},
+        headers=headers(),
+    )
+    assert response.status_code == 404
