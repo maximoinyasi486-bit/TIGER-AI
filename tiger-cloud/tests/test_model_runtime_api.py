@@ -15,6 +15,7 @@ class StubRuntime:
     def __init__(self):
         self.models = ["qwen-coder:latest"]
         self.created = []
+        self.last_request = None
 
     async def create_model(self, model_name: str, model_file_path: str) -> None:
         self.created.append((model_name, model_file_path))
@@ -28,6 +29,7 @@ class StubRuntime:
         )
 
     async def generate(self, request: GenerationRequest) -> GenerationResult:
+        self.last_request = request
         return GenerationResult(model=request.model, response="def add(a, b): return a + b")
 
     async def stream(self, request: GenerationRequest):
@@ -253,3 +255,67 @@ def test_model_activation_fails_closed_without_measured_host_ram_budget(client, 
     response = client.post("/api/v1/models/qwen-coder/activate", headers=auth())
     assert response.status_code == 503
     assert "RAM budget is not configured" in response.json()["detail"]
+
+
+def test_openai_compatible_models_endpoint_lists_only_ready_tenant_models(client):
+    response = client.get("/v1/models", headers=auth())
+    assert response.status_code == 200
+    assert response.json()["object"] == "list"
+    assert [item["id"] for item in response.json()["data"]] == ["qwen-coder"]
+
+
+def test_openai_compatible_chat_completions_maps_tenant_model_and_messages(client):
+    response = client.post(
+        "/v1/chat/completions",
+        headers=auth(),
+        json={
+            "model": "qwen-coder",
+            "messages": [
+                {"role": "system", "content": "You are a coding assistant."},
+                {"role": "user", "content": "Write a function that adds two numbers."},
+            ],
+            "max_tokens": 128,
+            "temperature": 0.1,
+        },
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["object"] == "chat.completion"
+    assert body["model"] == "qwen-coder"
+    assert body["choices"][0]["message"]["content"].startswith("def add")
+    assert app_module.model_runtime.last_request.model.startswith("tiger-")
+    assert "USER: Write a function" in app_module.model_runtime.last_request.prompt
+    assert app_module.model_runtime.last_request.system == "You are a coding assistant."
+
+
+def test_openai_compatible_chat_stream_returns_standard_sse(client):
+    response = client.post(
+        "/v1/chat/completions",
+        headers=auth(),
+        json={
+            "model": "qwen-coder",
+            "messages": [{"role": "user", "content": "Say hello"}],
+            "stream": True,
+        },
+    )
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/event-stream")
+    assert '"object": "chat.completion.chunk"' in response.text
+    assert "data: [DONE]" in response.text
+
+
+def test_openai_compatible_chat_requires_tenant_authentication(client):
+    response = client.post(
+        "/v1/chat/completions",
+        json={"model": "qwen-coder", "messages": [{"role": "user", "content": "hello"}]},
+    )
+    assert response.status_code == 401
+
+
+def test_openai_compatible_chat_rejects_unowned_model(client):
+    response = client.post(
+        "/v1/chat/completions",
+        headers=auth(),
+        json={"model": "other-tenant-model", "messages": [{"role": "user", "content": "hello"}]},
+    )
+    assert response.status_code == 404
