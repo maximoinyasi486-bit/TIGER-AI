@@ -1,7 +1,7 @@
 """Thread-safe tenant-scoped in-memory development repository."""
 from threading import RLock
 
-from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, ServiceRecord
+from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, ModelRegistryRecord, ServiceRecord
 from tiger_cloud.repository import CloudRepository
 
 
@@ -24,6 +24,7 @@ class InMemoryRegistry(CloudRepository):
         self._services: dict[str, ServiceRecord] = {}
         self._deployments: dict[str, DeploymentRecord] = {}
         self._audit_events: list[AuditEventRecord] = []
+        self._models: dict[tuple[str, str], ModelRegistryRecord] = {}
         self._lock = RLock()
 
     def register_service(self, service: ServiceRecord) -> ServiceRecord:
@@ -79,6 +80,25 @@ class InMemoryRegistry(CloudRepository):
                 details={"from": current.state.value, "to": target.value},
             ))
             return updated
+
+    def register_model(self, model: ModelRegistryRecord) -> ModelRegistryRecord:
+        key = (model.tenant_id, model.model_id)
+        with self._lock:
+            if key in self._models:
+                raise ValueError("model already registered")
+            self._models[key] = model
+            return model
+
+    def get_model(self, model_id: str, tenant_id: str = "default") -> ModelRegistryRecord | None:
+        with self._lock:
+            return self._models.get((tenant_id, model_id))
+
+    def list_models(self, tenant_id: str = "default") -> list[ModelRegistryRecord]:
+        with self._lock:
+            return sorted(
+                (model for (owner, _), model in self._models.items() if owner == tenant_id),
+                key=lambda model: model.model_id,
+            )
 
     def list_audit_events(self, limit: int = 100, tenant_id: str = "default") -> list[AuditEventRecord]:
         with self._lock:
