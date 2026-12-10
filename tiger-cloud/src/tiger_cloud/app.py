@@ -39,7 +39,7 @@ def health() -> dict[str, str]:
     return {"status": "ok", "service": "tiger-cloud", "version": __version__}
 
 
-@app.get("/api/v1", tags=["operations"])
+@app.get("/ready", tags=["operations"])\ndef readiness() -> dict[str, str]:\n    """Readiness checks required configuration and the durable repository."""\n    if not os.getenv("TIGER_CLOUD_API_TOKEN"):\n        raise HTTPException(status_code=503, detail="control-plane authentication is not configured")\n    checker = getattr(repository, "check_ready", None)\n    if checker is not None and not checker():\n        raise HTTPException(status_code=503, detail="control-plane repository is not ready")\n    return {"status": "ready", "service": "tiger-cloud"}\n\n\n@app.get("/api/v1", tags=["operations"])
 def api_root() -> dict[str, str]:
     return {"name": "TIGER CLOUD API", "version": __version__}
 
