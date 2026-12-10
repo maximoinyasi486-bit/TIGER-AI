@@ -433,4 +433,6 @@ Local development:
 
 ### C3 engineering validation checkpoint — 2026-12-10
 - [x] CI run [48494284053](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48494284053) passed all configured checks: PostgreSQL migrations and role provisioning, TIGER CLOUD tests, smoke utility compilation, backup/restore, Docker build and isolated Compose config validation.
+- [x] Added four automated regression tests for the live smoke utility and fixed an SSE fixture newline defect found by the first run.
+- [x] Follow-up CI run [48495252229](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48495252229) passed: **74 tests, 1 warning**, smoke utility compilation, PostgreSQL migrations/roles, backup/restore, Docker image build and Compose config validation.
 - [ ] C3 exit gate remains open: no host or model weights are deployed, and no real chat/coding/SSE inference has been observed. A green CI run is not live inference evidence.
