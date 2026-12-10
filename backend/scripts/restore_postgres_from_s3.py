@@ -10,9 +10,8 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from urllib.parse import urlsplit
 
-from backend.scripts.backup_postgres_to_s3 import _s3_client, database_arguments
+from backend.scripts.backup_postgres_to_s3 import _s3_client, database_arguments, sha256_file
 
 
 def _restore_arguments(database_url: str, dump_path: Path) -> tuple[list[str], dict[str, str]]:
@@ -31,8 +30,6 @@ def _restore_arguments(database_url: str, dump_path: Path) -> tuple[list[str], d
 def _assert_empty_target(database_url: str) -> None:
     import psycopg
 
-    args, environment = database_arguments(database_url)
-    parsed = urlsplit(database_url)
     with psycopg.connect(
         database_url.replace("postgresql+psycopg://", "postgresql://", 1),
         connect_timeout=5,
@@ -66,10 +63,13 @@ def main() -> int:
         if args.object_key:
             object_key = args.object_key
         else:
-            response = client.list_objects_v2(
-                Bucket=bucket, Prefix=f"{prefix}/{args.database}/"
-            )
-            dumps = [item for item in response.get("Contents", []) if item["Key"].endswith(".dump")]
+            paginator = client.get_paginator("list_objects_v2")
+            dumps = [
+                item
+                for page in paginator.paginate(Bucket=bucket, Prefix=f"{prefix}/{args.database}/")
+                for item in page.get("Contents", [])
+                if item["Key"].endswith(".dump")
+            ]
             if not dumps:
                 raise FileNotFoundError("No off-site backup archive found")
             object_key = max(dumps, key=lambda item: item["LastModified"])["Key"]
@@ -81,7 +81,7 @@ def main() -> int:
         with tempfile.TemporaryDirectory(prefix="tiger-pg-restore-drill-") as directory:
             dump_path = Path(directory) / "restore.dump"
             client.download_file(bucket, object_key, str(dump_path))
-            digest = hashlib.sha256(dump_path.read_bytes()).hexdigest()
+            digest = sha256_file(dump_path)
             if digest != manifest.get("sha256") or dump_path.stat().st_size != manifest.get("bytes"):
                 raise ValueError("Downloaded backup checksum or size does not match its manifest")
             subprocess.run(["pg_restore", "--list", str(dump_path)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=120)
