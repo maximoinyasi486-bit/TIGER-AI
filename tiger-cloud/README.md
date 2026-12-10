@@ -61,6 +61,23 @@ pytest
 
 CI provisions an ephemeral PostgreSQL 16 service, applies Alembic migrations, runs the SQLite and PostgreSQL test suites, and builds the independent Docker image.
 
+## PostgreSQL backup and restore verification
+
+The backup utility creates a PostgreSQL custom-format dump, verifies that the dump catalogue can be read, writes it atomically with owner-only file permissions, and applies the configured retention period. Credentials are parsed from TIGER_CLOUD_DATABASE_URL and passed to PostgreSQL client tools through environment variables rather than command-line arguments.
+
+```bash
+export TIGER_CLOUD_DATABASE_URL='postgresql+psycopg://backup_user:password@db-host:5432/tiger_cloud?sslmode=require'
+python scripts/backup_postgres.py --directory /secure/encrypted-volume/tiger-cloud --retention-days 14
+```
+
+Restore verification restores a selected dump into a uniquely named disposable database, checks the Alembic schema revision and required tables, then drops the disposable database even if verification fails:
+
+```bash
+python scripts/verify_postgres_restore.py /secure/encrypted-volume/tiger-cloud/tiger-cloud-YYYYMMDDTHHMMSSZ.dump
+```
+
+The restore verifier requires PostgreSQL client tools and a database credential allowed to create/drop disposable databases. Run backups on encrypted storage with restricted access; file permissions do not replace encryption at rest. CI exercises backup and restore against its temporary PostgreSQL service. Keep off-host copies and monitor backup age in production.
+
 ## Security and current limitations
 
 - No billable cloud resources are provisioned by CI or this code.
