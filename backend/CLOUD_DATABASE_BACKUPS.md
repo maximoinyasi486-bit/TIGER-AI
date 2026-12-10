@@ -27,3 +27,30 @@ The script uses SQLite's online backup API, runs `PRAGMA integrity_check` on eac
 - SQLite remains a single-process store. This utility does not migrate SQLite to PostgreSQL or make concurrent multi-instance writes safe.
 - A backup is not a restore test. Before production use, restore a copy into an isolated directory and verify application startup and data access.
 - Keep at least one encrypted off-host copy for disaster recovery; this script deliberately does not handle cloud credentials or remote uploads.
+
+## SQLite to PostgreSQL migration preparation
+
+A one-way migration utility is available at `scripts/migrate_sqlite_to_postgres.py`.
+It reflects each SQLite schema, creates corresponding PostgreSQL tables, copies rows
+in batches, and verifies destination row counts. It refuses to overwrite tables
+that already exist in the target databases.
+
+Install the backend requirements, then configure both destination URLs and run:
+
+```bash
+TIGER_AI_POSTGRES_URL='postgresql+psycopg://…' \
+TIGER_CLOUD_POSTGRES_URL='postgresql+psycopg://…' \
+python backend/scripts/migrate_sqlite_to_postgres.py
+```
+
+The utility reads the existing `TIGER_AI_DATABASE_PATH` and
+`TIGER_CLOUD_CONTROL_DB` source paths. Preserve immutable source backups before
+running it. Use empty, dedicated PostgreSQL databases for the first migration.
+
+**Important:** this is a data-copy preparation step, not a production cutover.
+The API's current `SQLiteTaskStore` and cloud control store still execute SQLite
+SQL (including `PRAGMA`, `BEGIN IMMEDIATE`, `json_extract`, and `?` placeholders).
+The application will continue using SQLite until PostgreSQL-native stores,
+transaction/locking behavior, startup configuration, and integration tests are
+implemented. Do not point production traffic at PostgreSQL based on this script
+alone. The migration has not yet been run against a provisioned PostgreSQL service.
