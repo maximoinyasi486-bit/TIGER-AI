@@ -36,7 +36,7 @@ class StubRuntime:
 
 
 @pytest.fixture
-def client(monkeypatch):
+def client(monkeypatch, tmp_path):
     monkeypatch.setenv("TIGER_CLOUD_TENANT_TOKENS", json.dumps({"model-test-token": "tenant-model-test"}))
     runtime = StubRuntime()
     repository = InMemoryRegistry()
