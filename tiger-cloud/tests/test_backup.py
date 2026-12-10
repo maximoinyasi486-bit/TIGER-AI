@@ -230,3 +230,70 @@ def test_backup_retention_rejects_invalid_retention_and_tenant():
             s3_client=object(), bucket="backups", tenant_id="tenant-a",
             retention_days=0,
         )
+
+
+def test_backup_ops_prune_defaults_to_dry_run(monkeypatch, capsys):
+    from datetime import datetime, timedelta, timezone
+    from tiger_cloud import backup_ops
+
+    now = datetime.now(timezone.utc)
+
+    class FakeS3:
+        def __init__(self):
+            self.deleted = []
+
+        def list_objects_v2(self, **kwargs):
+            return {
+                "IsTruncated": False,
+                "Contents": [{
+                    "Key": "database-backups/tenant-a/expired.dump",
+                    "LastModified": now - timedelta(days=60),
+                }],
+            }
+
+        def delete_object(self, **kwargs):
+            self.deleted.append(kwargs["Key"])
+
+    fake = FakeS3()
+    monkeypatch.setenv("TIGER_CLOUD_DATABASE_URL", "postgresql://u:p@localhost/tiger")
+    monkeypatch.setenv("TIGER_CLOUD_BACKUP_BUCKET", "backups")
+    monkeypatch.setenv("TIGER_CLOUD_BACKUP_TENANT_ID", "tenant-a")
+    monkeypatch.setattr(backup_ops, "_s3_client", lambda: fake)
+
+    assert backup_ops.main(["prune", "--retention-days", "30"]) == 0
+    output = capsys.readouterr().out
+    assert '"delete_enabled": false' in output
+    assert '"expired_count": 1' in output
+    assert fake.deleted == []
+
+
+def test_backup_ops_delete_requires_explicit_cli_flag(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from tiger_cloud import backup_ops
+
+    now = datetime.now(timezone.utc)
+
+    class FakeS3:
+        def __init__(self):
+            self.deleted = []
+
+        def list_objects_v2(self, **kwargs):
+            return {
+                "IsTruncated": False,
+                "Contents": [{
+                    "Key": "database-backups/tenant-a/expired.dump",
+                    "LastModified": now - timedelta(days=60),
+                }],
+            }
+
+        def delete_object(self, **kwargs):
+            self.deleted.append(kwargs["Key"])
+
+    fake = FakeS3()
+    monkeypatch.setenv("TIGER_CLOUD_DATABASE_URL", "postgresql://u:p@localhost/tiger")
+    monkeypatch.setenv("TIGER_CLOUD_BACKUP_BUCKET", "backups")
+    monkeypatch.setenv("TIGER_CLOUD_BACKUP_TENANT_ID", "tenant-a")
+    monkeypatch.setattr(backup_ops, "_s3_client", lambda: fake)
+
+    assert backup_ops.main(["prune", "--retention-days", "30", "--delete-expired"]) == 0
+    assert fake.deleted == ["database-backups/tenant-a/expired.dump"]
