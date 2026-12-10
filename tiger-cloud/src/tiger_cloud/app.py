@@ -7,7 +7,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
 from tiger_cloud import __version__
-from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, ServiceRecord
+from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, NodeRecord, ServiceRecord
 from tiger_cloud.registry import InvalidTransition, registry
 from tiger_cloud.repository import CloudRepository
 from tiger_cloud.security import _role_for_tenant, _tenant_tokens, require_control_admin, require_control_operator, require_control_reader, require_control_token
@@ -28,6 +28,16 @@ app = FastAPI(
 class ServiceUpdate(BaseModel):
     name: str = Field(min_length=1, max_length=128)
     endpoint: str | None = Field(default=None, max_length=2048)
+    labels: dict[str, str] = Field(default_factory=dict)
+
+
+class NodeCreate(BaseModel):
+    node_id: str = Field(min_length=1, max_length=128)
+    hostname: str = Field(min_length=1, max_length=255)
+    cpu_cores: int = Field(default=0, ge=0, le=65536)
+    memory_mb: int = Field(default=0, ge=0, le=1048576)
+    gpu_count: int = Field(default=0, ge=0, le=4096)
+    gpu_memory_mb: int = Field(default=0, ge=0, le=1048576)
     labels: dict[str, str] = Field(default_factory=dict)
 
 
@@ -128,6 +138,44 @@ def heartbeat_service(service_id: str, tenant_id: str = Depends(require_control_
 def retire_service(service_id: str, tenant_id: str = Depends(require_control_admin)) -> ServiceRecord:
     try:
         return repository.retire_service(service_id, tenant_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+
+@app.post(
+    "/api/v1/nodes",
+    response_model=NodeRecord,
+    status_code=status.HTTP_201_CREATED,
+    tags=["nodes"],
+)
+def register_node(payload: NodeCreate, tenant_id: str = Depends(require_control_operator)) -> NodeRecord:
+    try:
+        return repository.register_node(NodeRecord(**payload.model_dump()), tenant_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.get(
+    "/api/v1/nodes",
+    response_model=list[NodeRecord],
+    tags=["nodes"],
+)
+def list_nodes(
+    stale_after_seconds: int = Query(default=90, ge=15, le=3600),
+    tenant_id: str = Depends(require_control_reader),
+) -> list[NodeRecord]:
+    return repository.list_nodes(tenant_id, stale_after_seconds)
+
+
+@app.post(
+    "/api/v1/nodes/{node_id}/heartbeat",
+    response_model=NodeRecord,
+    tags=["nodes"],
+)
+def heartbeat_node(node_id: str, tenant_id: str = Depends(require_control_operator)) -> NodeRecord:
+    try:
+        return repository.heartbeat_node(node_id, datetime.now(timezone.utc), tenant_id)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
