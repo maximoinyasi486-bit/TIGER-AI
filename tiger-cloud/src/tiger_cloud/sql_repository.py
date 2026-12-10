@@ -1,11 +1,11 @@
 """SQLAlchemy-backed durable repository (SQLite for tests, PostgreSQL for deployment)."""
 from __future__ import annotations
 
-from sqlalchemy import JSON, ForeignKey, String, create_engine, select
+from sqlalchemy import JSON, DateTime, ForeignKey, String, create_engine, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
-from tiger_cloud.domain import DeploymentRecord, DeploymentState, ServiceRecord
+from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, ServiceRecord
 from tiger_cloud.registry import InvalidTransition
 
 
@@ -31,7 +31,7 @@ class DeploymentRow(Base):
     message: Mapped[str | None] = mapped_column(String(2048))
 
 
-class SqlAlchemyRepository:
+class AuditEventRow(Base):\n    __tablename__ = "cloud_audit_events"\n    event_id: Mapped[str] = mapped_column(String(64), primary_key=True)\n    event_type: Mapped[str] = mapped_column(String(128), nullable=False)\n    aggregate_type: Mapped[str] = mapped_column(String(64), nullable=False)\n    aggregate_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)\n    occurred_at: Mapped[object] = mapped_column(DateTime(timezone=True), nullable=False)\n    details: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)\n\n\nclass SqlAlchemyRepository:
     """Durable implementation; use a PostgreSQL URL for multi-instance deployments."""
 
     _allowed = {
