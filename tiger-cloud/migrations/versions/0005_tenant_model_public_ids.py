@@ -13,7 +13,6 @@ def upgrade():
     # Existing rows are assigned their former primary key as the public ID.
     op.execute("UPDATE cloud_models SET public_model_id = model_id")
     with op.batch_alter_table("cloud_models") as batch_op:
-        batch_op.alter_column("public_model_id", existing_type=sa.String(128), nullable=False)
         batch_op.create_unique_constraint(
             "uq_cloud_models_tenant_public_id", ["tenant_id", "public_model_id"]
         )
