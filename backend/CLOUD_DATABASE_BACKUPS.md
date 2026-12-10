@@ -91,3 +91,49 @@ to overwrite an existing destination unless `--force` is supplied. Repeat with
 isolated path and validate application-level records before replacing any live
 database. This utility restores SQLite snapshots only; it does not restore
 PostgreSQL or upload/download remote object-storage backups.
+
+
+## PostgreSQL runtime selection
+
+The backend supports PostgreSQL-backed task/account and Cloud Control stores through the same store API. Configure two different PostgreSQL databases:
+
+- \`TIGER_AI_POSTGRES_URL\`: PostgreSQL connection URL for accounts, workspaces, tasks, events, checkpoints, approvals and project memory.
+- \`TIGER_CLOUD_POSTGRES_URL\`: PostgreSQL connection URL for GPU worker registry and model deployment control metadata.
+
+These two variables activate the corresponding PostgreSQL runtime stores. Keep them unset while preparing the migration. \`TIGER_CLOUD_DATABASE_URL\` and \`DATABASE_URL\` remain connectivity-probe targets only; they do not select the runtime database.
+
+Install requirements and migrate both SQLite files into two empty PostgreSQL databases:
+
+\`\`\`bash
+TIGER_AI_POSTGRES_URL='postgresql://…' \\
+TIGER_CLOUD_POSTGRES_URL='postgresql://…' \\
+python backend/scripts/migrate_sqlite_to_postgres.py --dry-run
+\`\`\`
+
+After a successful preflight, take immutable SQLite backups, stop writes/put the API in maintenance mode, run the migration without \`--dry-run\`, compare all table row counts, and run the PostgreSQL integration tests. Only then set both runtime URLs on the backend service and restart it. Verify \`/cloud/database/status\` reports \`runtime_engine=postgresql\` and run authenticated task/account and GPU-control-plane smoke tests.
+
+Rollback is not a simple environment-variable flip after PostgreSQL has accepted writes: those writes are not present in the old SQLite files. To roll back safely, stop writes, preserve PostgreSQL snapshots, reconcile or export all post-cutover changes, restore the pre-cutover SQLite backups, and only then switch both runtime URLs off. Do not run mixed task/control-plane storage in production.
+
+The adapter preserves the existing store interface while translating the limited SQLite SQL constructs used by these stores. CI starts PostgreSQL 17 and runs a real PostgreSQL runtime test. Production readiness remains false until the live database migration, backup schedule and restore drill have all been verified.
+
+## Off-site PostgreSQL backups
+
+\`scripts/backup_postgres_to_s3.py\` creates custom-format \`pg_dump\` archives for both PostgreSQL databases and uploads them to an S3-compatible destination. It verifies the local archive with \`pg_restore --list\`, checks the remote object size and SHA-256 metadata, downloads the uploaded object again, and hashes the downloaded bytes before reporting success. It writes a JSON manifest beside each archive and retains the newest configured number of dumps per database.
+
+Required environment:
+
+- \`TIGER_AI_POSTGRES_URL\` and \`TIGER_CLOUD_POSTGRES_URL\`
+- \`TIGER_CLOUD_BACKUP_BUCKET\`: a bucket in a separate provider/account/failure domain
+- \`TIGER_CLOUD_BACKUP_ACCESS_KEY_ID\` and \`TIGER_CLOUD_BACKUP_SECRET_ACCESS_KEY\` (or a narrowly scoped workload identity)
+- Optional \`TIGER_CLOUD_BACKUP_ENDPOINT_URL\` for a non-AWS S3 provider
+- Optional \`TIGER_CLOUD_BACKUP_REGION\`, \`TIGER_CLOUD_BACKUP_PREFIX\`, \`TIGER_CLOUD_BACKUP_RETENTION\` (default 14) and \`TIGER_CLOUD_BACKUP_SSE\` (default \`AES256\`)
+
+Install the PostgreSQL client tools (\`pg_dump\` and \`pg_restore\`) on the backup runner and run:
+
+\`\`\`bash
+python backend/scripts/backup_postgres_to_s3.py
+\`\`\`
+
+Schedule it daily with the host scheduler (for example, 02:00 UTC) and alert on any non-zero exit. The backup bucket must not be the same MinIO instance or host that stores the live database; use a separate failure domain and enable bucket versioning or object-lock according to the provider's retention policy. Use least-privilege credentials restricted to this backup prefix. Do not commit credentials or put them in shell history.
+
+A successful upload/hash check proves the remote bytes match the dump, but it is not a full database restore drill. Restore each database into a disposable, empty PostgreSQL database with \`pg_restore --exit-on-error\`, then run application-level queries before declaring disaster recovery verified. The script and schedule are code-ready; no remote bucket, credentials, cron schedule or restore target has been provisioned or verified in the current cloud workspace.
