@@ -8,13 +8,30 @@ from sqlalchemy import JSON, DateTime, ForeignKey, String, create_engine, func, 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
-from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, ServiceRecord
+from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, NodeRecord, ServiceRecord
 from tiger_cloud.registry import InvalidTransition
 from tiger_cloud.quotas import check_deployment_quota, check_service_quota
 
 
 class Base(DeclarativeBase):
     pass
+
+
+
+class NodeRow(Base):
+    __tablename__ = "cloud_nodes"
+
+    node_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    hostname: Mapped[str] = mapped_column(String(255), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False)
+    cpu_cores: Mapped[int] = mapped_column(nullable=False, default=0)
+    memory_mb: Mapped[int] = mapped_column(nullable=False, default=0)
+    gpu_count: Mapped[int] = mapped_column(nullable=False, default=0)
+    gpu_memory_mb: Mapped[int] = mapped_column(nullable=False, default=0)
+    labels: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    registered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_heartbeat: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class ServiceRow(Base):
@@ -99,6 +116,64 @@ class SqlAlchemyRepository:
             return True
         except Exception:
             return False
+
+
+    @staticmethod
+    def _node(row: NodeRow, *, stale_after_seconds: int = 90) -> NodeRecord:
+        from datetime import datetime, timezone
+        stale = row.last_heartbeat is not None and (
+            datetime.now(timezone.utc) - row.last_heartbeat
+        ).total_seconds() > stale_after_seconds
+        status = "stale" if stale and row.status == "online" else row.status
+        return NodeRecord(
+            tenant_id=row.tenant_id, node_id=row.node_id, hostname=row.hostname,
+            status=status, cpu_cores=row.cpu_cores, memory_mb=row.memory_mb,
+            gpu_count=row.gpu_count, gpu_memory_mb=row.gpu_memory_mb,
+            labels=row.labels, registered_at=row.registered_at,
+            last_heartbeat=row.last_heartbeat,
+        )
+
+    def register_node(self, node: NodeRecord, tenant_id: str = "default") -> NodeRecord:
+        try:
+            with self._tenant_transaction(tenant_id) as session:
+                from datetime import datetime, timezone
+                node = node.model_copy(update={
+                    "tenant_id": tenant_id,
+                    "last_heartbeat": node.last_heartbeat or datetime.now(timezone.utc),
+                })
+                session.add(NodeRow(**node.model_dump()))
+                self._append_audit(session, AuditEventRecord(
+                    event_type="node.registered", aggregate_type="node",
+                    aggregate_id=node.node_id, tenant_id=tenant_id,
+                    details={"hostname": node.hostname},
+                ))
+                session.flush()
+        except IntegrityError as exc:
+            raise ValueError("node already exists") from exc
+        return node
+
+    def list_nodes(self, tenant_id: str = "default", stale_after_seconds: int = 90) -> list[NodeRecord]:
+        with self._tenant_session(tenant_id) as session:
+            rows = session.scalars(
+                select(NodeRow).where(NodeRow.tenant_id == tenant_id).order_by(NodeRow.node_id)
+            ).all()
+            return [self._node(row, stale_after_seconds=stale_after_seconds) for row in rows]
+
+    def heartbeat_node(self, node_id: str, occurred_at: datetime, tenant_id: str = "default") -> NodeRecord:
+        with self._tenant_transaction(tenant_id) as session:
+            row = session.scalar(select(NodeRow).where(
+                NodeRow.node_id == node_id, NodeRow.tenant_id == tenant_id
+            ))
+            if row is None:
+                raise KeyError("node not found")
+            row.last_heartbeat = occurred_at
+            row.status = "online"
+            self._append_audit(session, AuditEventRecord(
+                event_type="node.heartbeat", aggregate_type="node",
+                aggregate_id=node_id, tenant_id=tenant_id, occurred_at=occurred_at,
+            ))
+            session.flush()
+            return self._node(row)
 
     @staticmethod
     def _service(row: ServiceRow) -> ServiceRecord:
