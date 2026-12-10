@@ -298,3 +298,12 @@ The CLI does not create a schedule or provision a bucket. Configure a protected
 cron/Render job only after setting secrets, least-privilege IAM, backup retention
 approval, alerts, and an isolated restore target. Keep prune in dry-run mode until
 the retention policy and recovery obligations have been reviewed.
+
+
+New node registrations return a random `agent_token` exactly once. TIGER CLOUD stores
+only its SHA-256 hash; the plaintext token is excluded from node list and heartbeat
+responses. Heartbeat requests for token-protected nodes must include
+`X-Node-Token` in addition to the tenant operator credential. Invalid or missing
+node tokens are indistinguishable from unknown nodes (HTTP 404). Provision the token
+directly to the node agent through a secure channel and rotate/re-register nodes if it
+is lost; do not place it in logs or source control.
