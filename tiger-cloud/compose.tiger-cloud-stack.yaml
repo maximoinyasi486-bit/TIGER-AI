@@ -1,0 +1,91 @@
+# Self-hosted TIGER CLOUD control-plane database.
+# Private network only; PostgreSQL port 5432 is not published to the internet.
+# Set POSTGRES_IMAGE to a verified image pinned by sha256 digest.
+services:
+  tiger-db:
+    image: ${POSTGRES_IMAGE:?Set POSTGRES_IMAGE to a verified PostgreSQL image pinned by sha256 digest}
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${TIGER_CLOUD_POSTGRES_DB:-tiger_cloud}
+      POSTGRES_USER: ${TIGER_CLOUD_POSTGRES_ADMIN_USER:?Set a dedicated database bootstrap username}
+      POSTGRES_PASSWORD: ${TIGER_CLOUD_POSTGRES_ADMIN_PASSWORD:?Set a high-entropy database bootstrap password}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - tiger_cloud_postgres_data:/var/lib/postgresql/data
+      - tiger_cloud_postgres_backups:/var/backups/tiger-cloud
+    expose:
+      - "5432"
+    shm_size: ${POSTGRES_SHM_SIZE:-256mb}
+    mem_limit: ${POSTGRES_MEMORY_LIMIT:?Set a measured PostgreSQL memory limit}
+    cpus: ${POSTGRES_CPU_LIMIT:?Set a measured PostgreSQL CPU limit}
+    pids_limit: 256
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$${POSTGRES_USER}\" -d \"$$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    stop_grace_period: 60s
+
+  api:
+    build:
+      context: ..
+      dockerfile: tiger-cloud/Dockerfile
+    restart: unless-stopped
+    environment:
+      TIGER_CLOUD_DATABASE_URL: postgresql+psycopg://${TIGER_CLOUD_POSTGRES_APP_USER:?Set restricted runtime DB username}:${TIGER_CLOUD_POSTGRES_APP_PASSWORD:?Set restricted runtime DB password}@tiger-db:5432/${TIGER_CLOUD_POSTGRES_DB:-tiger_cloud}
+      TIGER_CLOUD_TENANT_TOKENS: ${TIGER_CLOUD_TENANT_TOKENS:?Set tenant bearer-token mapping in a secret store}
+      TIGER_CLOUD_OLLAMA_URL: http://model-runtime:11434
+      TIGER_CLOUD_MODEL_HOST_RAM_MB: ${TIGER_CLOUD_MODEL_HOST_RAM_MB:?Set measured RAM available to the model server}
+      TIGER_CLOUD_MODEL_HOST_VRAM_MB: ${TIGER_CLOUD_MODEL_HOST_VRAM_MB:-0}
+      TIGER_CLOUD_MODEL_CACHE_DIR: /var/lib/tiger-cloud/models
+      TIGER_CLOUD_MODEL_CACHE_MAX_BYTES: ${TIGER_CLOUD_MODEL_CACHE_MAX_BYTES:-21474836480}
+      TIGER_CLOUD_MODEL_CACHE_TENANT_MAX_BYTES: ${TIGER_CLOUD_MODEL_CACHE_TENANT_MAX_BYTES:-10737418240}
+    volumes:
+      - tiger_cloud_model_artifacts:/var/lib/tiger-cloud/models
+    ports:
+      - "127.0.0.1:8001:8001"
+    depends_on:
+      tiger-db:
+        condition: service_healthy
+      model-runtime:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+
+  model-runtime:
+    image: ${OLLAMA_IMAGE:?Set OLLAMA_IMAGE to a verified version and immutable sha256 digest}
+    restart: unless-stopped
+    volumes:
+      - tiger_cloud_ollama_models:/root/.ollama
+      - tiger_cloud_model_artifacts:/var/lib/tiger-cloud/models:ro
+    expose:
+      - "11434"
+    mem_limit: ${OLLAMA_MEMORY_LIMIT:?Set a measured model-server memory limit}
+    cpus: ${OLLAMA_CPU_LIMIT:?Set a measured model-server CPU limit}
+    pids_limit: 512
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 20s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+
+volumes:
+  tiger_cloud_postgres_data:
+  tiger_cloud_postgres_backups:
+  tiger_cloud_model_artifacts:
+  tiger_cloud_ollama_models:
