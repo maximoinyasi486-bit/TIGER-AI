@@ -379,3 +379,39 @@ def test_postgresql_storage_tenant_lock_serializes_mutations_and_reconciliation(
         assert overlap == []
     finally:
         repository.close()
+
+
+@pytest.mark.skipif(not os.getenv("TIGER_CLOUD_APP_TEST_DATABASE_URL"), reason="least-privilege PostgreSQL app role not configured")
+def test_postgresql_deployment_job_is_claimed_by_only_one_worker():
+    repository = SqlAlchemyRepository(os.environ["TIGER_CLOUD_APP_TEST_DATABASE_URL"])
+    suffix = uuid4().hex
+    tenant = f"deploy-queue-{suffix}"
+    service_id = f"service-{suffix}"
+    deployment_id = f"deployment-{suffix}"
+    job_id = f"job-{suffix}"
+    now = datetime.now(timezone.utc)
+    try:
+        repository.register_service(ServiceRecord(
+            service_id=service_id, tenant_id=tenant, name="deployment queue concurrency",
+        ))
+        repository.create_deployment(DeploymentRecord(
+            deployment_id=deployment_id, tenant_id=tenant, service_id=service_id,
+        ))
+        repository.enqueue_deployment_job(
+            tenant_id=tenant, deployment_id=deployment_id, job_id=job_id, now=now,
+        )
+
+        def claim(worker_id):
+            return repository.claim_next_deployment_job(
+                tenant_id=tenant, worker_id=worker_id, now=now, lease_seconds=30,
+            )
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(claim, ("worker-a", "worker-b")))
+        claimed = [result for result in results if result is not None]
+        assert len(claimed) == 1
+        assert claimed[0].job_id == job_id
+        assert claimed[0].attempt_count == 1
+        assert repository.list_deployment_jobs(tenant_id=f"other-{suffix}") == []
+    finally:
+        repository.close()
