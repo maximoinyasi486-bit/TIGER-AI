@@ -347,7 +347,8 @@ This roadmap extends the existing TIGER AI Manus/Codex plan. It does not mark ex
 - [x] Add authenticated generate and Server-Sent Events endpoints; endpoints stay disabled until a private runtime URL is configured.
 - [x] Add deterministic mock-transport tests for generation, streaming, usage metadata and error redaction.
 - [x] Add resource-aware model selection with configurable memory headroom and task-capability matching.
-- [ ] Add model download/cache controls, disk quota checks, checksum verification against downloaded artifacts and explicit model deletion.
+- [x] Add a tenant-scoped model artifact cache with streaming installation, total disk quota, SHA-256 verification, atomic replacement, private permissions and explicit deletion; exposed through authenticated upload/delete endpoints.
+- [ ] Add a trusted upstream model acquisition/downloader with host allowlisting, license/provenance verification and resumable download.
 - [ ] Run a small quantized open-weight coding/instruct model on a controlled host and measure actual RAM/VRAM, disk, cold-start and throughput.
 - [ ] Add a reproducible coding-task evaluation set against a live model.
 - [x] Keep model weights outside the API container; never assume a free CPU web service can host a large model.
