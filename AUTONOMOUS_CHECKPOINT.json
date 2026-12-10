@@ -6,8 +6,8 @@
   "branch": "architecture/tiger-cloud-independent-project",
   "base_branch": "feature/backend-ollama-deployment",
   "main_protected": true,
-  "status": "independent_tiger_cloud_scaffold_created",
-  "current_phase": "C0",
+  "status": "c1_in_memory_registry_implemented_ci_pending",
+  "current_phase": "C1",
   "completed_in_this_branch": [
     "Created isolated roadmap/tiger-cloud-foundation branch",
     "Added self-hosted TIGER CLOUD architecture and phases C0-C8 to DEVELOPMENT_ROADMAP.md",
@@ -15,7 +15,11 @@
     "Recorded PostgreSQL portability and optional Supabase integration",
     "Created independent tiger-cloud project directory with own pyproject, package, tests, Dockerfile and configuration",
     "Added initial FastAPI health/version endpoints and typed service/deployment contracts",
-    "Documented independent build/deploy boundary and API-only integration with TIGER AI"
+    "Documented independent build/deploy boundary and API-only integration with TIGER AI",
+    "Added dedicated TIGER CLOUD GitHub Actions workflow for pytest and Docker image build",
+    "Added authenticated service registry API with fail-closed bearer-token configuration",
+    "Added deployment lifecycle state machine and API transition validation",
+    "Added tests for authorization, registry behavior, and lifecycle transitions"
   ],
   "not_claimed_complete": [
     "Cloud control plane implementation",
@@ -26,7 +30,10 @@
     "Sandboxed Codex execution in a live cloud environment",
     "TIGER CLOUD runtime CI validation",
     "Persistent service registry, authentication and deployment engine",
-    "Live TIGER CLOUD deployment or self-hosted model inference"
+    "Live TIGER CLOUD deployment or self-hosted model inference",
+    "Durable PostgreSQL service/deployment registry",
+    "Tenant isolation and audit event persistence",
+    "Real cloud deployment executor and resource quota enforcement"
   ],
   "blockers": [
     "No verified free cloud host with sufficient RAM/VRAM for a large model",
@@ -35,12 +42,11 @@
     "Persistent production database migration and backup/restore tests are still required"
   ],
   "next_actions": [
-    "Run TIGER CLOUD pytest suite and Docker image build in CI",
-    "Add CI workflow scoped to tiger-cloud changes",
-    "Implement authenticated service registry with persistence abstraction and transition validation",
-    "Add PostgreSQL adapter and migrations after interface review",
-    "Add resource monitoring and bounded deployment lifecycle",
-    "Implement isolated model runtime adapter and measure real host resources"
+    "Verify TIGER CLOUD CI run for latest commit and fix failures",
+    "Add PostgreSQL repository adapter, schema migrations and integration tests",
+    "Add tenant-scoped service ownership and immutable audit events",
+    "Add resource inventory and bounded deployment scheduling",
+    "Integrate model runtime registry and inference service health probes"
   ],
   "safety_policy": {
     "no_direct_main_push": true,
@@ -54,8 +60,8 @@
   "evidence": {
     "roadmap_commit": "e2baf8fa0002a6f1749f421ac9469c31c4912f81",
     "progress_commit": "78e928d30ca041d8390594d19487f5feacad901d",
-    "tests": "pending_CI",
+    "tests": "CI_pending_for_latest_commit",
     "deployment": "not_performed",
-    "latest_scaffold_commit": "a8e4e3f6b762e6d1b9ec764c0e120c9e3c086222"
+    "latest_scaffold_commit": "a0b66e16bf0afebcd447e8aa71719e7c1f3246b2"
   }
 }
