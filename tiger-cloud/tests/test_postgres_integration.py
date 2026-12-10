@@ -353,3 +353,29 @@ def test_postgresql_storage_object_lock_serializes_same_object_mutations():
         assert overlap == []
     finally:
         repository.close()
+
+
+@pytest.mark.skipif(not os.getenv("TIGER_CLOUD_APP_TEST_DATABASE_URL"), reason="least-privilege PostgreSQL app role not configured")
+def test_postgresql_storage_tenant_lock_serializes_mutations_and_reconciliation():
+    repository = SqlAlchemyRepository(os.environ["TIGER_CLOUD_APP_TEST_DATABASE_URL"])
+    active = 0
+    overlap = []
+    guard = threading.Lock()
+
+    def operation():
+        nonlocal active
+        with repository.storage_tenant_lock(tenant_id="storage-reconcile-tenant"):
+            with guard:
+                active += 1
+                if active > 1:
+                    overlap.append(True)
+            time.sleep(0.08)
+            with guard:
+                active -= 1
+
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            list(pool.map(lambda _: operation(), range(2)))
+        assert overlap == []
+    finally:
+        repository.close()
