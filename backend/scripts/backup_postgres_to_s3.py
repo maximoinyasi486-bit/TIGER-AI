@@ -50,6 +50,7 @@ def _required(name: str) -> str:
 
 def _s3_client():
     import boto3
+    from botocore.config import Config
 
     endpoint = os.getenv("TIGER_CLOUD_BACKUP_ENDPOINT_URL", "").strip() or None
     region = os.getenv("TIGER_CLOUD_BACKUP_REGION", "us-east-1").strip()
@@ -58,8 +59,10 @@ def _s3_client():
     return boto3.client(
         "s3", endpoint_url=endpoint, region_name=region,
         aws_access_key_id=access, aws_secret_access_key=secret,
-        connect_timeout=5, read_timeout=60,
-        retries={"max_attempts": 3, "mode": "standard"},
+        config=Config(
+            connect_timeout=5, read_timeout=60,
+            retries={"max_attempts": 3, "mode": "standard"},
+        ),
     )
 
 
