@@ -5,7 +5,7 @@ import pytest
 from botocore.exceptions import ClientError
 
 from tiger_cloud.object_storage import (
-    ObjectAlreadyExistsError, ObjectIntegrityError, S3ObjectStore,
+    ObjectAlreadyExistsError, ObjectIntegrityError, ObjectNotFoundError, S3ObjectStore,
 )
 
 
@@ -15,7 +15,7 @@ class FakeS3:
 
     def head_object(self, *, Bucket, Key):
         if (Bucket, Key) not in self.objects:
-            raise ClientError({'Error': {'Code': '404', 'Message': 'Not Found'}}, 'HeadObject')
+            raise ClientError({"Error": {"Code": "404", "Message": "Not Found"}}, "HeadObject")
 
     def put_object(self, **kwargs):
         self.objects[(kwargs["Bucket"], kwargs["Key"])] = {
@@ -23,15 +23,13 @@ class FakeS3:
         }
 
     def get_object(self, *, Bucket, Key):
-        item = self.objects[(Bucket, Key)]
+        item = self.objects.get((Bucket, Key))
+        if item is None:
+            raise ClientError({"Error": {"Code": "404", "Message": "Not Found"}}, "GetObject")
         return {"Body": io.BytesIO(item["body"]), "Metadata": item["metadata"]}
 
     def delete_object(self, *, Bucket, Key):
         self.objects.pop((Bucket, Key), None)
-
-
-class FakeMissing(Exception):
-    pass
 
 
 def store():
@@ -56,12 +54,12 @@ def test_s3_adapter_refuses_overwrite_of_immutable_revision():
         adapter.put_immutable(**{**kwargs, "data": b"two"})
 
 
-def test_s3_adapter_rejects_path_traversal_and_cross_tenant_key():
+def test_s3_adapter_rejects_path_traversal_and_does_not_cross_tenant_prefixes():
     adapter = store()
     with pytest.raises(ValueError):
         adapter.put_immutable(tenant_id="../other", object_name="secret", revision="v1", data=b"x")
     adapter.put_immutable(tenant_id="tenant-a", object_name="private/model", revision="v1", data=b"secret")
-    with pytest.raises(KeyError):
+    with pytest.raises(ObjectNotFoundError):
         adapter.get(tenant_id="tenant-b", object_name="private/model", revision="v1")
 
 
