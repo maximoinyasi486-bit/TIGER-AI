@@ -98,7 +98,7 @@ Every capability must have: owner/project, dependencies, implementation link, au
 | DEP-02 | Durable tenant deployment-job queue | CI_VERIFIED | Latest queue CI and PostgreSQL claim-race evidence |
 | DEP-03 | Supervised worker polling, lease renewal and graceful shutdown contract | IN_PROGRESS | Configured worker daemon, trusted executor factory, PostgreSQL lease-renewal/recovery tests and crash drills |
 | DEP-04 | Isolated source build executor | BLOCKED | Provisioned gVisor/Kata runtime, hostile-build isolation tests and no host Docker socket; policy contract: TIGER_CLOUD_BUILD_SANDBOX.md |
-| DEP-05 | Image registry and immutable artifact promotion | NOT_STARTED | Signed/pinned image and tenant-scoped registry access |
+| DEP-05 | Tenant-scoped content-addressed deployment artifact storage and checksum verification | IN_PROGRESS | Signed OCI image provenance, durable registry metadata, immutable promotion and tenant-scoped registry access |
 | DEP-06 | Container launch with resource/network policy | BLOCKED | Real isolated container host and policy enforcement |
 | DEP-07 | Health-gated deployment activation | NOT_STARTED | Readiness/liveness checks and traffic switch test |
 | DEP-08 | Rollback and failed-release recovery | NOT_STARTED | Revert to last known-good release under injected failure |
