@@ -307,3 +307,22 @@ responses. Heartbeat requests for token-protected nodes must include
 node tokens are indistinguishable from unknown nodes (HTTP 404). Provision the token
 directly to the node agent through a secure channel and rotate/re-register nodes if it
 is lost; do not place it in logs or source control.
+
+
+### Scheduled backup maintenance container
+
+A dedicated `Dockerfile.backup` image installs PostgreSQL client tools and exposes the
+`tiger-cloud-maintenance` command. Configure `TIGER_CLOUD_DATABASE_URL`,
+`TIGER_CLOUD_BACKUP_BUCKET` (or `TIGER_CLOUD_OBJECT_BUCKET`) and the S3 credential/
+endpoint environment variables through a secret manager. Example invocations:
+
+```sh
+tiger-cloud-maintenance backup --tenant-id tenant-a
+tiger-cloud-maintenance prune-backups --tenant-id tenant-a --retention-days 30
+tiger-cloud-maintenance prune-backups --tenant-id tenant-a --retention-days 30 --confirm-delete
+```
+
+Retention is a dry run unless `--confirm-delete` is explicitly supplied. The image is
+built in CI. A protected external scheduler/cron service must invoke these commands,
+capture exit status, and alert on failures; this repository does not provision or
+activate a scheduler automatically.
