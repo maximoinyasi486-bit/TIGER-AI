@@ -668,3 +668,10 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Both runs passed TIGER CLOUD tests, PostgreSQL migrations, least-privilege role provisioning, backup/restore, Docker build and isolated model-runtime Compose validation.
 - [ ] This validates configuration syntax and CI contracts only. It does not provision Ollama, download a model, measure a real host, or prove live inference.
 - [ ] C3 remains blocked on a controlled model host with measured RAM/VRAM and persistent storage; no paid host or inference API has been authorized.
+
+### Compose security policy enforcement — 2026-12-10
+- [x] Added fail-closed policy validation for the rendered isolated model-runtime Compose configuration.
+- [x] Added regression tests covering immutable image digest, no public Ollama port, loopback-only API binding, read-only model artifact mount, persistent runtime volume, resource limits, and no-new-privileges.
+- [x] CI run [48513219531](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48513219531) completed **success** on commit `efc0129e3600cf80a74e52ab507c71691d0077b8`.
+- [x] PostgreSQL migrations, least-privilege role, TIGER CLOUD pytest suite, backup/restore, Docker image build, and rendered Compose security policy all passed.
+- [ ] No model host has been provisioned; no live model download, activation, or inference has been verified. C3 remains open pending measured host resources and persistent model storage.
