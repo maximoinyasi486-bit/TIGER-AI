@@ -581,3 +581,14 @@ Branch: `implementation/c1-c2-control-plane-storage` (based on `architecture/tig
 - [ ] Production C1 still requires tenant identity and database-enforced tenant isolation, scoped credentials/RBAC, node-agent lifecycle/heartbeat, quotas/admission/scheduler, rate limiting and audit tamper protection.
 - [ ] Production C2 still requires an approved live S3/MinIO bucket with IAM/policies, multipart/resumable transfer, lifecycle/retention, backup scheduling, independent credentials/key management, isolated PostgreSQL restore drills and RPO/RTO evidence.
 - [ ] Latest branch-head CI is pending. No live production DB, object store or paid infrastructure was provisioned.
+
+
+### C1 tenant-isolation increment
+
+- [x] Added tenant identity to service, deployment and audit domain records.
+- [x] Added tenant-to-token mapping via `TIGER_CLOUD_TENANT_TOKENS`; authenticated identity is derived from the bearer secret, not client-supplied tenant headers or request fields.
+- [x] Scoped in-memory and SQL service, deployment and audit reads/writes by tenant; deployment references to another tenant's service are rejected.
+- [x] Added migration `0003_tenant_scope` with legacy-row backfill to the `default` tenant.
+- [x] Added API tests for cross-tenant visibility, deployment access and ambiguous token configuration, plus SQL-backed tenant isolation coverage.
+- [ ] High-assurance production still needs database-level tenant constraints/row-level security, independent authorization review, RBAC roles and rate limiting.
+- [ ] Verify the latest PostgreSQL migration and complete CI run before marking this increment verified.
