@@ -76,7 +76,8 @@
     "Added OpenAI-compatible GET /v1/models and POST /v1/chat/completions endpoints, including SSE streaming and tenant bearer authentication",
     "OpenAI-compatible model discovery exposes only ready models owned by the authenticated tenant",
     "Connected the API contract to TIGER AI's existing OpenAICompatibleProvider and ModelBackedPlanner interface through documented environment configuration",
-    "Added measured RAM/VRAM activation gates; latest validation includes the tenant-authenticated OpenAI-compatible bridge"
+    "Added measured RAM/VRAM activation gates; latest validation includes the tenant-authenticated OpenAI-compatible bridge",
+    "Validated isolated model-runtime Docker Compose configuration in both push and pull-request CI runs 48512736281 and 48512745937"
   ],
   "not_claimed_complete": [
     "Cloud control plane implementation",
@@ -242,7 +243,7 @@
     "latest_c4_bridge_test_count": 96,
     "production_model_host": "not_provisioned",
     "openai_compatible_endpoints": "GET /v1/models, POST /v1/chat/completions, SSE streaming; tenant-authenticated; ready-model-only",
-    "latest_verified_head": "e34c407e6b1ee99fd25baa13a3111c9484ec29cf",
+    "latest_verified_head": "b82f75fa2a5057741b51bf197c0d259826f5d1d2",
     "latest_full_ci_run_id": 48510296613,
     "latest_full_ci_url": "https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48510296613",
     "latest_full_ci_conclusion": "success",
@@ -263,6 +264,20 @@
       "render_model_host": "not_available",
       "railway_projects": 0,
       "live_inference": "not_verified"
-    }
+    },
+    "latest_compose_ci_run_ids": [
+      48512736281,
+      48512745937
+    ],
+    "latest_compose_ci_conclusion": "success",
+    "latest_compose_ci_checks": [
+      "TIGER CLOUD tests",
+      "PostgreSQL migrations",
+      "least-privilege PostgreSQL runtime role",
+      "PostgreSQL backup and restore",
+      "independent Docker image build",
+      "isolated model-runtime Compose configuration validation"
+    ],
+    "live_model_download_activation_inference": "not_verified"
   }
 }
