@@ -27,5 +27,5 @@ def postgres_client_environment() -> dict[str, str]:
     for key in ("sslmode", "sslrootcert", "sslcert", "sslkey", "application_name"):
         value = url.query.get(key)
         if value is not None:
-            env["PG" + key.upper()] = str(value)
+            env["PGAPPNAME" if key == "application_name" else "PG" + key.upper()] = str(value)
     return env
