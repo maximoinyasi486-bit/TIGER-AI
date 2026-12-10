@@ -56,9 +56,7 @@ def _init():
 def _database_url() -> str:
     return (os.getenv("TIGER_CLOUD_POSTGRES_URL") or os.getenv("TIGER_CLOUD_DATABASE_URL") or os.getenv("DATABASE_URL") or "").strip()
 
-def _postgres_connectivity() -> str:
-    """Probe the configured PostgreSQL target without implying the app uses it."""
-    url = _database_url()
+def _probe_postgres_url(url: str) -> str:
     if not url:
         return "not_configured"
     try:
@@ -76,6 +74,17 @@ def _postgres_connectivity() -> str:
     except Exception:
         # Never expose credentials, hostnames, or driver exception details.
         return "unreachable"
+
+
+def _postgres_connectivity() -> str:
+    """Probe the configured Cloud Control PostgreSQL target."""
+    return _probe_postgres_url(_database_url())
+
+
+def _task_postgres_connectivity() -> str:
+    """Probe the PostgreSQL target selected by the TIGER AI task store."""
+    return _probe_postgres_url(os.getenv("TIGER_AI_POSTGRES_URL", "").strip())
+
 
 def _object_storage_settings() -> dict[str, str]:
     return {
@@ -134,6 +143,7 @@ async def cloud_status(request: Request, user: UserRecord = Depends(require_acti
     model_configured = bool(os.getenv("TIGER_AI_MODEL_BASE_URL","").strip() and os.getenv("TIGER_AI_MODEL_NAME","").strip())
     postgres = bool(_database_url())
     postgres_connectivity = _postgres_connectivity()
+    task_postgres_connectivity = _task_postgres_connectivity()
     task_postgres = bool(os.getenv("TIGER_AI_POSTGRES_URL", "").strip())
     control_postgres = bool(os.getenv("TIGER_CLOUD_POSTGRES_URL", "").strip())
     runtime_database_engine = "postgresql" if task_postgres and control_postgres else ("mixed" if task_postgres or control_postgres else "sqlite")
@@ -143,7 +153,7 @@ async def cloud_status(request: Request, user: UserRecord = Depends(require_acti
       "control_plane":{"status":"online","version":"0.2.0"},
       "compute":{"status":"online" if active_workers else "not_connected","registered_workers":len(workers),"online_workers":active_workers,"gpu_inventory":[]},
       "models":{"status":"configured" if model_configured else "not_configured","runtime":"openai_compatible" if model_configured else None,"model_id":os.getenv("TIGER_AI_MODEL_NAME") if model_configured else None,"deployments":len(deployments),"running_deployments":sum(x["status"]=="running" for x in deployments)},
-      "database":{"status":"postgresql_runtime" if runtime_database_engine == "postgresql" else ("mixed_runtime" if runtime_database_engine == "mixed" else "sqlite_runtime"),"engine":runtime_database_engine,"runtime_engine":runtime_database_engine,"postgres_target_configured":postgres,"postgres_connectivity":postgres_connectivity,"note":"Task and control-plane stores use PostgreSQL." if runtime_database_engine == "postgresql" else ("Only one runtime store is configured for PostgreSQL; configure both TIGER_AI_POSTGRES_URL and TIGER_CLOUD_POSTGRES_URL." if runtime_database_engine == "mixed" else "SQLite runtime is active; PostgreSQL URLs are not configured.")},
+      "database":{"status":"postgresql_runtime" if runtime_database_engine == "postgresql" else ("mixed_runtime" if runtime_database_engine == "mixed" else "sqlite_runtime"),"engine":runtime_database_engine,"runtime_engine":runtime_database_engine,"postgres_target_configured":postgres,"postgres_connectivity":postgres_connectivity,"task_postgres_connectivity":task_postgres_connectivity,"note":"Task and control-plane stores use PostgreSQL." if runtime_database_engine == "postgresql" else ("Only one runtime store is configured for PostgreSQL; configure both TIGER_AI_POSTGRES_URL and TIGER_CLOUD_POSTGRES_URL." if runtime_database_engine == "mixed" else "SQLite runtime is active; PostgreSQL URLs are not configured.")},
       "storage":{"status":"configured" if s3 else "local_only","provider":"s3_compatible" if s3 else "local_workspace","object_storage_connectivity":_object_storage_connectivity()},
       "services":{"api":"online","gpu_registry":"online","gpu_scheduler":"not_implemented","model_deployer":"registry_only","database_manager":"not_implemented","storage_manager":"configured" if s3 else "not_configured"},
     }
@@ -200,10 +210,11 @@ async def database_status(user: UserRecord = Depends(require_active_user)):
     _init()
     postgres=bool(_database_url())
     connectivity=_postgres_connectivity()
+    task_connectivity=_task_postgres_connectivity()
     task_postgres=bool(os.getenv("TIGER_AI_POSTGRES_URL", "").strip())
     control_postgres=bool(os.getenv("TIGER_CLOUD_POSTGRES_URL", "").strip())
     engine="postgresql" if task_postgres and control_postgres else ("mixed" if task_postgres or control_postgres else "sqlite")
-    return {"engine":engine,"runtime_engine":engine,"postgres_target_configured":postgres,"postgres_connectivity":connectivity,"connectivity":connectivity,"configured":postgres,"production_ready":False,"note":"PostgreSQL runtime is active for both stores; production_ready remains false until migration parity, backups and restore drill are verified." if engine == "postgresql" else ("Only one runtime store is configured for PostgreSQL; both task and cloud control stores must be configured." if engine == "mixed" else "SQLiteTaskStore and cloud control-plane are active; PostgreSQL runtime URLs are not configured.")}
+    return {"engine":engine,"runtime_engine":engine,"postgres_target_configured":postgres,"postgres_connectivity":connectivity,"task_postgres_connectivity":task_connectivity,"connectivity":connectivity,"configured":postgres,"production_ready":False,"note":"PostgreSQL runtime is active for both stores; production_ready remains false until migration parity, backups and restore drill are verified." if engine == "postgresql" else ("Only one runtime store is configured for PostgreSQL; both task and cloud control stores must be configured." if engine == "mixed" else "SQLiteTaskStore and cloud control-plane are active; PostgreSQL runtime URLs are not configured.")}
 @router.get("/storage/status")
 async def storage_status(user: UserRecord = Depends(require_active_user)):
     _init()
