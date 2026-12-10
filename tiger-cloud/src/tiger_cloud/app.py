@@ -615,6 +615,16 @@ def storage_object_limit_bytes() -> int:
     return limit
 
 
+def tenant_storage_quota_bytes() -> int:
+    try:
+        quota = int(os.getenv("TIGER_CLOUD_TENANT_STORAGE_QUOTA_BYTES", str(10 * 1024**3)))
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail="Tenant storage quota configuration is invalid") from exc
+    if quota < 1 or quota > 1024**4:
+        raise HTTPException(status_code=503, detail="Tenant storage quota must be between 1 byte and 1 TiB")
+    return quota
+
+
 @app.put("/api/v1/storage/objects/{object_key:path}", tags=["storage"])
 async def put_storage_object(
     object_key: str,
@@ -636,13 +646,41 @@ async def put_storage_object(
             raise HTTPException(status_code=413, detail="Object exceeds the configured size limit")
         body.extend(chunk)
     content_type = request.headers.get("content-type", "application/octet-stream")
+    scoped_key = tenant_id + "/" + object_key
+    usage = getattr(repository, "get_storage_usage", None)
+    reserve = getattr(repository, "reserve_storage_bytes", None)
+    release = getattr(repository, "release_storage_bytes", None)
+    if not all(callable(method) for method in (usage, reserve, release)):
+        raise HTTPException(status_code=503, detail="Durable tenant storage accounting is unavailable")
+    try:
+        previous = await asyncio.to_thread(object_store.get, scoped_key)
+        previous_size = len(previous.body)
+    except FileNotFoundError:
+        previous_size = 0
+    new_size = len(body)
+    delta = new_size - previous_size
+    if delta > 0:
+        accepted = await asyncio.to_thread(
+            reserve, tenant_id=tenant_id, delta_bytes=delta,
+            quota_bytes=tenant_storage_quota_bytes(), now=datetime.now(timezone.utc),
+        )
+        if not accepted:
+            raise HTTPException(status_code=413, detail="Tenant storage quota exceeded")
     try:
         stored = await asyncio.to_thread(
-            object_store.put, tenant_id + "/" + object_key, bytes(body),
+            object_store.put, scoped_key, bytes(body),
             content_type=content_type, metadata={"tenant_id": tenant_id},
         )
     except (TypeError, ValueError) as exc:
+        if delta > 0:
+            await asyncio.to_thread(release, tenant_id=tenant_id, size_bytes=delta, now=datetime.now(timezone.utc))
         raise HTTPException(status_code=400, detail="Invalid object key or metadata") from exc
+    except Exception:
+        if delta > 0:
+            await asyncio.to_thread(release, tenant_id=tenant_id, size_bytes=delta, now=datetime.now(timezone.utc))
+        raise
+    if delta < 0:
+        await asyncio.to_thread(release, tenant_id=tenant_id, size_bytes=-delta, now=datetime.now(timezone.utc))
     return {"key": object_key, "size_bytes": len(stored.body), "content_type": stored.content_type}
 
 
@@ -672,14 +710,32 @@ async def delete_storage_object(
 ) -> dict[str, bool]:
     """Delete only objects within the authenticated tenant's namespace."""
     scoped_key = tenant_id + "/" + object_key
+    usage = getattr(repository, "release_storage_bytes", None)
+    if not callable(usage):
+        raise HTTPException(status_code=503, detail="Durable tenant storage accounting is unavailable")
     try:
-        exists = await asyncio.to_thread(object_store.exists, scoped_key)
-        if not exists:
-            raise HTTPException(status_code=404, detail="Object not found")
+        stored = await asyncio.to_thread(object_store.get, scoped_key)
         await asyncio.to_thread(object_store.delete, scoped_key)
+        await asyncio.to_thread(
+            usage, tenant_id=tenant_id, size_bytes=len(stored.body),
+            now=datetime.now(timezone.utc),
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Object not found") from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail="Invalid object key") from exc
     return {"deleted": True}
+
+
+@app.get("/api/v1/storage/usage", tags=["storage"])
+def get_storage_usage(tenant_id: str = Depends(require_tenant_id)) -> dict:
+    getter = getattr(repository, "get_storage_usage", None)
+    if not callable(getter):
+        raise HTTPException(status_code=503, detail="Durable tenant storage accounting is unavailable")
+    return {
+        "used_bytes": getter(tenant_id=tenant_id),
+        "quota_bytes": tenant_storage_quota_bytes(),
+    }
 
 
 @app.get("/dashboard", include_in_schema=False)
