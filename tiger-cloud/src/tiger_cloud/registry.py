@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 
 from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, ServiceRecord
 from tiger_cloud.repository import CloudRepository
+from tiger_cloud.quotas import check_deployment_quota, check_service_quota
 
 
 class InvalidTransition(ValueError):
@@ -35,6 +36,8 @@ class InMemoryRegistry(CloudRepository):
             service = service.model_copy(update={"tenant_id": tenant_id})
             if service.service_id in self._services:
                 raise ValueError("service already exists")
+            current_count = sum(1 for item in self._services.values() if item.tenant_id == tenant_id)
+            check_service_quota(tenant_id, current_count)
             self._services[service.service_id] = service
             self._audit_events.append(AuditEventRecord(
                 event_type="service.registered", aggregate_type="service",
@@ -92,6 +95,9 @@ class InMemoryRegistry(CloudRepository):
         with self._lock:
             if deployment.deployment_id in self._deployments:
                 raise ValueError("deployment already exists")
+            tenant_deployments = [item for item in self._deployments.values() if item.tenant_id == tenant_id]
+            active_count = sum(1 for item in tenant_deployments if item.state not in {DeploymentState.FAILED, DeploymentState.ROLLED_BACK})
+            check_deployment_quota(tenant_id, len(tenant_deployments), active_count)
             deployment = deployment.model_copy(update={"tenant_id": tenant_id})
             service = self._services.get(deployment.service_id)
             if service is None or service.tenant_id != tenant_id or service.status == "retired":
