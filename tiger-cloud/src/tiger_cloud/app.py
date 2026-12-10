@@ -122,6 +122,17 @@ async def activate_tenant_model(
         raise HTTPException(status_code=404, detail="model is not registered for this tenant")
     if model.provider.lower() != "ollama" or model.model_format.lower() != "gguf":
         raise HTTPException(status_code=422, detail="only tenant-owned Ollama GGUF models can be activated")
+    try:
+        host_ram_mb = int(os.getenv("TIGER_CLOUD_MODEL_HOST_RAM_MB", "0"))
+        host_vram_mb = int(os.getenv("TIGER_CLOUD_MODEL_HOST_VRAM_MB", "0"))
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail="model host resource budget is invalid") from exc
+    if host_ram_mb < 1:
+        raise HTTPException(status_code=503, detail="measured model host RAM budget is not configured")
+    if model.required_ram_mb and model.required_ram_mb > host_ram_mb:
+        raise HTTPException(status_code=422, detail="model RAM requirement exceeds the configured host budget")
+    if model.required_vram_mb and model.required_vram_mb > host_vram_mb:
+        raise HTTPException(status_code=422, detail="model VRAM requirement exceeds the configured host budget")
     if not model.revision or not model.license or not model.checksum_sha256 or not model.required_ram_mb:
         raise HTTPException(status_code=409, detail="model manifest is incomplete")
     manifest = ModelManifest(
