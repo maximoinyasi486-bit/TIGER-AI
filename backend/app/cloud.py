@@ -16,6 +16,14 @@ from .auth import UserRecord, require_user
 from .openai_compatible import OpenAICompatibleProvider
 
 router = APIRouter(prefix="/cloud", tags=["cloud"])
+def require_active_user(request: Request, user: UserRecord = Depends(require_user)) -> UserRecord:
+    store = getattr(request.app.state, "task_store", None)
+    if store is None:
+        raise HTTPException(503, "Account store is not ready")
+    version = store.get_token_version(user.user_id, user.workspace_id)
+    if version is None or version != user.token_version:
+        raise HTTPException(401, "Session has been revoked or account no longer exists")
+    return user
 def _db_path() -> str:
     configured = os.getenv("TIGER_CLOUD_CONTROL_DB", "").strip()
     if configured: return configured
