@@ -27,7 +27,10 @@ class ModelArtifactCache:
     def __init__(self, root: str | Path, *, max_bytes: int) -> None:
         if max_bytes < 1:
             raise ValueError("max_bytes must be positive")
-        self.root = Path(root).expanduser().resolve()
+        configured_root = Path(root).expanduser()
+        if configured_root.is_symlink():
+            raise ModelArtifactError("model cache root must not be a symlink")
+        self.root = configured_root.resolve()
         self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
         if self.root.is_symlink():
             raise ModelArtifactError("model cache root must not be a symlink")
