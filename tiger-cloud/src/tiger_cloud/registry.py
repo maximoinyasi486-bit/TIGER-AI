@@ -26,7 +26,7 @@ class InMemoryRegistry(CloudRepository):
         self._audit_events: list[AuditEventRecord] = []
         self._lock = RLock()
 
-    def register_service(self, service: ServiceRecord) -> ServiceRecord:
+    def check_ready(self) -> bool:\n        return True\n\n    def register_service(self, service: ServiceRecord) -> ServiceRecord:
         with self._lock:
             if service.service_id in self._services:
                 raise ValueError("service already exists")
