@@ -68,7 +68,8 @@
     "Enforced tenant model ownership, declared coding capability and runtime model-presence checks before generate/stream inference",
     "Added isolated model-runtime Compose template with unpublished Ollama port, immutable image digest requirement and explicit CPU/RAM limits",
     "Added non-root API model-cache volume permissions and documented runtime isolation/deployment gates",
-    "Verified 77 TIGER CLOUD tests, PostgreSQL migrations, least-privilege role provisioning, backup/restore and Docker build in GitHub Actions run 48501203413"
+    "Verified 77 TIGER CLOUD tests, PostgreSQL migrations, least-privilege role provisioning, backup/restore and Docker build in GitHub Actions run 48501203413",
+    "Added independent global and per-tenant model artifact cache quotas with regression tests proving one tenant cannot consume another tenant's reserved quota"
   ],
   "not_claimed_complete": [
     "Cloud control plane implementation",
@@ -206,6 +207,12 @@
     "latest_c3_security_ci_run_id": 48501203413,
     "latest_c3_security_ci_url": "https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48501203413",
     "latest_c3_security_ci_conclusion": "success",
-    "latest_c3_test_count": 77
+    "latest_c3_test_count": 77,
+    "per_tenant_model_artifact_quota": "implemented_with_regression_tests",
+    "latest_c3_tenant_quota_commit": "b119858824280297022104286211f27862040731",
+    "latest_c3_tenant_quota_ci_run_id": 48501677540,
+    "latest_c3_tenant_quota_ci_url": "https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48501677540",
+    "latest_c3_tenant_quota_ci_conclusion": "success",
+    "latest_c3_tenant_quota_test_count": 79
   }
 }
