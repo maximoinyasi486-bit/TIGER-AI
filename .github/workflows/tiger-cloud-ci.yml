@@ -64,6 +64,7 @@ jobs:
           PGPASSWORD: postgres
           PGDATABASE: tiger_cloud_test
           TIGER_CLOUD_APP_DB_PASSWORD: ci-test-password
+          TIGER_CLOUD_BACKUP_DB_PASSWORD: ci-backup-password
         run: psql --no-psqlrc --file scripts/provision_postgres_roles.sql
       - name: Run TIGER CLOUD tests
         run: pytest
@@ -71,7 +72,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
       - name: Verify PostgreSQL backup and restore
         env:
-          TIGER_CLOUD_BACKUP_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/tiger_cloud_test
+          TIGER_CLOUD_BACKUP_DATABASE_URL: postgresql+psycopg://tiger_cloud_backup:ci-backup-password@localhost:5432/tiger_cloud_test
         run: |
           backup_dir="$RUNNER_TEMP/tiger-cloud-backups"
           backup_path="$(python scripts/backup_postgres.py --directory "$backup_dir")"
