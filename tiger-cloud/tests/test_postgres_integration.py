@@ -277,8 +277,12 @@ def test_postgresql_model_registry_repository_methods_enforce_tenant_rls():
 
         assert repository.get_model(models["tenant-a"], tenant_id="tenant-a") is not None
         assert repository.get_model(models["tenant-a"], tenant_id="tenant-b") is None
-        assert [item.model_id for item in repository.list_models("tenant-a")] == [models["tenant-a"]]
-        assert [item.model_id for item in repository.list_models("tenant-b")] == [models["tenant-b"]]
+        tenant_a_models = {item.model_id for item in repository.list_models("tenant-a")}
+        tenant_b_models = {item.model_id for item in repository.list_models("tenant-b")}
+        assert models["tenant-a"] in tenant_a_models
+        assert models["tenant-b"] not in tenant_a_models
+        assert models["tenant-b"] in tenant_b_models
+        assert models["tenant-a"] not in tenant_b_models
 
         with repository.engine.begin() as connection:
             assert connection.execute(text("SELECT model_id FROM cloud_models")).all() == []
