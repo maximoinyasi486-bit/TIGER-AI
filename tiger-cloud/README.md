@@ -76,6 +76,9 @@ All management endpoints require a tenant bearer token. If TIGER_CLOUD_TENANT_TO
 - POST /api/v1/deployments — create a deployment for a service owned by the same tenant.
 - POST /api/v1/deployments/{deployment_id}/transitions — tenant-scoped lifecycle transition.
 - GET /api/v1/audit-events?limit=100 — tenant-scoped audit events; limit is 1–500.
+- PUT /api/v1/storage/objects/{object_key} — stream an object into the authenticated tenant's namespace; default maximum object size is 25 MiB (`TIGER_CLOUD_OBJECT_MAX_BYTES`).
+- GET /api/v1/storage/objects/{object_key} — read only the authenticated tenant's object; responses are private and non-cacheable.
+- DELETE /api/v1/storage/objects/{object_key} — delete only the authenticated tenant's object.
 
 ## Validation
 
@@ -100,7 +103,7 @@ Object artifacts use the ObjectStore protocol in `tiger_cloud.object_store`:
 - S3-compatible adapter: install `pip install '.[s3]'`, then configure `TIGER_CLOUD_OBJECT_STORE=s3`, `TIGER_CLOUD_S3_BUCKET`, and optional endpoint/region. Credentials use the standard boto3 provider chain or workload identity, never source code.
 - Factory: `object_store_from_env()` builds the configured adapter.
 
-The object-store adapter is implemented and tested as an infrastructure boundary; task/model HTTP upload endpoints and end-to-end artifact workflows are not yet wired to it.
+Tenant-scoped object HTTP endpoints are now wired to the ObjectStore adapter. The API prefixes every key with the authenticated tenant ID, enforces a streamed per-object upload limit, and returns 404 for objects outside the caller's namespace. The self-hosted Compose stack mounts a separate persistent `tiger_cloud_objects` volume at `/var/lib/tiger-cloud/objects`. The default local adapter is self-hosted filesystem storage; the S3-compatible adapter remains an optional backend. Aggregate per-tenant storage quotas, object listing, lifecycle/retention policies and dashboard storage management are not yet implemented.
 
 ## PostgreSQL backup and restore verification
 
