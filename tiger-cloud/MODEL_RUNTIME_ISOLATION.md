@@ -71,3 +71,20 @@ ceiling. Configure `TIGER_CLOUD_MODEL_CACHE_MAX_BYTES` for the whole cache and
 cannot exceed the global limit. The Compose template defaults these to 20 GiB
 globally and 10 GiB per tenant, and deployments should size them to the actual
 persistent volume.
+
+## Verified tenant model activation
+
+The API and Ollama runtime share the artifact volume at different mount
+permissions: the API writes tenant-owned artifacts and the model server sees
+the volume read-only. `POST /api/v1/models/{model_id}/activate` is restricted
+to the authenticated tenant's registry entry, currently supports Ollama GGUF
+manifests, re-hashes the tenant artifact immediately before activation, and
+asks the private runtime to create a deterministic tenant-specific model name.
+The registry is marked ready only after the runtime confirms model creation.
+Generate/stream reject registrations that have not completed this activation
+step and also confirm the model is present in the private runtime.
+
+This is a controlled activation path, not proof that a model has been
+downloaded from a live upstream source or that its quality/performance has
+been evaluated. Runtime memory is still a shared host resource; production
+deployment must enforce measured limits and monitor concurrent model loads.
