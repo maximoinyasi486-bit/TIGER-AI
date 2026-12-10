@@ -4,7 +4,7 @@ import os
 import asyncio
 import hashlib
 import hmac
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Literal
 from uuid import uuid4
 
@@ -101,6 +101,16 @@ def require_model_cache() -> ModelArtifactCache:
     return model_cache
 
 
+def model_reservation_lease_ttl_seconds() -> int:
+    try:
+        value = int(os.getenv("TIGER_CLOUD_MODEL_RESERVATION_LEASE_SECONDS", "300"))
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail="Model reservation lease configuration is invalid") from exc
+    if not 30 <= value <= 3600:
+        raise HTTPException(status_code=503, detail="Model reservation lease configuration must be 30–3600 seconds")
+    return value
+
+
 
 class ModelHostEnrollRequest(BaseModel):
     node_id: str = Field(min_length=3, max_length=128, pattern=r"^[a-zA-Z0-9][a-zA-Z0-9._-]+$")
@@ -185,9 +195,7 @@ def reserve_model_host_capacity(
         raise HTTPException(status_code=422, detail="Requested VRAM is below the model manifest requirement")
     if (model.required_vram_mb or 0) > 0 and not payload.require_gpu:
         raise HTTPException(status_code=422, detail="This model requires a GPU")
-    lease_ttl_seconds = int(os.getenv("TIGER_CLOUD_MODEL_RESERVATION_LEASE_SECONDS", "300"))
-    if not 30 <= lease_ttl_seconds <= 3600:
-        raise HTTPException(status_code=503, detail="Model reservation lease configuration must be 30–3600 seconds")
+    lease_ttl_seconds = model_reservation_lease_ttl_seconds()
     reservation_id = uuid4().hex
     now = datetime.now(timezone.utc)
     decision = reserve(
