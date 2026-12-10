@@ -53,3 +53,8 @@ def check_deployment_quota(tenant_id: str, total_count: int, active_count: int) 
         raise QuotaExceededError("tenant deployment quota exceeded")
     if quota.max_active_deployments is not None and active_count >= quota.max_active_deployments:
         raise QuotaExceededError("tenant active deployment quota exceeded")
+
+
+def validate_quota_configuration(tenant_ids: list[str]) -> None:
+    for tenant_id in tenant_ids:
+        quota_for_tenant(tenant_id)
