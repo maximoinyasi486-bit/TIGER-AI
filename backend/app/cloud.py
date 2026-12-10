@@ -63,6 +63,10 @@ def _postgres_connectivity() -> str:
     if not url:
         return "not_configured"
     try:
+        if url.startswith("postgres://"):
+            url = "postgresql+psycopg://" + url[len("postgres://"):]
+        elif url.startswith("postgresql://"):
+            url = "postgresql+psycopg://" + url[len("postgresql://"):]
         engine = create_engine(url, pool_pre_ping=True, connect_args={"connect_timeout": 3})
         try:
             with engine.connect() as connection:
