@@ -675,3 +675,10 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] CI run [48513219531](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48513219531) completed **success** on commit `efc0129e3600cf80a74e52ab507c71691d0077b8`.
 - [x] PostgreSQL migrations, least-privilege role, TIGER CLOUD pytest suite, backup/restore, Docker image build, and rendered Compose security policy all passed.
 - [ ] No model host has been provisioned; no live model download, activation, or inference has been verified. C3 remains open pending measured host resources and persistent model storage.
+
+### Model-host hardware preflight — 2026-12-10
+- [x] Added a read-only preflight command that measures available RAM, cgroup memory ceiling, CPU count, free capacity on the model-storage filesystem, and visible NVIDIA GPU memory.
+- [x] Added fail-closed gates against declared RAM/disk requirements and optional GPU requirement; it does not install software or modify the host.
+- [x] Added regression tests for memory ceilings, insufficient storage, unknown measurements, and optional GPU checks.
+- [ ] CI for this addition is running: [48521583659](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48521583659).
+- [ ] A real model host is still not connected; no download, activation, or live inference has been run.
