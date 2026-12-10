@@ -29,7 +29,8 @@ The service registry and deployment lifecycle endpoints are now implemented with
 - `POST /api/v1/services` — register a service.
 - `GET /api/v1/services` — list registered services.
 - `POST /api/v1/deployments` — create a deployment record for a registered service.
-- `POST /api/v1/deployments/{deployment_id}/transitions` — advance through validated lifecycle states.\n- `GET /api/v1/audit-events?limit=100` — read recent append-only service/deployment audit events (limit 1–500).
+- `POST /api/v1/deployments/{deployment_id}/transitions` — advance through validated lifecycle states.
+- `GET /api/v1/audit-events?limit=100` — read recent append-only service/deployment audit events (limit 1–500).
 
 All management endpoints require `Authorization: Bearer <token>`. Set `TIGER_CLOUD_API_TOKEN` in the runtime secret configuration. If the token is absent, management endpoints fail closed with HTTP 503. Liveness remains public and does not disclose service inventory.
 
