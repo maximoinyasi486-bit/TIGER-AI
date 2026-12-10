@@ -1,6 +1,7 @@
 """SQLAlchemy-backed tenant-scoped durable repository."""
 from __future__ import annotations
 
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 import hashlib
 
@@ -759,6 +760,19 @@ class SqlAlchemyRepository:
                 "required_cpu_count": row.required_cpu_count,
                 "required_disk_gb": row.required_disk_gb,
             } for row in rows]
+
+    @contextmanager
+    def storage_object_lock(self, *, tenant_id: str, object_key: str):
+        """Serialize read/modify/write cycles for one tenant object across API workers."""
+        if not tenant_id or not object_key:
+            raise ValueError("tenant and object key are required")
+        with self.sessions.begin() as session:
+            self._set_tenant(session, tenant_id)
+            if session.get_bind().dialect.name == "postgresql":
+                lock_material = "storage-object:" + tenant_id + "\\0" + object_key
+                lock_key = int.from_bytes(hashlib.sha256(lock_material.encode("utf-8")).digest()[:8], "big", signed=True)
+                session.execute(text("SELECT pg_advisory_xact_lock(:lock_key)"), {"lock_key": lock_key})
+            yield
 
     def reserve_storage_bytes(self, *, tenant_id: str, delta_bytes: int, quota_bytes: int, now: datetime) -> bool:
         """Atomically account a tenant's storage delta before an object write."""
