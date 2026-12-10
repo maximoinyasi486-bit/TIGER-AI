@@ -648,6 +648,24 @@ class SqlAlchemyRepository:
             session.flush()
             return row.expires_at
 
+    def expire_model_reservations(self, *, tenant_id: str, now: datetime) -> int:
+        """Expire stale leases for one tenant without crossing the RLS boundary."""
+        with self.sessions.begin() as session:
+            self._set_tenant(session, tenant_id)
+            rows = session.scalars(select(ModelReservationRow).where(
+                ModelReservationRow.tenant_id == tenant_id,
+                ModelReservationRow.status == "active",
+                ModelReservationRow.expires_at.is_not(None),
+            ).with_for_update(skip_locked=True)).all()
+            expired = 0
+            for row in rows:
+                if self._as_utc(row.expires_at) <= self._as_utc(now):
+                    row.status = "expired"
+                    row.released_at = now
+                    expired += 1
+            session.flush()
+            return expired
+
     def list_model_reservations(self, *, tenant_id: str) -> list[dict]:
         with self.sessions() as session:
             self._set_tenant(session, tenant_id)
