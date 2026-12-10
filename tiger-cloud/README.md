@@ -103,7 +103,7 @@ Object artifacts use the ObjectStore protocol in `tiger_cloud.object_store`:
 - S3-compatible adapter: install `pip install '.[s3]'`, then configure `TIGER_CLOUD_OBJECT_STORE=s3`, `TIGER_CLOUD_S3_BUCKET`, and optional endpoint/region. Credentials use the standard boto3 provider chain or workload identity, never source code.
 - Factory: `object_store_from_env()` builds the configured adapter.
 
-Tenant-scoped object HTTP endpoints are now wired to the ObjectStore adapter. The API prefixes every key with the authenticated tenant ID, enforces a streamed per-object upload limit, and returns 404 for objects outside the caller's namespace. The self-hosted Compose stack mounts a separate persistent `tiger_cloud_objects` volume at `/var/lib/tiger-cloud/objects`. The default local adapter is self-hosted filesystem storage; the S3-compatible adapter remains an optional backend. Aggregate per-tenant storage quotas, object listing, lifecycle/retention policies and dashboard storage management are not yet implemented.
+Tenant-scoped object HTTP endpoints are now wired to the ObjectStore adapter. The API prefixes every key with the authenticated tenant ID, enforces a streamed per-object upload limit, and returns 404 for objects outside the caller's namespace. The self-hosted Compose stack mounts a separate persistent `tiger_cloud_objects` volume at `/var/lib/tiger-cloud/objects`. The default local adapter is self-hosted filesystem storage; the S3-compatible adapter remains an optional backend. Per-tenant storage quota accounting and paginated object inventory are implemented. The dashboard displays the tenant inventory with a Load more control. Lifecycle/retention policies and a background reconciliation process are still pending.
 
 ## PostgreSQL backup and restore verification
 
@@ -131,7 +131,7 @@ Object uploads are tenant-scoped and accounted in PostgreSQL before the object i
 - `DELETE /api/v1/storage/objects/{key}` releases the object's accounted bytes.
 - The dashboard Storage page displays the API-reported tenant usage and quota. Model artifact cache, Ollama weights and PostgreSQL data use separate volumes and are not included in this object-store quota.
 
-The durable SQL repository and PostgreSQL migration are required for uploads; the in-memory development adapter does not provide storage accounting and the API fails closed with HTTP 503 when it is unavailable. A crash between the database reservation and object-store write, or between object deletion and usage release, can require operator reconciliation; a background reconciliation job and tenant object inventory are still pending. S3 object listing, lifecycle/retention rules and per-tenant quota administration are not yet implemented.
+The durable SQL repository and PostgreSQL migration are required for uploads; the in-memory development adapter does not provide storage accounting and the API fails closed with HTTP 503 when it is unavailable. A crash between the database reservation and object-store write, or between object deletion and usage release, can require operator reconciliation; a background reconciliation job and tenant object inventory are still pending. The object inventory API supports bounded pagination on both local and S3-compatible adapters. The inventory returns keys, sizes and modification timestamps only; it does not expose object contents. Lifecycle/retention rules, per-tenant quota administration and crash-recovery reconciliation are not yet implemented.
 
 ## Security and current limitations
 
