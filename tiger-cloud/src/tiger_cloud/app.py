@@ -49,7 +49,7 @@ def health() -> dict[str, str]:
 @app.get("/ready", tags=["operations"])
 def readiness() -> dict[str, str]:
     """Readiness checks required configuration and the durable repository."""
-    if not os.getenv("TIGER_CLOUD_API_TOKEN"):
+    if not (os.getenv("TIGER_CLOUD_API_TOKEN") or os.getenv("TIGER_CLOUD_TENANT_TOKENS")):
         raise HTTPException(status_code=503, detail="control-plane authentication is not configured")
     checker = getattr(repository, "check_ready", None)
     if checker is not None and not checker():
@@ -78,7 +78,6 @@ def register_service(service: ServiceRecord, tenant_id: str = Depends(require_co
 @app.get(
     "/api/v1/services",
     response_model=list[ServiceRecord],
-    dependencies=[Depends(require_control_token)],
     tags=["services"],
 )
 def list_services(tenant_id: str = Depends(require_control_token)) -> list[ServiceRecord]:
