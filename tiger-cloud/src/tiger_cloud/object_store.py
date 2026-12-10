@@ -156,7 +156,15 @@ class S3ObjectStore:
 
     def get(self, key: str) -> StoredObject:
         _validate_key(key)
-        response = self.client.get_object(Bucket=self.bucket, Key=key)
+        try:
+            response = self.client.get_object(Bucket=self.bucket, Key=key)
+        except Exception as exc:
+            response_error = getattr(exc, "response", {})
+            code = response_error.get("Error", {}).get("Code")
+            status = response_error.get("ResponseMetadata", {}).get("HTTPStatusCode")
+            if code in {"404", "NoSuchKey", "NotFound"} or status == 404:
+                raise FileNotFoundError(key) from exc
+            raise
         try:
             body = response["Body"].read()
         finally:
