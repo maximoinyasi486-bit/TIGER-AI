@@ -657,6 +657,8 @@ async def put_storage_object(
         previous_size = len(previous.body)
     except FileNotFoundError:
         previous_size = 0
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Invalid object key") from exc
     new_size = len(body)
     delta = new_size - previous_size
     if delta > 0:
