@@ -69,3 +69,48 @@ def test_model_health_endpoint_does_not_claim_unconfigured_runtime_is_ready(monk
     assert response.json() == {
         "configured": False, "reachable": False, "status": "not_configured",
     }
+
+
+def test_streaming_inference_api_is_authenticated_and_emits_sse_frames(monkeypatch):
+    class StreamingRuntime(FakeRuntime):
+        def generate_stream(self, request):
+            yield "hello"
+            yield " world"
+
+    monkeypatch.setenv("TIGER_CLOUD_TENANT_TOKENS", '{"test-token":"tenant-a"}')
+    monkeypatch.setattr(app_module, "model_runtime", StreamingRuntime())
+    client = TestClient(app_module.app)
+    assert client.post(
+        "/api/v1/models/infer/stream", json={"prompt": "hello"}
+    ).status_code == 401
+    response = client.post(
+        "/api/v1/models/infer/stream",
+        headers={"Authorization": "Bearer test-token"},
+        json={"prompt": "hello"},
+    )
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/event-stream")
+    assert 'data: {"text": "hello"}' in response.text
+    assert 'data: {"text": " world"}' in response.text
+    assert "data: [DONE]" in response.text
+
+
+def test_streaming_inference_api_returns_safe_error_event(monkeypatch):
+    from tiger_cloud.model_engine import ModelRuntimeError
+
+    class BrokenStreamingRuntime(FakeRuntime):
+        def generate_stream(self, request):
+            raise ModelRuntimeError("sensitive provider details")
+            yield "unreachable"
+
+    monkeypatch.setenv("TIGER_CLOUD_TENANT_TOKENS", '{"test-token":"tenant-a"}')
+    monkeypatch.setattr(app_module, "model_runtime", BrokenStreamingRuntime())
+    client = TestClient(app_module.app)
+    response = client.post(
+        "/api/v1/models/infer/stream",
+        headers={"Authorization": "Bearer test-token"},
+        json={"prompt": "hello"},
+    )
+    assert response.status_code == 200
+    assert "Model streaming failed" in response.text
+    assert "sensitive provider details" not in response.text
