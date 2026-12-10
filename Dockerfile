@@ -9,7 +9,7 @@ COPY backend/requirements.txt /app/requirements.txt
 RUN pip install --no-cache-dir -r /app/requirements.txt
 
 COPY backend /app/backend
-RUN mkdir -p /var/lib/tiger-ai && useradd --system --uid 10001 --create-home tiger
+RUN mkdir -p /var/lib/tiger-ai && useradd --system --uid 10001 --create-home tiger && chown -R tiger:tiger /var/lib/tiger-ai
 USER tiger
 
 ENV TIGER_AI_DATABASE_PATH=/var/lib/tiger-ai/tiger_ai.sqlite3
