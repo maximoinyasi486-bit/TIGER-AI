@@ -134,3 +134,27 @@ def test_object_inventory_requires_auth_and_rejects_unsafe_prefix(client):
     assert client.get("/api/v1/storage/objects").status_code == 401
     invalid = client.get("/api/v1/storage/objects?prefix=..%2Fother", headers=auth())
     assert invalid.status_code == 400
+
+
+def test_storage_reconciliation_repairs_usage_counter_from_tenant_inventory(client, monkeypatch):
+    assert client.put("/api/v1/storage/objects/a.bin", content=b"12345", headers=auth()).status_code == 200
+    assert client.put("/api/v1/storage/objects/b.bin", content=b"123", headers=auth()).status_code == 200
+    app_module.repository.set_storage_usage(
+        tenant_id="tenant-a", used_bytes=1, now=__import__("datetime").datetime.now(__import__("datetime").timezone.utc),
+    )
+
+    response = client.post("/api/v1/storage/reconcile", headers=auth())
+    assert response.status_code == 200
+    assert response.json() == {
+        "reconciled": True,
+        "objects_count": 2,
+        "used_bytes": 8,
+        "quota_bytes": 10,
+        "quota_exceeded": False,
+    }
+    assert client.get("/api/v1/storage/usage", headers=auth()).json()["used_bytes"] == 8
+    assert client.get("/api/v1/storage/usage", headers=auth("tenant-b-token")).json()["used_bytes"] == 0
+
+
+def test_storage_reconciliation_requires_tenant_authentication(client):
+    assert client.post("/api/v1/storage/reconcile").status_code == 401
