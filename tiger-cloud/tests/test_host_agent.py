@@ -35,7 +35,7 @@ def test_collect_host_report_rejects_storage_path_that_is_a_file(tmp_path):
 
 def test_memory_measurement_respects_cgroup_v2_limit(tmp_path):
     meminfo = tmp_path / "meminfo"
-    meminfo.write_text("MemTotal:       131072000 kB\\nMemAvailable:    98304000 kB\\n", encoding="ascii")
+    meminfo.write_text("MemTotal:       131072000 kB\nMemAvailable:    98304000 kB\n", encoding="ascii")
     (tmp_path / "memory.max").write_text(str(8 * 1024**3), encoding="ascii")
     (tmp_path / "memory.current").write_text(str(3 * 1024**3), encoding="ascii")
     total, available = host_agent._memory_mb(meminfo, tmp_path)
@@ -45,7 +45,7 @@ def test_memory_measurement_respects_cgroup_v2_limit(tmp_path):
 
 def test_memory_measurement_respects_cgroup_v1_limit(tmp_path):
     meminfo = tmp_path / "meminfo"
-    meminfo.write_text("MemTotal:       131072000 kB\\nMemAvailable:    98304000 kB\\n", encoding="ascii")
+    meminfo.write_text("MemTotal:       131072000 kB\nMemAvailable:    98304000 kB\n", encoding="ascii")
     memory = tmp_path / "memory"
     memory.mkdir()
     (memory / "memory.limit_in_bytes").write_text(str(6 * 1024**3), encoding="ascii")
