@@ -6,7 +6,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
 from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, ServiceRecord
-from tiger_cloud.sql_repository import SqlAlchemyRepository
+from tiger_cloud.sql_repository import AuditEventRow, SqlAlchemyRepository
 
 
 @pytest.mark.skipif(not os.getenv("TIGER_CLOUD_TEST_DATABASE_URL"), reason="PostgreSQL integration database not configured")
@@ -33,11 +33,7 @@ def test_postgresql_audit_rows_are_append_only():
     )
     try:
         with repository.sessions.begin() as session:
-            session.execute(text("""
-                INSERT INTO cloud_audit_events
-                    (event_id, tenant_id, event_type, aggregate_type, aggregate_id, occurred_at, details)
-                VALUES (:event_id, :tenant_id, :event_type, :aggregate_type, :aggregate_id, :occurred_at, :details)
-            """), event.model_dump())
+            session.add(AuditEventRow(**event.model_dump()))
         with pytest.raises(DBAPIError):
             with repository.sessions.begin() as session:
                 session.execute(
