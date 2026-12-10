@@ -652,3 +652,11 @@ The feature matrix is a target inventory, not a claim that these features alread
 
 
 - [x] Final CI rerun [48504665132](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48504665132) passed **96 tests**, PostgreSQL migrations, least-privilege role, backup/restore and Docker build.
+
+
+## C3 live-host blocker audit — 2026-12-10
+- [x] Confirmed connected Render workspace has one service only: `tiger-ai-api-free`, plan `free`; no model runtime or PostgreSQL resource is present.
+- [x] Confirmed connected Railway account has zero projects.
+- [x] Latest CI run [48510296613](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48510296613) passed on `e34c407e6b1ee99fd25baa13a3111c9484ec29cf`.
+- [ ] C3 is not complete: real host, live model artifact, activation, inference smoke test and measured performance are still missing.
+- [ ] Keep C3 active; do not proceed to C4/C5 or claim live model readiness until a controlled host is connected. No paid resources or inference APIs are authorized.
