@@ -27,7 +27,7 @@ def verify_restore(backup_path: Path) -> None:
     created = False
     try:
         subprocess.run(
-            ["createdb", "--maintenance-db=postgres", database_name],
+            ["createdb", "--maintenance-db=postgres", "--owner", env["PGUSER"], database_name],
             env=maintenance_env,
             check=True,
         )
