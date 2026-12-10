@@ -90,7 +90,6 @@ def list_services(tenant_id: str = Depends(require_control_reader)) -> list[Serv
 @app.put(
     "/api/v1/services/{service_id}",
     response_model=ServiceRecord,
-    dependencies=[Depends(require_control_operator)],
     tags=["services"],
 )
 def update_service(service_id: str, payload: ServiceUpdate, tenant_id: str = Depends(require_control_operator)) -> ServiceRecord:
@@ -108,7 +107,6 @@ def update_service(service_id: str, payload: ServiceUpdate, tenant_id: str = Dep
 @app.post(
     "/api/v1/services/{service_id}/heartbeat",
     response_model=ServiceRecord,
-    dependencies=[Depends(require_control_admin)],
     tags=["services"],
 )
 def heartbeat_service(service_id: str, tenant_id: str = Depends(require_control_operator)) -> ServiceRecord:
@@ -121,10 +119,9 @@ def heartbeat_service(service_id: str, tenant_id: str = Depends(require_control_
 @app.delete(
     "/api/v1/services/{service_id}",
     response_model=ServiceRecord,
-    dependencies=[Depends(require_control_operator)],
     tags=["services"],
 )
-def retire_service(service_id: str, tenant_id: str = Depends(require_control_reader)) -> ServiceRecord:
+def retire_service(service_id: str, tenant_id: str = Depends(require_control_admin)) -> ServiceRecord:
     try:
         return repository.retire_service(service_id, tenant_id)
     except KeyError as exc:
@@ -135,10 +132,9 @@ def retire_service(service_id: str, tenant_id: str = Depends(require_control_rea
     "/api/v1/deployments",
     response_model=DeploymentRecord,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_control_token)],
     tags=["deployments"],
 )
-def create_deployment(payload: DeploymentCreate, tenant_id: str = Depends(require_control_token)) -> DeploymentRecord:
+def create_deployment(payload: DeploymentCreate, tenant_id: str = Depends(require_control_operator)) -> DeploymentRecord:
     deployment = DeploymentRecord(**payload.model_dump())
     try:
         return repository.create_deployment(deployment, tenant_id)
@@ -151,10 +147,9 @@ def create_deployment(payload: DeploymentCreate, tenant_id: str = Depends(requir
 @app.post(
     "/api/v1/deployments/{deployment_id}/transitions",
     response_model=DeploymentRecord,
-    dependencies=[Depends(require_control_token)],
     tags=["deployments"],
 )
-def transition_deployment(deployment_id: str, payload: DeploymentTransition, tenant_id: str = Depends(require_control_token)) -> DeploymentRecord:
+def transition_deployment(deployment_id: str, payload: DeploymentTransition, tenant_id: str = Depends(require_control_operator)) -> DeploymentRecord:
     try:
         return repository.transition(deployment_id, payload.state, tenant_id)
     except KeyError as exc:
@@ -166,8 +161,7 @@ def transition_deployment(deployment_id: str, payload: DeploymentTransition, ten
 @app.get(
     "/api/v1/audit-events",
     response_model=list[AuditEventRecord],
-    dependencies=[Depends(require_control_token)],
     tags=["audit"],
 )
-def list_audit_events(limit: int = Query(default=100, ge=1, le=500), tenant_id: str = Depends(require_control_token)) -> list[AuditEventRecord]:
+def list_audit_events(limit: int = Query(default=100, ge=1, le=500), tenant_id: str = Depends(require_control_reader)) -> list[AuditEventRecord]:
     return repository.list_audit_events(limit=limit, tenant_id=tenant_id)
