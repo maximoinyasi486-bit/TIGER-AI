@@ -82,14 +82,16 @@ class OllamaRuntime(ModelRuntime):
             raise ValueError("max_tokens must be between 1 and 65536")
         if not 1 <= timeout_seconds <= 900:
             raise ValueError("timeout_seconds must be between 1 and 900")
-        if not messages or any(
+        if not messages or len(messages) > 128 or any(
             not isinstance(item, dict)
             or set(item) != {"role", "content"}
             or item["role"] not in {"system", "user", "assistant"}
             or not isinstance(item["content"], str)
             for item in messages
-        ):
-            raise ValueError("messages must contain role/content chat entries")
+        ) or sum(len(item["content"]) for item in messages) > 2_000_000:
+            raise ValueError("messages must contain bounded role/content chat entries")
+        if max_tokens > manifest.context_length:
+            raise ValueError("max_tokens cannot exceed the manifest context length")
         if cancel_event and cancel_event.is_set():
             raise GenerationCancelled("model generation cancelled")
 
@@ -111,6 +113,7 @@ class OllamaRuntime(ModelRuntime):
                     async with client.stream("POST", f"{self.base_url}/api/chat", json=payload) as response:
                         if response.status_code >= 400:
                             raise ModelRuntimeError(f"model runtime returned HTTP {response.status_code}")
+                        done_received = False
                         async for line in response.aiter_lines():
                             if cancel_event and cancel_event.is_set():
                                 raise GenerationCancelled("model generation cancelled")
@@ -120,13 +123,23 @@ class OllamaRuntime(ModelRuntime):
                                 item = json.loads(line)
                             except json.JSONDecodeError as exc:
                                 raise ModelRuntimeError("model runtime returned invalid stream data") from exc
+                            if not isinstance(item, dict):
+                                raise ModelRuntimeError("model runtime returned an invalid stream record")
                             if item.get("error"):
                                 raise ModelRuntimeError("model runtime reported a generation error")
-                            chunk = item.get("message", {}).get("content", "")
+                            message = item.get("message", {})
+                            if not isinstance(message, dict):
+                                raise ModelRuntimeError("model runtime returned an invalid message record")
+                            chunk = message.get("content", "")
                             if chunk:
+                                if not isinstance(chunk, str):
+                                    raise ModelRuntimeError("model runtime returned invalid content")
                                 yield chunk
                             if item.get("done") is True:
-                                return
+                                done_received = True
+                                break
+                        if not done_received:
+                            raise ModelRuntimeError("model runtime stream ended before completion")
         except asyncio.TimeoutError as exc:
             raise ModelRuntimeError("model generation exceeded its time budget") from exc
         except httpx.TimeoutException as exc:
