@@ -47,3 +47,17 @@ class AuditEventRecord(BaseModel):
     aggregate_id: str = Field(min_length=1, max_length=128)
     occurred_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     details: dict[str, str] = Field(default_factory=dict)
+
+
+class NodeRecord(BaseModel):
+    tenant_id: str = Field(default="default", min_length=1, max_length=128)
+    node_id: str = Field(min_length=1, max_length=128)
+    hostname: str = Field(min_length=1, max_length=255)
+    status: str = Field(default="online", pattern="^(online|stale|offline|draining)$")
+    cpu_cores: int = Field(default=0, ge=0, le=65536)
+    memory_mb: int = Field(default=0, ge=0, le=1048576)
+    gpu_count: int = Field(default=0, ge=0, le=4096)
+    gpu_memory_mb: int = Field(default=0, ge=0, le=1048576)
+    labels: dict[str, str] = Field(default_factory=dict)
+    registered_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    last_heartbeat: datetime | None = None
