@@ -1,4 +1,5 @@
 import os
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from uuid import uuid4
 
@@ -7,6 +8,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
 from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, ServiceRecord
+from tiger_cloud.host_capacity import GPUDevice, HostCapacityReport, ModelPlacementRequest
 from tiger_cloud.sql_repository import (
     ApprovalRow, AuditEventRow, CheckpointRow, ModelRow, SqlAlchemyRepository,
     TaskEventRow, TaskRow, UserRow, WorkspaceRow,
@@ -253,5 +255,53 @@ def test_postgresql_task_events_and_checkpoints_are_append_only():
                 with repository.sessions.begin() as session:
                     repository._set_tenant(session, tenant)
                     session.execute(text(f"DELETE FROM {table} WHERE {key} = :value"), {"value": value})
+    finally:
+        repository.close()
+
+
+
+@pytest.mark.skipif(not os.getenv("TIGER_CLOUD_APP_TEST_DATABASE_URL"), reason="least-privilege PostgreSQL app role not configured")
+def test_postgresql_concurrent_gpu_reservations_do_not_overcommit_host():
+    repository = SqlAlchemyRepository(os.environ["TIGER_CLOUD_APP_TEST_DATABASE_URL"])
+    suffix = uuid4().hex
+    tenant_id = f"capacity-{suffix}"
+    node_id = f"gpu-{suffix}"
+    host_id = f"host-{suffix}"
+    credential_hash = uuid4().hex + uuid4().hex
+    now = datetime.now(timezone.utc)
+    try:
+        repository.register_model_host(
+            host_id=host_id, tenant_id=tenant_id, node_id=node_id,
+            credential_hash=credential_hash, created_at=now,
+        )
+        assert repository.activate_model_host(host_id=host_id, tenant_id=tenant_id)
+        report = HostCapacityReport(
+            node_id=node_id, observed_at=now, cpu_count=16,
+            ram_total_mb=65536, ram_available_mb=30000,
+            disk_total_gb=1000, disk_free_gb=500,
+            gpus=[GPUDevice(name="concurrency-test-gpu", vram_total_mb=16000, vram_free_mb=12000)],
+            gpu_runtime="cuda", runtime_ready=True,
+        )
+        assert repository.record_model_host_heartbeat(
+            tenant_id=tenant_id, credential_hash=credential_hash, report=report,
+        )
+
+        def reserve(model_name):
+            return repository.reserve_model_capacity(
+                reservation_id=uuid4().hex, tenant_id=tenant_id, node_id=node_id,
+                request=ModelPlacementRequest(
+                    model_id=model_name, required_ram_mb=2048, required_vram_mb=8000,
+                    required_cpu_count=1, required_disk_gb=10, require_gpu=True,
+                ),
+                now=now,
+            )
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            decisions = list(pool.map(reserve, ["model-one", "model-two"]))
+        assert sum(1 for decision in decisions if decision.accepted) == 1
+        active = [row for row in repository.list_model_reservations(tenant_id=tenant_id)
+                  if row["status"] == "active"]
+        assert len(active) == 1
+        assert active[0]["required_vram_mb"] == 8000
     finally:
         repository.close()
