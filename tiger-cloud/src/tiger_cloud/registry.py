@@ -105,7 +105,7 @@ class InMemoryRegistry(CloudRepository):
                 raise KeyError("node not found")
             updated = current.model_copy(update={"last_heartbeat": occurred_at, "status": "online"})
             self._nodes[node_id] = updated
-            self._audit_events.append(AuditEventRecord(
+            self._append_audit(AuditEventRecord(
                 event_type="node.heartbeat", aggregate_type="node",
                 aggregate_id=node_id, tenant_id=tenant_id, occurred_at=occurred_at,
             ))
@@ -119,7 +119,7 @@ class InMemoryRegistry(CloudRepository):
             current_count = sum(1 for item in self._services.values() if item.tenant_id == tenant_id)
             check_service_quota(tenant_id, current_count)
             self._services[service.service_id] = service
-            self._audit_events.append(AuditEventRecord(
+            self._append_audit(AuditEventRecord(
                 event_type="service.registered", aggregate_type="service",
                 aggregate_id=service.service_id, tenant_id=tenant_id, details={"name": service.name},
             ))
@@ -134,7 +134,7 @@ class InMemoryRegistry(CloudRepository):
                 raise ValueError("retired service cannot be updated")
             updated = service.model_copy(update={"service_id": service_id, "tenant_id": tenant_id})
             self._services[service_id] = updated
-            self._audit_events.append(AuditEventRecord(
+            self._append_audit(AuditEventRecord(
                 event_type="service.updated", aggregate_type="service", aggregate_id=service_id, tenant_id=tenant_id,
                 details={"name": updated.name},
             ))
@@ -147,7 +147,7 @@ class InMemoryRegistry(CloudRepository):
                 raise KeyError("active service not found")
             updated = current.model_copy(update={"last_heartbeat": occurred_at})
             self._services[service_id] = updated
-            self._audit_events.append(AuditEventRecord(
+            self._append_audit(AuditEventRecord(
                 event_type="service.heartbeat", aggregate_type="service", aggregate_id=service_id, tenant_id=tenant_id,
                 occurred_at=occurred_at,
             ))
@@ -162,7 +162,7 @@ class InMemoryRegistry(CloudRepository):
                 return current
             updated = current.model_copy(update={"status": "retired"})
             self._services[service_id] = updated
-            self._audit_events.append(AuditEventRecord(
+            self._append_audit(AuditEventRecord(
                 event_type="service.retired", aggregate_type="service", aggregate_id=service_id, tenant_id=tenant_id,
             ))
             return updated
@@ -183,7 +183,7 @@ class InMemoryRegistry(CloudRepository):
             active_count = sum(1 for item in tenant_deployments if item.state not in {DeploymentState.FAILED, DeploymentState.ROLLED_BACK})
             check_deployment_quota(tenant_id, len(tenant_deployments), active_count)
             self._deployments[deployment.deployment_id] = deployment
-            self._audit_events.append(AuditEventRecord(
+            self._append_audit(AuditEventRecord(
                 event_type="deployment.created", aggregate_type="deployment",
                 aggregate_id=deployment.deployment_id, tenant_id=tenant_id, details={"service_id": deployment.service_id},
             ))
@@ -203,7 +203,7 @@ class InMemoryRegistry(CloudRepository):
                 raise InvalidTransition(f"cannot transition {current.state} to {target}")
             updated = current.model_copy(update={"state": target})
             self._deployments[deployment_id] = updated
-            self._audit_events.append(AuditEventRecord(
+            self._append_audit(AuditEventRecord(
                 event_type="deployment.transitioned", aggregate_type="deployment",
                 aggregate_id=deployment_id, tenant_id=tenant_id,
                 details={"from": current.state.value, "to": target.value},
