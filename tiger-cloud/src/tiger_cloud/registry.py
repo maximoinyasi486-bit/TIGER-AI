@@ -1,5 +1,6 @@
 """Thread-safe in-memory development repository."""
 from threading import RLock
+from datetime import datetime, timezone
 
 from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, ServiceRecord
 from tiger_cloud.repository import CloudRepository
@@ -55,7 +56,20 @@ class InMemoryRegistry(CloudRepository):
             ))
             return updated
 
-    def retire_service(self, service_id: str) -> ServiceRecord:
+    def heartbeat_service(self, service_id: str, occurred_at: datetime) -> ServiceRecord:
+        with self._lock:
+            current = self._services.get(service_id)
+            if current is None or current.status == "retired":
+                raise KeyError("active service not found")
+            updated = current.model_copy(update={"last_heartbeat": occurred_at})
+            self._services[service_id] = updated
+            self._audit_events.append(AuditEventRecord(
+                event_type="service.heartbeat", aggregate_type="service", aggregate_id=service_id,
+                occurred_at=occurred_at,
+            ))
+            return updated
+
+    def retire_service(self, service_id: str):
         with self._lock:
             current = self._services.get(service_id)
             if current is None:
