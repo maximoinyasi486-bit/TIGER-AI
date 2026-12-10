@@ -123,7 +123,7 @@ class S3ObjectStorage:
             raise ValueError("Stored object exceeds the 100 MiB read limit")
         expected = response.get("Metadata", {}).get("sha256")
         if expected and hashlib.sha256(content).hexdigest() != expected:
-            raise IOError("Stored object integrity verification failed")
+            raise PermissionError("Stored object integrity verification failed")
         return content
 
     def list(self, workspace_id: str | UUID, prefix: str = "") -> list[str]:
