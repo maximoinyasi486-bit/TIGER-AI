@@ -6,6 +6,7 @@ def valid_config():
         "services": {
             "api": {
                 "ports": [{"target": 8001, "published": "8001", "host_ip": "127.0.0.1"}],
+                "environment": {"TIGER_CLOUD_REQUIRE_PERSISTENT_MODEL_STORAGE": "true"},
                 "volumes": [{"type": "volume", "target": "/var/lib/tiger-cloud/models"}],
                 "read_only": True,
                 "security_opt": ["no-new-privileges:true"],
@@ -68,3 +69,9 @@ def test_rejects_privileged_runtime_configuration():
     config = valid_config()
     config["services"]["model-runtime"]["security_opt"] = []
     assert "model-runtime must enable no-new-privileges" in validate_compose_policy(config)
+
+
+def test_rejects_api_without_persistent_model_storage_requirement():
+    config = valid_config()
+    config["services"]["api"]["environment"]["TIGER_CLOUD_REQUIRE_PERSISTENT_MODEL_STORAGE"] = "false"
+    assert "api must fail closed unless model artifacts use a persistent volume" in validate_compose_policy(config)
