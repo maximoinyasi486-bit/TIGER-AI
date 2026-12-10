@@ -661,3 +661,12 @@ Branch: `implementation/c1-c2-control-plane-storage` (based on `architecture/tig
 
 
 - [x] Audit chain ordering now uses a unique monotonic per-tenant event sequence rather than wall-clock ordering; migration backfills sequence numbers and enforces uniqueness.
+
+
+### C9 per-node credential increment
+
+- [x] Generate a random node-agent credential at node registration and return plaintext once.
+- [x] Persist only SHA-256 credential hashes; node inventory responses never expose the hash.
+- [x] Require `X-Node-Token` plus tenant operator identity for heartbeats of credential-protected nodes.
+- [x] Added migration `0008_node_agent_credentials` and in-memory/SQL tests for valid and invalid node tokens.
+- [ ] Automated secure token delivery/rotation, mTLS, signed hardware attestation and node-agent package/deployment remain.
