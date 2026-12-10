@@ -1,39 +1,67 @@
 # TIGER CLOUD
 
-TIGER CLOUD is an independently buildable and deployable project inside the TIGER-AI monorepo. It owns cloud infrastructure concerns; TIGER AI remains a separate product/backend.
+TIGER CLOUD is an independently buildable and deployable cloud control plane inside the TIGER-AI monorepo. TIGER AI remains a separate product/backend and integrates through authenticated, versioned APIs.
 
-## Responsibilities
-- Cloud control-plane API and service registry.
-- Deployment lifecycle and resource policy (incrementally implemented).
-- Model-serving orchestration interfaces (model runtime is a separate compute service).
-- Infrastructure health, auditability and operational configuration.
+## Current capabilities
 
-## Independence
-- Own Python package, dependencies, tests, Dockerfile and environment configuration.
-- Can be built from this directory: `docker build -t tiger-cloud:dev -f tiger-cloud/Dockerfile .`
-- Can be run locally: `cd tiger-cloud && python -m venv .venv && . .venv/bin/activate && pip install -e '.[dev]' && uvicorn tiger_cloud.app:app --reload`
-- Exposes a versioned API under `/api/v1`.
-- Integrates with TIGER AI over authenticated HTTP contracts; it does not import TIGER AI internals.
+- FastAPI health and versioned API endpoints.
+- Bearer-token protected service and deployment management.
+- Validated deployment lifecycle: requested → validating → building → deploying → healthy, with failure and rollback paths.
+- Repository protocol with an in-memory development adapter and SQLAlchemy durable adapter.
+- PostgreSQL support through `TIGER_CLOUD_DATABASE_URL`; SQLite is used for local persistence tests.
+- Alembic migration for service, deployment and audit-event tables.
+- Audit events written in the same transaction as service/deployment mutations and exposed through a read-only API.
+- Dedicated CI runs PostgreSQL migrations, pytest (including PostgreSQL integration), and Docker image build.
 
-## Current implementation status
-The first increment provides a health endpoint and typed service/deployment domain contracts. The service registry is intentionally in-memory in this initial scaffold; it is NOT production persistence or a completed deployment engine. PostgreSQL, auth, durable registry, scheduler, model runtime orchestration and deployment execution are future milestones.
+## Run locally
 
-## Safety
-The control plane must never expose a host Docker socket or execute untrusted code. Code execution belongs in a separate disposable sandbox service. No billable cloud resources are provisioned by this project.
+```bash
+cd tiger-cloud
+python -m venv .venv
+. .venv/bin/activate
+pip install -e '.[dev]'
+export TIGER_CLOUD_API_TOKEN='replace-with-a-long-random-secret'
+uvicorn tiger_cloud.app:app --reload
+```
 
+Without `TIGER_CLOUD_DATABASE_URL`, the API uses an in-memory development repository and data resets on restart.
 
-## Control-plane API (phase C1 increment)
+For durable operation, configure `TIGER_CLOUD_DATABASE_URL` with a PostgreSQL connection URL and apply migrations before starting the API:
 
-The service registry and deployment lifecycle endpoints are now implemented with an in-memory development adapter:
+```bash
+export TIGER_CLOUD_DATABASE_URL='postgresql+psycopg://user:password@host:5432/tiger_cloud'
+alembic upgrade head
+uvicorn tiger_cloud.app:app --host 0.0.0.0 --port 8001
+```
 
-- `POST /api/v1/services` — register a service.
-- `GET /api/v1/services` — list registered services.
-- `POST /api/v1/deployments` — create a deployment record for a registered service.
-- `POST /api/v1/deployments/{deployment_id}/transitions` — advance through validated lifecycle states.
-- `GET /api/v1/audit-events?limit=100` — read recent append-only service/deployment audit events (limit 1–500).
+## API
 
-All management endpoints require `Authorization: Bearer <token>`. Set `TIGER_CLOUD_API_TOKEN` in the runtime secret configuration. If the token is absent, management endpoints fail closed with HTTP 503. Liveness remains public and does not disclose service inventory.
+All management endpoints require `Authorization: Bearer <token>`. If `TIGER_CLOUD_API_TOKEN` is absent, management endpoints fail closed with HTTP 503. The liveness endpoint is public and does not expose service inventory.
 
-Allowed normal progression: requested → validating → building → deploying → healthy. A deployment can fail from pre-terminal states; a healthy deployment can be rolled back. Invalid transitions are rejected.
+- `GET /health` — liveness.
+- `GET /api/v1` — API identity/version.
+- `POST /api/v1/services` and `GET /api/v1/services` — service registry.
+- `POST /api/v1/deployments` — create a deployment record.
+- `POST /api/v1/deployments/{deployment_id}/transitions` — validated lifecycle transition.
+- `GET /api/v1/audit-events?limit=100` — recent audit events; limit is 1–500.
 
-**Important:** when `TIGER_CLOUD_DATABASE_URL` is unset, the API uses the in-memory development adapter and data resets on restart. For durable operation, configure PostgreSQL and run migrations. Tenant-scoped audit visibility, rate limiting, resource quotas and the real deployment executor remain pending. Audit events are appended in the same database transaction as each service/deployment mutation; the API exposes read-only access.
+## Validation
+
+From the repository root:
+
+```bash
+cd tiger-cloud
+pip install -e '.[dev]'
+alembic upgrade head
+pytest
+```
+
+The CI workflow provisions an ephemeral PostgreSQL 16 service, applies Alembic migrations, runs the SQLite and PostgreSQL test suites, and builds the independent Docker image.
+
+## Security and current limitations
+
+- No billable cloud resources are provisioned by CI or this code.
+- Never expose a host Docker socket or execute untrusted code in the control-plane process. Code execution belongs in a separate disposable sandbox.
+- The in-memory adapter is development-only; use PostgreSQL for durable multi-instance operation.
+- Audit access is authenticated and read-only through the API; tenant-scoped visibility and database-level tamper protection are not yet implemented.
+- Tenant ownership, rate limiting, resource quotas, deployment scheduling/execution, model runtime orchestration, backup/restore drills and production deployment remain incomplete.
