@@ -11,7 +11,7 @@ import hashlib
 import hmac
 import json
 import re
-from typing import Mapping
+from typing import Mapping, Protocol
 from tiger_cloud.deployment_artifacts import DeploymentArtifact
 
 _SHA256 = re.compile(r"^[a-f0-9]{64}$")
@@ -105,6 +105,13 @@ class ArtifactAttestor:
     def to_dict(attestation: ArtifactAttestation) -> dict[str, str | int]:
         return asdict(attestation)
 
+
+class ArtifactKeyProvider(Protocol):
+    """Trusted control-plane adapter for a managed secret store or KMS."""
+    def load_artifact_keys(self) -> tuple[Mapping[str, bytes], str]:
+        """Return retained key versions and the active signing key ID."""
+        ...
+
 class ArtifactKeyring:
     """Sign with the active key and verify with retained historical keys."""
     def __init__(self, keys: Mapping[str, bytes], *, active_key_id: str) -> None:
@@ -117,6 +124,15 @@ class ArtifactKeyring:
             for key_id, key in keys.items()
         }
         self.active_key_id = active_key_id
+
+    @classmethod
+    def from_provider(cls, provider: ArtifactKeyProvider) -> "ArtifactKeyring":
+        """Construct a keyring from a trusted, externally managed key provider."""
+        loader = getattr(provider, "load_artifact_keys", None)
+        if not callable(loader):
+            raise TypeError("artifact key provider must implement load_artifact_keys")
+        keys, active_key_id = loader()
+        return cls(keys, active_key_id=active_key_id)
 
     def attest(self, artifact: DeploymentArtifact, *, builder_id: str,
                source_revision: str, created_at: datetime | None = None) -> ArtifactAttestation:

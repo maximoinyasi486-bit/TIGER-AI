@@ -56,3 +56,28 @@ def test_keyring_rejects_unknown_key_and_invalid_configuration():
     unknown=replace(ArtifactAttestor(b"x"*32,key_id="v3").attest(
         artifact(),builder_id="builder",source_revision="commit"),key_id="v3")
     assert not ring.verify(unknown,artifact())
+
+
+def test_keyring_loads_from_trusted_provider_and_fails_closed():
+    class Provider:
+        def load_artifact_keys(self):
+            return {"v1": b"1" * 32, "v2": b"2" * 32}, "v2"
+
+    item = artifact()
+    ring = ArtifactKeyring.from_provider(Provider())
+    signed = ring.attest(item, builder_id="trusted-builder", source_revision="rev-2")
+    assert signed.key_id == "v2"
+    assert ring.verify(signed, item)
+
+    class MissingProvider:
+        pass
+
+    with pytest.raises(TypeError, match="load_artifact_keys"):
+        ArtifactKeyring.from_provider(MissingProvider())
+
+    class EmptyProvider:
+        def load_artifact_keys(self):
+            return {}, "missing"
+
+    with pytest.raises(ValueError, match="at least one"):
+        ArtifactKeyring.from_provider(EmptyProvider())
