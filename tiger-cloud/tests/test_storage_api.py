@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 
 import tiger_cloud.app as app_module
 from tiger_cloud.object_store import LocalObjectStore
+from tiger_cloud.sql_repository import SqlAlchemyRepository
 
 
 @pytest.fixture
@@ -14,7 +15,10 @@ def client(monkeypatch, tmp_path):
         "tenant-b-token": "tenant-b",
     }))
     monkeypatch.setenv("TIGER_CLOUD_OBJECT_MAX_BYTES", "8")
+    monkeypatch.setenv("TIGER_CLOUD_TENANT_STORAGE_QUOTA_BYTES", "10")
     monkeypatch.setattr(app_module, "object_store", LocalObjectStore(tmp_path / "objects"))
+    database = "sqlite:///" + str(tmp_path / "cloud.db")
+    monkeypatch.setattr(app_module, "repository", SqlAlchemyRepository(database, create_schema=True))
     return TestClient(app_module.app)
 
 
@@ -81,3 +85,24 @@ def test_object_storage_rejects_path_traversal(client):
         headers=auth(),
     )
     assert response.status_code in {400, 404}
+
+
+def test_storage_quota_is_tenant_scoped_and_tracks_overwrite_and_delete(client):
+    first = client.put("/api/v1/storage/objects/a.bin", content=b"12345", headers=auth())
+    assert first.status_code == 200
+    assert client.get("/api/v1/storage/usage", headers=auth()).json() == {"used_bytes": 5, "quota_bytes": 10}
+
+    over_quota = client.put("/api/v1/storage/objects/b.bin", content=b"123456", headers=auth())
+    assert over_quota.status_code == 413
+    assert client.get("/api/v1/storage/usage", headers=auth()).json()["used_bytes"] == 5
+
+    other_tenant = client.get("/api/v1/storage/usage", headers=auth("tenant-b-token"))
+    assert other_tenant.json()["used_bytes"] == 0
+
+    overwrite = client.put("/api/v1/storage/objects/a.bin", content=b"12345678", headers=auth())
+    assert overwrite.status_code == 200
+    assert client.get("/api/v1/storage/usage", headers=auth()).json()["used_bytes"] == 8
+
+    delete = client.delete("/api/v1/storage/objects/a.bin", headers=auth())
+    assert delete.status_code == 200
+    assert client.get("/api/v1/storage/usage", headers=auth()).json()["used_bytes"] == 0
