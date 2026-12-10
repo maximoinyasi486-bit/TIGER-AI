@@ -53,7 +53,8 @@ class ModelArtifactCache:
         tenant = self._component(tenant_id)
         model_id = self._component(manifest.model_id)
         revision = self._component(manifest.revision)
-        target = self.root / tenant / model_id / revision / "model.bin"
+        filename = "model.gguf" if manifest.model_format.lower() == "gguf" else "model.bin"
+        target = self.root / tenant / model_id / revision / filename
         if not target.resolve().is_relative_to(self.root):
             raise ModelArtifactError("model artifact path escapes cache root")
         return target
@@ -71,6 +72,22 @@ class ModelArtifactCache:
             if path.is_file():
                 total += path.stat().st_size
         return total
+
+    def verified_path(self, manifest: ModelManifest, *, tenant_id: str) -> Path:
+        """Return an installed artifact only after rechecking its pinned digest."""
+        target = self._target(manifest, tenant_id)
+        if target.is_symlink() or not target.is_file():
+            raise ModelArtifactError("verified model artifact is not installed")
+        digest = hashlib.sha256()
+        try:
+            with target.open("rb") as source:
+                for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                    digest.update(chunk)
+        except OSError as exc:
+            raise ModelArtifactError("verified model artifact is unavailable") from exc
+        if digest.hexdigest() != manifest.checksum_sha256:
+            raise ModelArtifactError("cached model artifact SHA-256 no longer matches its manifest")
+        return target
 
     async def install(self, manifest: ModelManifest, chunks: AsyncIterable[bytes], *, tenant_id: str = "shared") -> Path:
         target = self._target(manifest, tenant_id)
@@ -119,16 +136,20 @@ class ModelArtifactCache:
         tenant_id = self._component(tenant_id)
         model_id = self._component(model_id)
         revision = self._component(revision)
-        target = self.root / tenant_id / model_id / revision / "model.bin"
-        if not target.resolve().is_relative_to(self.root):
+        revision_dir = self.root / tenant_id / model_id / revision
+        if not revision_dir.resolve().is_relative_to(self.root):
             raise ModelArtifactError("model artifact path escapes cache root")
         async with self._lock:
-            if target.is_symlink():
-                raise ModelArtifactError("symlinks are not allowed in model cache")
-            if not target.exists():
+            removed = False
+            for filename in ("model.bin", "model.gguf"):
+                target = revision_dir / filename
+                if target.is_symlink():
+                    raise ModelArtifactError("symlinks are not allowed in model cache")
+                if target.exists():
+                    target.unlink()
+                    removed = True
+            if not removed:
                 return False
-            target.unlink()
-            revision_dir = target.parent
             try:
                 revision_dir.rmdir()
                 revision_dir.parent.rmdir()
