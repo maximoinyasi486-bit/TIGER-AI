@@ -116,12 +116,12 @@ def test_model_deployment_requires_live_worker_and_worker_can_claim_job(tmp_path
 
 
 def test_c11_database_and_object_storage_environment_names_are_recognized(tmp_path, monkeypatch):
+    client = make_client(tmp_path, monkeypatch)
     monkeypatch.setenv("TIGER_CLOUD_DATABASE_URL", "postgresql://user:secret@db.example.invalid/tiger")
     monkeypatch.setenv("TIGER_CLOUD_OBJECT_ENDPOINT_URL", "https://objects.example.invalid")
     monkeypatch.setenv("TIGER_CLOUD_OBJECT_BUCKET", "tiger-cloud-data")
     monkeypatch.setenv("TIGER_CLOUD_OBJECT_ACCESS_KEY_ID", "access-secret")
     monkeypatch.setenv("TIGER_CLOUD_OBJECT_SECRET_ACCESS_KEY", "never-return-this")
-    client = make_client(tmp_path, monkeypatch)
     with client:
         user = register(client, "c11-settings@example.com")
         status = client.get("/cloud/status", headers=user).json()
@@ -142,10 +142,10 @@ def test_c11_database_and_object_storage_environment_names_are_recognized(tmp_pa
 
 
 def test_aws_s3_storage_can_use_standard_credential_environment(tmp_path, monkeypatch):
+    client = make_client(tmp_path, monkeypatch)
     monkeypatch.setenv("TIGER_CLOUD_OBJECT_BUCKET", "tiger-cloud-data")
     monkeypatch.setenv("AWS_ACCESS_KEY_ID", "aws-access")
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "aws-secret")
-    client = make_client(tmp_path, monkeypatch)
     with client:
         user = register(client, "aws-storage@example.com")
         storage = client.get("/cloud/storage/status", headers=user).json()
