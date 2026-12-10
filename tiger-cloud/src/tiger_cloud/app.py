@@ -24,7 +24,7 @@ from tiger_cloud.host_capacity import HostCapacityReport, ModelPlacementRequest
 from tiger_cloud.host_security import issue_host_credential, hash_host_credential
 
 from tiger_cloud import __version__
-from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, ModelRegistryRecord, ServiceRecord
+from tiger_cloud.domain import AuditEventRecord, DeploymentJobRecord, DeploymentRecord, DeploymentState, ModelRegistryRecord, ServiceRecord
 from tiger_cloud.registry import InvalidTransition, registry
 from tiger_cloud.repository import CloudRepository
 from tiger_cloud.security import require_tenant_id
@@ -178,6 +178,11 @@ class DeploymentCreate(BaseModel):
 
 class DeploymentTransition(BaseModel):
     state: DeploymentState
+
+
+class DeploymentJobEnqueue(BaseModel):
+    payload: dict = Field(default_factory=dict)
+    max_attempts: int = Field(default=3, ge=1, le=10)
 
 
 def require_model_runtime() -> OllamaRuntime:
@@ -971,6 +976,43 @@ def create_deployment(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.post(
+    "/api/v1/deployments/{deployment_id}/jobs",
+    response_model=DeploymentJobRecord,
+    status_code=status.HTTP_201_CREATED,
+    tags=["deployment-jobs"],
+)
+def enqueue_deployment_job(
+    deployment_id: str,
+    payload: DeploymentJobEnqueue,
+    tenant_id: str = Depends(require_tenant_id),
+) -> DeploymentJobRecord:
+    enqueue = getattr(repository, "enqueue_deployment_job", None)
+    if not callable(enqueue):
+        raise HTTPException(status_code=503, detail="Durable deployment job queue is unavailable")
+    try:
+        return enqueue(
+            tenant_id=tenant_id, deployment_id=deployment_id, job_id=uuid4().hex,
+            now=datetime.now(timezone.utc), payload=payload.payload,
+            max_attempts=payload.max_attempts,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Deployment not found") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.get("/api/v1/deployment-jobs", response_model=list[DeploymentJobRecord], tags=["deployment-jobs"])
+def list_deployment_jobs(
+    limit: int = Query(default=100, ge=1, le=500),
+    tenant_id: str = Depends(require_tenant_id),
+) -> list[DeploymentJobRecord]:
+    listing = getattr(repository, "list_deployment_jobs", None)
+    if not callable(listing):
+        raise HTTPException(status_code=503, detail="Durable deployment job queue is unavailable")
+    return listing(tenant_id=tenant_id, limit=limit)
 
 
 @app.post(
