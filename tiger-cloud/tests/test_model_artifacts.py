@@ -28,6 +28,8 @@ async def test_cache_installs_verified_artifact_with_private_permissions(tmp_pat
     cache = ModelArtifactCache(tmp_path / "models", max_bytes=1024)
     path = await cache.install(manifest(payload=payload), chunks(payload[:5], payload[5:]))
     assert path.read_bytes() == payload
+    assert path.name == "model.gguf"
+    assert cache.verified_path(manifest(payload=payload), tenant_id="shared") == path
     assert path.stat().st_mode & 0o777 == 0o600
     assert path.parent.stat().st_mode & 0o777 == 0o700
     assert path.parent.parent.stat().st_mode & 0o777 == 0o700
@@ -88,3 +90,14 @@ async def test_cache_enforces_per_tenant_quota_without_blocking_other_tenants(tm
 def test_cache_rejects_tenant_quota_above_global_quota(tmp_path):
     with pytest.raises(ValueError, match="max_tenant_bytes"):
         ModelArtifactCache(tmp_path / "models", max_bytes=10, max_tenant_bytes=11)
+
+
+@pytest.mark.asyncio
+async def test_verified_path_rechecks_checksum_after_install(tmp_path):
+    payload = b"trusted-model"
+    cache = ModelArtifactCache(tmp_path / "models", max_bytes=1024)
+    item = manifest(payload=payload)
+    path = await cache.install(item, chunks(payload), tenant_id="tenant-a")
+    path.write_bytes(b"tampered")
+    with pytest.raises(ModelArtifactError, match="no longer matches"):
+        cache.verified_path(item, tenant_id="tenant-a")
