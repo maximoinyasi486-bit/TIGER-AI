@@ -536,3 +536,10 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Added regression tests for tenant spoofing, cross-tenant resource access, cross-tenant deployment, and audit visibility.
 - [ ] Latest CI run [48484678530](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48484678530) is in progress; validation is not yet claimed.
 - [ ] PostgreSQL row-level security, restricted DB-role ownership/permissions, backup/restore drills, rate limits and quotas remain unimplemented. No cloud deployment or live inference is claimed.
+
+
+### Tenant isolation and append-only audit CI verification — 2026-12-10
+- [x] Pull-request validation [run 48484829951](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48484829951) completed successfully.
+- [x] Push validation [run 48484826851](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48484826851) completed successfully.
+- [x] Both runs passed PostgreSQL service startup, dependency installation, Alembic migrations (including append-only audit trigger), all TIGER CLOUD tests (including PostgreSQL mutation-rejection tests), and Docker image build.
+- [ ] Production database roles/row-level security and automated backup/restore drill remain outstanding; no production deployment or live model inference is claimed.
