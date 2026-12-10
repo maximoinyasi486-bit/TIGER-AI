@@ -20,25 +20,26 @@ the operator chooses and pays for the host before deployment.
 
 ## First deployment
 
-1. Copy `.env.example` to `.env` in this directory.
-2. Generate unique high-entropy values for `POSTGRES_PASSWORD`,
-   `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`, `MINIO_KMS_SECRET_KEY`,
-   `TIGER_CLOUD_OBJECT_ACCESS_KEY_ID`, `TIGER_CLOUD_OBJECT_SECRET_ACCESS_KEY`, and
-   `TIGER_CLOUD_API_TOKEN`. Generate the KMS value in the form
-   `minio-default-key:<base64-encoded-32-byte-key>`; keep it backed up separately.
-   Do not reuse production credentials or commit `.env`.
-3. Set `TIGER_CLOUD_BACKUP_TENANT_ID` to the tenant identifier whose backup
-   policy is being enabled.
-4. Review storage capacity, host disk encryption, firewall, off-site backup
+1. From this directory, generate a private secrets file for an existing tenant:
+
+   ```sh
+   bash scripts/create-storage-env.sh YOUR_EXISTING_TENANT_ID
+   ```
+
+   The script creates `.env` with mode 0600, refuses to overwrite an existing
+   file, generates high-entropy credentials locally and does not print them.
+   Back up the MinIO KMS key securely; losing it can make encrypted objects
+   unrecoverable. The root `.gitignore` excludes `.env`.
+2. Review storage capacity, host disk encryption, firewall, off-site backup
    destination and provider pricing.
-5. Start only after approval of the selected host and its recurring charges:
+3. Start only after approval of the selected host and its recurring charges:
 
    ```sh
    docker compose --env-file .env -f compose.storage.yaml config
    docker compose --env-file .env -f compose.storage.yaml up -d --build
    ```
 
-6. Run migrations using the same protected environment and network:
+4. Run migrations using the same protected environment and network:
 
    ```sh
    docker compose --env-file .env -f compose.storage.yaml exec api alembic upgrade head
@@ -46,7 +47,7 @@ the operator chooses and pays for the host before deployment.
 
    If the API image does not contain Alembic's CLI entrypoint, run the equivalent
    command in the project environment with `TIGER_CLOUD_DATABASE_URL` set.
-7. Confirm PostgreSQL and MinIO health, then create and inspect a backup:
+5. Confirm PostgreSQL and MinIO health, then create and inspect a backup:
 
    ```sh
    docker compose --env-file .env -f compose.storage.yaml exec backup-scheduler \
