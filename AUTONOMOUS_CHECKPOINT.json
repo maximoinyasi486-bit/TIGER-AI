@@ -87,7 +87,8 @@
     "Added C1-C14 evidence-based status register and explicit C9-C14 acceptance gates in DEVELOPMENT_ROADMAP.md",
     "Recorded verified full CI run 48550318187 and storage reconciliation CI run 48550943300",
     "Corrected isolated model-runtime Compose configuration to require persistent model artifact storage",
-    "Added a unified TIGER AI + TIGER CLOUD master capability register covering research, browser, documents, Codex, multi-agent, cloud control plane, GPU/model serving, deployment engine, storage reliability, observability, migration and production readiness, each with status and acceptance evidence"
+    "Added a unified TIGER AI + TIGER CLOUD master capability register covering research, browser, documents, Codex, multi-agent, cloud control plane, GPU/model serving, deployment engine, storage reliability, observability, migration and production readiness, each with status and acceptance evidence",
+    "Added a CI validator for the master capability register, checking unique IDs, valid statuses, acceptance evidence and all inventory sections; wired it to push and pull-request path filters"
   ],
   "not_claimed_complete": [
     "Cloud control plane implementation",
