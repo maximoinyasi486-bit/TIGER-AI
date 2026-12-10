@@ -148,7 +148,7 @@ def list_tenant_models(tenant_id: str = Depends(require_tenant_id)) -> list[Mode
 
 def resolve_tenant_model(model_id: str, tenant_id: str, *, capability: str) -> ModelRegistryRecord:
     model = repository.get_model(model_id, tenant_id=tenant_id)
-    if model is None or model.status not in {"registered", "ready"}:
+    if model is None or model.status != "ready":
         raise HTTPException(status_code=404, detail="model is not registered for this tenant")
     if capability not in model.capabilities and "chat" not in model.capabilities:
         raise HTTPException(status_code=403, detail="model does not declare the required capability")
