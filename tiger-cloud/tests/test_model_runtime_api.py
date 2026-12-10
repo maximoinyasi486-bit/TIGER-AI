@@ -319,3 +319,11 @@ def test_openai_compatible_chat_rejects_unowned_model(client):
         json={"model": "other-tenant-model", "messages": [{"role": "user", "content": "hello"}]},
     )
     assert response.status_code == 404
+
+
+def test_openai_compatible_models_endpoint_hides_unactivated_registrations(client):
+    registered = app_module.repository.get_model("qwen-coder", tenant_id="tenant-model-test")
+    app_module.repository.update_model(registered.model_copy(update={"status": "registered"}))
+    response = client.get("/v1/models", headers=auth())
+    assert response.status_code == 200
+    assert response.json()["data"] == []
