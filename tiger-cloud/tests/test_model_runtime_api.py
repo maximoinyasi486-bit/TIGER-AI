@@ -4,6 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import tiger_cloud.app as app_module
+from tiger_cloud.registry import InMemoryRegistry
 from tiger_cloud.model_runtime import GenerationRequest, GenerationResult, RuntimeProbeResult
 
 
@@ -27,6 +28,7 @@ class StubRuntime:
 def client(monkeypatch):
     monkeypatch.setenv("TIGER_CLOUD_TENANT_TOKENS", json.dumps({"model-test-token": "tenant-model-test"}))
     monkeypatch.setattr(app_module, "model_runtime", StubRuntime())
+    monkeypatch.setattr(app_module, "repository", InMemoryRegistry())
     client = TestClient(app_module.app)
     registration = client.post(
         "/api/v1/models",
@@ -62,7 +64,7 @@ def test_model_generate_returns_provider_neutral_result(client):
         headers=auth(),
     )
     assert response.status_code == 200
-    assert response.json()["model"] == "qwen-coder"
+    assert response.json()["model"] == "qwen-coder:latest"
     assert response.json()["response"].startswith("def add")
 
 
