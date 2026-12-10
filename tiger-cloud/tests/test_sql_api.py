@@ -67,3 +67,64 @@ def test_sql_repository_enforces_tenant_scoping(monkeypatch, tmp_path):
         assert all(event["tenant_id"] == "tenant-b" for event in client.get("/api/v1/audit-events", headers=headers_b).json())
     finally:
         repository.close()
+
+
+def test_postgres_row_level_security_blocks_cross_tenant_rows():
+    import os
+    from uuid import uuid4
+    import pytest
+    from sqlalchemy import create_engine, text
+
+    database_url = os.getenv("TIGER_CLOUD_TEST_DATABASE_URL")
+    if not database_url:
+        pytest.skip("PostgreSQL integration database is not configured")
+    engine = create_engine(database_url)
+    role = "tiger_rls_test"
+    service_id = f"rls-{uuid4().hex}"
+    with engine.begin() as connection:
+        is_superuser = connection.scalar(text(
+            "SELECT rolsuper FROM pg_roles WHERE rolname = current_user"
+        ))
+        if not is_superuser:
+            pytest.skip("RLS role test requires CI database administrator privileges")
+        connection.execute(text(
+            "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'tiger_rls_test') "
+            "THEN CREATE ROLE tiger_rls_test NOLOGIN; END IF; END $$"
+        ))
+        connection.execute(text(
+            "GRANT SELECT, INSERT ON cloud_services, cloud_deployments, cloud_audit_events TO tiger_rls_test"
+        ))
+    repository = SqlAlchemyRepository(database_url)
+    try:
+        repository.register_service(
+            __import__("tiger_cloud.domain", fromlist=["ServiceRecord"]).ServiceRecord(
+                service_id=service_id, name="RLS test"
+            ),
+            tenant_id="tenant-a",
+        )
+        with engine.connect() as connection:
+            transaction = connection.begin()
+            connection.execute(text("SET ROLE tiger_rls_test"))
+            connection.execute(text("SELECT set_config('app.tenant_id', 'tenant-a', true)"))
+            visible = connection.scalar(text(
+                "SELECT count(*) FROM cloud_services WHERE service_id = :service_id"
+            ), {"service_id": service_id})
+            hidden = connection.scalar(text(
+                "SELECT count(*) FROM cloud_services WHERE tenant_id = 'tenant-b'"
+            ))
+            assert visible == 1
+            assert hidden == 0
+            transaction.rollback()
+        with engine.connect() as connection:
+            transaction = connection.begin()
+            connection.execute(text("SET ROLE tiger_rls_test"))
+            connection.execute(text("SELECT set_config('app.tenant_id', 'tenant-a', true)"))
+            with pytest.raises(Exception):
+                connection.execute(text(
+                    "INSERT INTO cloud_services (service_id, tenant_id, name, status, labels) "
+                    "VALUES (:service_id, 'tenant-b', 'forbidden', 'unknown', '{}')"
+                ), {"service_id": f"{service_id}-forbidden"})
+            transaction.rollback()
+    finally:
+        repository.close()
+        engine.dispose()
