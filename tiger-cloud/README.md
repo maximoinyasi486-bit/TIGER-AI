@@ -35,4 +35,4 @@ All management endpoints require `Authorization: Bearer <token>`. Set `TIGER_CLO
 
 Allowed normal progression: requested → validating → building → deploying → healthy. A deployment can fail from pre-terminal states; a healthy deployment can be rolled back. Invalid transitions are rejected.
 
-**Important:** the current registry is in-memory and resets on process restart. It is a development adapter only, not production persistence. Do not run multiple replicas or use this registry as durable state. PostgreSQL implementation, migrations, audit log, tenant scoping, rate limiting and deployment executor are still pending.
+**Important:** when `TIGER_CLOUD_DATABASE_URL` is unset, the API uses the in-memory development adapter and data resets on restart. For durable operation, configure PostgreSQL and run migrations. Tenant isolation, durable audit events, rate limiting, resource quotas and the real deployment executor remain pending.
