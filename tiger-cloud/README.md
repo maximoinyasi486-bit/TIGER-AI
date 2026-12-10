@@ -82,6 +82,27 @@ pytest
 
 CI provisions an ephemeral PostgreSQL 16 service, applies Alembic migrations, creates the restricted runtime and separate backup roles, runs SQLite/PostgreSQL security tests, creates a custom-format backup, restores it into a disposable database, validates the restored schema, and builds the independent Docker image. Latest verified run: 36 tests passed, 1 warning; PostgreSQL migrations, tenant/RLS and append-only tests, object-store tests, backup/restore and Docker build passed.
 
+## C3 model engine foundation
+
+The model engine foundation is implemented in `model_manifest.py`, `model_runtime.py`, and `model_cache.py`:
+
+- Model manifests require model identity, revision, license, format, quantization, context length, SHA-256, provenance, CPU/RAM/VRAM requirements, runtime compatibility and capabilities.
+- `select_compatible_model` filters by measured available CPU/RAM/VRAM and capability, then selects deterministically.
+- `OllamaRuntime` provides asynchronous streaming, bounded generation time, cancellation checks, strict chat-message validation, no redirects and redacted errors. Loopback HTTP is allowed; non-loopback endpoints require HTTPS unless an operator explicitly opts into insecure HTTP.
+- `ModelArtifactCache` requires an explicit HTTPS host allowlist, rejects credential/query-bearing URLs and redirects, enforces per-artifact/cache/disk quotas, verifies SHA-256 and declared size, and writes atomically with private permissions.
+- Optional environment factories are `ollama_runtime_from_env()` and `model_artifact_cache_from_env()`.
+
+Example model cache configuration:
+
+```bash
+export TIGER_CLOUD_MODEL_CACHE_DIR=/var/lib/tiger-cloud/models
+export TIGER_CLOUD_MODEL_CACHE_MAX_BYTES=21474836480
+export TIGER_CLOUD_MODEL_MAX_ARTIFACT_BYTES=12884901888
+export TIGER_CLOUD_MODEL_ALLOWED_HOSTS=huggingface.co,cdn-lfs.huggingface.co
+```
+
+The adapter is Ollama-compatible and ready for a separately hosted local model server. No model weights are included in the repository, no large model has been downloaded, and no live inference host or successful inference request is claimed. A measured host resource profile is required before selecting the actual model.
+
 ## Tenant data schema and object storage
 
 The PostgreSQL schema includes tenant-scoped users (external identity subjects; no local passwords), workspaces, tasks, immutable task events, immutable checkpoints, approvals, model registry metadata, services, deployments and audit events. Task/workspace relationships use composite tenant foreign keys, and tenant-owned tables use forced PostgreSQL row-level security.
