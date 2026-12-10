@@ -583,3 +583,12 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [ ] Follow-up CI for readiness and artifact-cache hardening is running on [48490815459](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48490815459) and [48490820886](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48490820886); do not mark the latest commit green until these runs finish.
 - [ ] No model weights have been downloaded, no model server is deployed, and no live inference is claimed. Streaming/cancellation, actual resource measurement, a small coding evaluation set and live target-host smoke tests remain required for C3 exit.
 - [ ] Changes are isolated in PR [#9](https://github.com/maximoinyasi486-bit/TIGER-AI/pull/9), branch `cloud/c3-model-engine`, based on the validated C2 security branch. `main` remains untouched.
+
+
+### C3 streaming and model-cache hardening — 2026-12-10
+- [x] Added streaming inference transport for OpenAI-compatible SSE responses; upstream HTTP resources are closed when the consumer closes/cancels the generator.
+- [x] Added tenant-authenticated `POST /api/v1/models/infer/stream` with bounded request validation, SSE framing, safe error events and no-cache headers.
+- [x] Hardened model artifact cache with aggregate cache quota and atomic exclusive installation (existing model files are never overwritten implicitly); malformed ports and cache exhaustion fail closed.
+- [x] Added deterministic tests for streamed deltas, cancellation cleanup, safe stream errors, SSE authentication, aggregate cache quotas and malformed download URLs.
+- [ ] CI for this latest streaming/cache increment is running on [48491204588](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48491204588) and [48491212896](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48491212896); verify before marking the latest commit green.
+- [ ] Live model deployment, measured resource telemetry, coding evaluation and real inference smoke test remain open.
