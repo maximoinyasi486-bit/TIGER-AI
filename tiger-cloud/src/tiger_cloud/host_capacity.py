@@ -80,6 +80,7 @@ class ModelPlacementRequest(BaseModel):
 class PlacementDecision(BaseModel):
     accepted: bool
     node_id: str | None = None
+    expires_at: datetime | None = None
     reasons: list[str] = Field(default_factory=list)
     reserved_ram_mb: int = 0
     reserved_vram_mb: int = 0
