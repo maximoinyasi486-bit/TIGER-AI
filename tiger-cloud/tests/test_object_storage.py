@@ -84,3 +84,12 @@ def test_s3_adapter_handles_atomic_create_race_without_overwriting():
             tenant_id="tenant-a", object_name="models/race", revision="v1", data=b"one"
         )
     assert not adapter.client.objects
+
+
+def test_s3_adapter_rejects_mismatched_tenant_metadata():
+    adapter = store()
+    adapter.put_immutable(tenant_id="tenant-a", object_name="model", revision="v1", data=b"payload")
+    key = ("tiger-artifacts", "tenants/tenant-a/model/revisions/v1")
+    adapter.client.objects[key]["metadata"]["tenant-id"] = "tenant-b"
+    with pytest.raises(ObjectIntegrityError, match="tenant/revision"):
+        adapter.get(tenant_id="tenant-a", object_name="model", revision="v1")
