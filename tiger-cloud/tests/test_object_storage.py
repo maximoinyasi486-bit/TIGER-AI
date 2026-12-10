@@ -12,12 +12,16 @@ from tiger_cloud.object_storage import (
 class FakeS3:
     def __init__(self):
         self.objects = {}
+        self.fail_next_conditional_put = False
 
     def head_object(self, *, Bucket, Key):
         if (Bucket, Key) not in self.objects:
             raise ClientError({"Error": {"Code": "404", "Message": "Not Found"}}, "HeadObject")
 
     def put_object(self, **kwargs):
+        if self.fail_next_conditional_put:
+            self.fail_next_conditional_put = False
+            raise ClientError({"Error": {"Code": "PreconditionFailed", "Message": "Already exists"}, "ResponseMetadata": {"HTTPStatusCode": 412}}, "PutObject")
         self.objects[(kwargs["Bucket"], kwargs["Key"])] = {
             "body": kwargs["Body"], "metadata": kwargs["Metadata"],
         }
@@ -70,3 +74,13 @@ def test_s3_adapter_detects_corrupted_object():
     adapter.client.objects[key]["body"] = b"tampered"
     with pytest.raises(ObjectIntegrityError):
         adapter.get(tenant_id="tenant-a", object_name="blob", revision="v1")
+
+
+def test_s3_adapter_handles_atomic_create_race_without_overwriting():
+    adapter = store()
+    adapter.client.fail_next_conditional_put = True
+    with pytest.raises(ObjectAlreadyExistsError):
+        adapter.put_immutable(
+            tenant_id="tenant-a", object_name="models/race", revision="v1", data=b"one"
+        )
+    assert not adapter.client.objects
