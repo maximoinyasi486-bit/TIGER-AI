@@ -30,6 +30,8 @@ async def test_cache_installs_verified_artifact_with_private_permissions(tmp_pat
     assert path.read_bytes() == payload
     assert path.stat().st_mode & 0o777 == 0o600
     assert path.parent.stat().st_mode & 0o777 == 0o700
+    assert path.parent.parent.stat().st_mode & 0o777 == 0o700
+    assert path.parent.parent.parent.stat().st_mode & 0o777 == 0o700
 
 
 @pytest.mark.asyncio
