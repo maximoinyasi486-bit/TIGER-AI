@@ -58,6 +58,20 @@ class FakeS3Client:
     def delete_object(self, **kwargs):
         self.objects.pop(kwargs["Key"], None)
 
+    def list_objects_v2(self, **kwargs):
+        keys = sorted(k for k in self.objects if k.startswith(kwargs.get("Prefix", "")))
+        token = kwargs.get("ContinuationToken")
+        if token:
+            keys = [k for k in keys if k > token]
+        limit = kwargs["MaxKeys"]
+        page = keys[:limit]
+        from datetime import datetime, timezone
+        result = {"Contents": [{"Key": key, "Size": len(self.objects[key]["Body"]),
+                                "LastModified": datetime.now(timezone.utc)} for key in page]}
+        if len(keys) > limit:
+            result.update({"IsTruncated": True, "NextContinuationToken": page[-1]})
+        return result
+
     def head_object(self, **kwargs):
         if kwargs["Key"] not in self.objects:
             error = RuntimeError("not found")
@@ -100,3 +114,38 @@ def test_s3_missing_object_uses_store_not_found_contract():
     store = S3ObjectStore("tiger-artifacts", client=FakeS3Client())
     with pytest.raises(FileNotFoundError, match="missing/object"):
         store.get("missing/object")
+
+ 
+def test_local_object_listing_is_sorted_prefixed_and_paginated(tmp_path):
+    store = LocalObjectStore(tmp_path / "objects")
+    store.put("tenant-a/docs/b.txt", b"bb")
+    store.put("tenant-a/docs/a.txt", b"a")
+    store.put("tenant-b/docs/secret.txt", b"secret")
+    first, cursor = store.list_objects("tenant-a/docs/", limit=1)
+    assert [item.key for item in first] == ["tenant-a/docs/a.txt"]
+    assert cursor == "tenant-a/docs/a.txt"
+    second, next_cursor = store.list_objects("tenant-a/docs/", limit=1, continuation_token=cursor)
+    assert [item.key for item in second] == ["tenant-a/docs/b.txt"]
+    assert next_cursor is None
+    assert first[0].size_bytes == 1
+    assert first[0].last_modified
+
+
+def test_s3_object_listing_uses_prefix_and_continuation_token():
+    client = FakeS3Client()
+    store = S3ObjectStore("tiger-artifacts", client=client)
+    store.put("tenant-a/docs/a.txt", b"a")
+    store.put("tenant-a/docs/b.txt", b"bb")
+    store.put("tenant-b/docs/private.txt", b"private")
+    first, cursor = store.list_objects("tenant-a/docs/", limit=1)
+    assert [item.key for item in first] == ["tenant-a/docs/a.txt"]
+    assert cursor == "tenant-a/docs/a.txt"
+    second, cursor2 = store.list_objects("tenant-a/docs/", limit=1, continuation_token=cursor)
+    assert [item.key for item in second] == ["tenant-a/docs/b.txt"]
+    assert cursor2 is None
+
+
+def test_object_listing_rejects_unsafe_prefix(tmp_path):
+    store = LocalObjectStore(tmp_path / "objects")
+    with pytest.raises(ValueError):
+        store.list_objects("../other/")
