@@ -1,8 +1,10 @@
 """TIGER CLOUD control-plane API."""
 
+import json
 import os
 
 from fastapi import Depends, FastAPI, HTTPException, Query, status
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from tiger_cloud import __version__
@@ -111,6 +113,27 @@ def model_runtime_health(tenant_id: str = Depends(require_tenant_id)) -> dict[st
         "reachable": reachable,
         "status": "ready" if reachable else "unreachable",
     }
+
+
+@app.post("/api/v1/models/infer/stream", tags=["models"])
+def infer_stream(payload: InferenceRequest, tenant_id: str = Depends(require_tenant_id)) -> StreamingResponse:
+    """Stream model text deltas; client disconnect closes the upstream generator."""
+    del tenant_id
+    if model_runtime is None:
+        raise HTTPException(status_code=503, detail="No model runtime is configured")
+
+    def events():
+        try:
+            for delta in model_runtime.generate_stream(payload):
+                yield f"data: {json.dumps({'text': delta}, ensure_ascii=False)}\\n\\n"
+            yield "data: [DONE]\\n\\n"
+        except ModelRuntimeError:
+            yield 'event: error\\ndata: {"detail":"Model streaming failed"}\\n\\n'
+
+    return StreamingResponse(
+        events(), media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.post("/api/v1/models/infer", response_model=InferenceResult, tags=["models"])
