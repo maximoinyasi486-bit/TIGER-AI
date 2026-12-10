@@ -343,3 +343,19 @@ def test_object_storage_api_enforces_tenant_scope_and_streams_bytes(client, monk
     assert downloaded.headers["x-tiger-sha256"]
     deleted = client.delete("/api/v1/objects/models/qwen?revision=sha256-v1", headers=auth_a)
     assert deleted.status_code == 204
+
+
+def test_audit_hash_chain_detects_in_memory_tampering(client):
+    created = client.post(
+        "/api/v1/services",
+        json={"service_id": "audit-chain", "name": "Audit Chain"},
+        headers=headers(),
+    )
+    assert created.status_code == 201
+    verified = client.get("/api/v1/audit-events/verify", headers=headers())
+    assert verified.status_code == 200
+    assert verified.json()["valid"] is True
+    original = registry._audit_events[0]
+    registry._audit_events[0] = original.model_copy(update={"details": {"name": "tampered"}})
+    verified = client.get("/api/v1/audit-events/verify", headers=headers())
+    assert verified.json()["valid"] is False
