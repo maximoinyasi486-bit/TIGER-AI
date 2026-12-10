@@ -631,3 +631,12 @@ Branch: `implementation/c1-c2-control-plane-storage` (based on `architecture/tig
 - [x] Added PostgreSQL persistence migration and FORCE RLS policy for `cloud_nodes`.
 - [x] Added in-memory and SQL tests for node inventory, tenant isolation and heartbeat.
 - [ ] Production node agents still require per-node mTLS/credentials, signed hardware attestation, replay protection, alerting and automated drain/eviction. Reported resource values are not verified live hardware.
+
+
+### C2 authenticated object storage API increment
+
+- [x] Added tenant-authenticated streaming upload API with configured maximum object size.
+- [x] Added streamed download to temporary disk and checksum verification before bytes are served.
+- [x] Added tenant-scoped object deletion with admin/owner authorization.
+- [x] Added tests for tenant boundary, upload/download/delete, streaming file integrity and corrupted download cleanup.
+- [ ] No live S3/MinIO bucket is configured or provisioned; production IAM, encryption, lifecycle, network retry/resume and durability proof remain external acceptance gates.
