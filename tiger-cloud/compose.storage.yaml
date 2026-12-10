@@ -46,11 +46,18 @@ services:
       - |
         until mc alias set tiger http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"; do sleep 2; done
         mc mb --ignore-existing "tiger/$$TIGER_CLOUD_OBJECT_BUCKET"
-        mc version enable "tiger/$$TIGER_CLOUD_OBJECT_BUCKET"
+        mc version enable "tiger/$TIGER_CLOUD_OBJECT_BUCKET"
+        mc admin user add tiger "$TIGER_CLOUD_OBJECT_ACCESS_KEY_ID" "$TIGER_CLOUD_OBJECT_SECRET_ACCESS_KEY"
+        mc admin policy create tiger tiger-cloud-app /policies/tiger-cloud-policy.json
+        mc admin policy attach tiger tiger-cloud-app --user "$TIGER_CLOUD_OBJECT_ACCESS_KEY_ID"
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD}
       TIGER_CLOUD_OBJECT_BUCKET: ${TIGER_CLOUD_OBJECT_BUCKET:-tiger-cloud}
+      TIGER_CLOUD_OBJECT_ACCESS_KEY_ID: ${TIGER_CLOUD_OBJECT_ACCESS_KEY_ID:?Set bucket-scoped access key}
+      TIGER_CLOUD_OBJECT_SECRET_ACCESS_KEY: ${TIGER_CLOUD_OBJECT_SECRET_ACCESS_KEY:?Set bucket-scoped secret}
+    volumes:
+      - ./minio/tiger-cloud-policy.json:/policies/tiger-cloud-policy.json:ro
     networks: [tiger_private]
     restart: "no"
 
