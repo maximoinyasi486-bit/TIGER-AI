@@ -57,3 +57,8 @@ The self-hosted Compose stack includes a dedicated scheduled backup worker. It u
 Configure the bucket outside the database host, enable bucket versioning and lifecycle/retention protections, restrict the worker identity to the dedicated prefix, require TLS and deny public access. For SSE-KMS, provide a KMS key ID and grant only the worker role required encrypt/decrypt permissions. Credentials should come from the host workload identity/secret provider chain, never source control. The local named volume is staging only; it is not the disaster-recovery copy.
 
 Code and CI validate pipeline logic and configuration, but cannot prove a real bucket, IAM policy, KMS key, network path or schedule is operational until deployed and exercised against the chosen provider.
+
+
+## Remote restore verification
+
+The scripts/verify_offsite_backup.py command downloads a selected backup from the configured independent bucket into a private temporary directory, verifies provider SHA-256, metadata and size against the downloaded bytes, then restores it into a disposable PostgreSQL database and checks the Alembic head and required schema tables. Run this after deployment on a schedule and record the measured restore duration. This validates a selected remote object; it does not replace a full disaster-recovery rehearsal on an independent host.

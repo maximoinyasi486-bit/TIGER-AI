@@ -8,6 +8,7 @@ class FakeS3:
   body=Path(filename).read_bytes(); self.objects[key]={"Body":body,"Metadata":ExtraArgs["Metadata"],"ServerSideEncryption":ExtraArgs["ServerSideEncryption"],"ContentLength":len(body),"LastModified":datetime.now(timezone.utc)}
   if "SSEKMSKeyId" in ExtraArgs:self.objects[key]["SSEKMSKeyId"]=ExtraArgs["SSEKMSKeyId"]
  def head_object(self,Bucket,Key,ChecksumMode=None):return {k:v for k,v in self.objects[Key].items() if k!="Body"}
+ def download_file(self,bucket,key,filename):Path(filename).write_bytes(self.objects[key]["Body"])
  def list_objects_v2(self,**kw):return {"Contents":[{"Key":k,"LastModified":v["LastModified"]} for k,v in self.objects.items() if k.startswith(kw["Prefix"])],"IsTruncated":False}
  def delete_objects(self,Bucket,Delete):
   for x in Delete["Objects"]:self.objects.pop(x["Key"],None)
@@ -30,3 +31,25 @@ def test_rejects_unsafe_prefix(monkeypatch,prefix):
  from tiger_cloud.backup_storage import _prefix
  monkeypatch.setenv("TIGER_CLOUD_BACKUP_S3_PREFIX",prefix)
  with pytest.raises(ValueError,match="prefix"):_prefix()
+
+def test_offsite_backup_download_checks_provider_checksum_and_prefix(tmp_path,monkeypatch):
+ from tiger_cloud.backup_storage import download_backup_from_s3
+ path=tmp_path/"source.dump";path.write_bytes(b"verified database archive")
+ client=FakeS3();monkeypatch.setenv("TIGER_CLOUD_BACKUP_SSE","AES256")
+ key=upload_backup_to_s3(path,bucket="bucket",client=client)
+ target=tmp_path/"restore"/"backup.dump"
+ assert download_backup_from_s3(bucket="bucket",key=key,destination=target,client=client)==target
+ assert target.read_bytes()==path.read_bytes()
+ assert target.stat().st_mode & 0o777 == 0o600
+ with pytest.raises(ValueError,match="prefix"):
+  download_backup_from_s3(bucket="bucket",key="another-prefix/secret.dump",destination=tmp_path/"bad.dump",client=client)
+
+def test_offsite_backup_download_rejects_tampered_payload(tmp_path,monkeypatch):
+ from tiger_cloud.backup_storage import download_backup_from_s3
+ path=tmp_path/"source.dump";path.write_bytes(b"original")
+ client=FakeS3();key=upload_backup_to_s3(path,bucket="bucket",client=client)
+ client.objects[key]["Body"]=b"tampered"
+ target=tmp_path/"restore.dump"
+ with pytest.raises(RuntimeError,match="SHA-256"):
+  download_backup_from_s3(bucket="bucket",key=key,destination=target,client=client)
+ assert not target.exists()

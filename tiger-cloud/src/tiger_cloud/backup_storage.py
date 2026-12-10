@@ -64,3 +64,30 @@ def prune_s3_backups(*, bucket: str, retention_days: int, client=None, now=None)
         token=page.get("NextContinuationToken")
         if not token: raise RuntimeError("off-site backup listing omitted its continuation token")
     return deleted
+
+def download_backup_from_s3(*, bucket: str, key: str, destination: Path, client=None) -> Path:
+    if not bucket or len(bucket)>255:
+        raise ValueError("a valid off-site bucket is required")
+    prefix=_prefix()+"/"
+    if not isinstance(key,str) or not key.startswith(prefix) or not key.endswith(".dump") or ".." in PurePosixPath(key).parts:
+        raise ValueError("backup object key is outside the configured backup prefix")
+    client=client or _client()
+    head=client.head_object(Bucket=bucket,Key=key,ChecksumMode="ENABLED")
+    if head.get("ServerSideEncryption") not in {"AES256","aws:kms"}:
+        raise RuntimeError("off-site backup is not server-side encrypted")
+    expected_size=int(head.get("ContentLength",-1))
+    expected_checksum=head.get("ChecksumSHA256")
+    expected_metadata=head.get("Metadata",{}).get("sha256")
+    if expected_size<1 or not expected_checksum or not expected_metadata:
+        raise RuntimeError("off-site backup is missing verified size or checksum metadata")
+    destination.parent.mkdir(parents=True,exist_ok=True,mode=0o700)
+    client.download_file(bucket,key,str(destination))
+    os.chmod(destination,0o600)
+    if destination.stat().st_size!=expected_size:
+        destination.unlink(missing_ok=True)
+        raise RuntimeError("downloaded backup size does not match remote object")
+    digest,checksum_b64=_sha256_file(destination)
+    if checksum_b64!=expected_checksum or digest!=expected_metadata:
+        destination.unlink(missing_ok=True)
+        raise RuntimeError("downloaded backup SHA-256 does not match remote object")
+    return destination
