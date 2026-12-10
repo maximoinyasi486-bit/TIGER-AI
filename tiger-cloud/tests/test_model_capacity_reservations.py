@@ -94,3 +94,20 @@ def test_reservation_rejects_stale_or_unready_host(repository):
     )
     assert stale.accepted is False
     assert "heartbeat is stale" in stale.reasons[0]
+
+
+def test_released_model_can_be_reserved_again(repository):
+    now = enroll_ready_gpu_host(repository)
+    first = repository.reserve_model_capacity(
+        reservation_id="reservation-a", tenant_id="tenant-a",
+        node_id="gpu-node-a", request=request(), now=now,
+    )
+    assert first.accepted
+    assert repository.release_model_capacity(
+        tenant_id="tenant-a", reservation_id="reservation-a", now=now,
+    )
+    second = repository.reserve_model_capacity(
+        reservation_id="reservation-b", tenant_id="tenant-a",
+        node_id="gpu-node-a", request=request(), now=now,
+    )
+    assert second.accepted
