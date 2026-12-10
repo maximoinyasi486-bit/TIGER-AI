@@ -1,7 +1,7 @@
 """SQLAlchemy-backed tenant-scoped durable repository."""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timezone
 import hashlib
 
 from sqlalchemy import JSON, DateTime, ForeignKey, ForeignKeyConstraint, Integer, String, Text, UniqueConstraint, create_engine, select, text
@@ -525,6 +525,7 @@ class SqlAlchemyRepository:
 
             reservations = session.scalars(select(ModelReservationRow).where(
                 ModelReservationRow.node_id == node_id,
+                ModelReservationRow.tenant_id == tenant_id,
                 ModelReservationRow.status == "active",
             )).all()
             used_ram = sum(row.required_ram_mb for row in reservations)
