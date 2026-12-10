@@ -100,6 +100,14 @@ class InMemoryRegistry(CloudRepository):
                 key=lambda model: model.model_id,
             )
 
+    def update_model(self, model: ModelRegistryRecord) -> ModelRegistryRecord:
+        key = (model.tenant_id, model.model_id)
+        with self._lock:
+            if key not in self._models:
+                raise KeyError("model not found")
+            self._models[key] = model
+            return model
+
     def list_audit_events(self, limit: int = 100, tenant_id: str = "default") -> list[AuditEventRecord]:
         with self._lock:
             scoped = [event for event in self._audit_events if event.tenant_id == tenant_id]
