@@ -170,7 +170,7 @@ class ModelRow(Base):
     __table_args__ = (UniqueConstraint("tenant_id", "public_model_id", name="uq_cloud_models_tenant_public_id"),)
 
     model_id: Mapped[str] = mapped_column(String(128), primary_key=True)
-    public_model_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    public_model_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     tenant_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
     model_name: Mapped[str] = mapped_column(String(256), nullable=False)
     provider: Mapped[str] = mapped_column(String(64), nullable=False)
@@ -370,7 +370,8 @@ class SqlAlchemyRepository:
         with self.sessions() as session:
             self._set_tenant(session, tenant_id)
             rows = session.scalars(select(ModelRow).where(
-                ModelRow.tenant_id == tenant_id
+                ModelRow.tenant_id == tenant_id,
+                ModelRow.public_model_id.is_not(None),
             ).order_by(ModelRow.model_id)).all()
             return [self._model_record(row) for row in rows]
 
