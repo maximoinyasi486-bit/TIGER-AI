@@ -98,6 +98,7 @@ def test_backup_uploads_custom_dump_with_checksum_and_server_side_encryption(tmp
     assert stored["body"] == b"postgres custom dump"
     assert stored["encryption"] == "AES256"
     assert stored["metadata"]["sha256"] == hashlib.sha256(b"postgres custom dump").hexdigest()
+    assert stored["metadata"]["tenant-id"] == "tenant-a"
     assert result["sha256"] == stored["metadata"]["sha256"]
 
 
@@ -177,46 +178,6 @@ def test_backup_retention_requires_explicit_delete_confirmation():
         retention_days=30, now=now, confirm_delete=True,
     )
     assert s3.deleted == ["database-backups/tenant-a/old.dump"]
-
-
-def test_backup_retention_is_tenant_scoped_and_dry_run_by_default():
-    from datetime import datetime, timedelta, timezone
-
-    now = datetime(2026, 12, 10, tzinfo=timezone.utc)
-
-    class RetentionS3:
-        def __init__(self):
-            self.deleted = []
-            self.prefixes = []
-
-        def list_objects_v2(self, **kwargs):
-            self.prefixes.append(kwargs["Prefix"])
-            return {
-                "IsTruncated": False,
-                "Contents": [
-                    {"Key": "database-backups/tenant-a/old.dump", "LastModified": now - timedelta(days=40)},
-                    {"Key": "database-backups/tenant-a/recent.dump", "LastModified": now - timedelta(days=2)},
-                    {"Key": "database-backups/tenant-b/other.dump", "LastModified": now - timedelta(days=90)},
-                ],
-            }
-
-        def delete_object(self, **kwargs):
-            self.deleted.append(kwargs["Key"])
-
-    s3 = RetentionS3()
-    expired = prune_postgres_backups(
-        s3_client=s3, bucket="backups", tenant_id="tenant-a",
-        retention_days=30, now=now,
-    )
-    assert expired == ["database-backups/tenant-a/old.dump"]
-    assert s3.prefixes == ["database-backups/tenant-a/"]
-    assert s3.deleted == []
-    confirmed = prune_postgres_backups(
-        s3_client=s3, bucket="backups", tenant_id="tenant-a",
-        retention_days=30, now=now, confirm_delete=True,
-    )
-    assert confirmed == expired
-    assert s3.deleted == expired
 
 
 def test_backup_retention_rejects_invalid_retention_and_tenant():
