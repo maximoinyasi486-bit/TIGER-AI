@@ -215,3 +215,18 @@ create requests cannot race past the configured count limits. Quota exhaustion r
 HTTP 429. Invalid quota configuration makes readiness fail closed. These are tenant
 object-count limits, not measured CPU/GPU/memory reservations; node resource scheduling
 and capacity admission remain separate work.
+
+
+### Compute node inventory API
+
+- `POST /api/v1/nodes` registers a tenant-owned node with hostname and reported CPU,
+  RAM, GPU count and GPU memory.
+- `GET /api/v1/nodes?stale_after_seconds=90` lists only the authenticated tenant's
+  nodes and derives a `stale` status when its last heartbeat exceeds the threshold.
+- `POST /api/v1/nodes/{node_id}/heartbeat` records a heartbeat and returns the node to
+  `online`.
+
+Node registration and heartbeat currently use tenant operator credentials. A production
+node agent must use per-node credentials/mTLS, signed hardware reports, replay protection,
+automated stale-node alerts and safe draining/eviction. Reported hardware values are
+inventory claims, not independently verified measurements or proof of a live GPU host.
