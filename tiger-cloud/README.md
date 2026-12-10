@@ -120,3 +120,13 @@ The restore verifier requires PostgreSQL client tools and the dedicated backup c
 - Run migrations with a dedicated schema-owner credential. The runtime application role must not own tables, be a superuser, or have `BYPASSRLS`. Grant it `SELECT`, `INSERT`, and `UPDATE` on service/deployment tables and only `SELECT`/`INSERT` on audit events; do not grant `DELETE`, `TRUNCATE`, DDL, or trigger-management privileges. The application role is still trusted to set its tenant context correctly; custom PostgreSQL settings are not cryptographically bound to the bearer token, so keep database credentials private and use parameterized SQL.
 - Audit access is tenant-scoped and read-only through the API; PostgreSQL triggers reject row updates/deletes. The runtime DB role should not own the audit table and must not receive truncate/DDL privileges. External immutable retention is not configured.
 - Rate limiting, resource quotas, deployment scheduling/execution, model runtime orchestration, backup/restore drills and production deployment remain incomplete.
+
+## C3 model engine foundation
+
+TIGER CLOUD defines a provider-neutral `ModelRuntime` contract and an OpenAI-compatible adapter for a private llama.cpp server or an Ollama endpoint exposing `/v1/chat/completions`.
+
+Configure `TIGER_CLOUD_MODEL_BASE_URL`, `TIGER_CLOUD_MODEL_ID`, optional secret `TIGER_CLOUD_MODEL_API_KEY`, and bounded `TIGER_CLOUD_MODEL_TIMEOUT_SECONDS` (1–300). The authenticated `GET /api/v1/models/runtime` endpoint reports configuration only; it does not probe or reveal secrets. The authenticated `POST /api/v1/models/infer` endpoint accepts bounded prompts and output tokens, and returns model identity and latency. Missing runtime returns 503; inference failures are redacted.
+
+Model manifests record license, revision, format, quantization, context length, SHA-256, minimum RAM/VRAM, runtime and capabilities. The checksum helper hashes model files incrementally. Model selection filters declared resource requirements and capability. These safeguards do not replace measuring actual memory and throughput.
+
+**C3 is not complete:** no model weights are bundled/downloaded, no inference server is deployed, and no live inference is claimed. The model server must be isolated and its admin interface must not be public. Test a small quantized model on an isolated host before selecting a larger model.
