@@ -1,10 +1,11 @@
 """Repository contracts for durable TIGER CLOUD control-plane state."""
 
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 from tiger_cloud.domain import DeploymentRecord, DeploymentState, ServiceRecord
 
 
+@runtime_checkable
 class CloudRepository(Protocol):
     """Storage boundary consumed by the API; implementations own transaction safety."""
 
