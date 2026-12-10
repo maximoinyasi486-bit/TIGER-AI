@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import JSON, DateTime, ForeignKey, String, create_engine, select, text
+from sqlalchemy import JSON, DateTime, ForeignKey, ForeignKeyConstraint, Integer, String, Text, UniqueConstraint, create_engine, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
@@ -51,6 +51,119 @@ class AuditEventRow(Base):
     aggregate_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     details: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+
+
+class WorkspaceRow(Base):
+    __tablename__ = "cloud_workspaces"
+    __table_args__ = (UniqueConstraint("workspace_id", "tenant_id", name="uq_cloud_workspaces_id_tenant"),)
+
+    workspace_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text)
+    labels: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class TaskRow(Base):
+    __tablename__ = "cloud_tasks"
+    __table_args__ = (
+        UniqueConstraint("task_id", "tenant_id", name="uq_cloud_tasks_id_tenant"),
+        ForeignKeyConstraint(
+            ["workspace_id", "tenant_id"],
+            ["cloud_workspaces.workspace_id", "cloud_workspaces.tenant_id"],
+            ondelete="RESTRICT",
+        ),
+    )
+
+    task_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    workspace_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    task_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="queued")
+    input_data: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    output_data: Mapped[dict | None] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class TaskEventRow(Base):
+    __tablename__ = "cloud_task_events"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["task_id", "tenant_id"],
+            ["cloud_tasks.task_id", "cloud_tasks.tenant_id"],
+            ondelete="RESTRICT",
+        ),
+    )
+
+    event_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    task_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    event_type: Mapped[str] = mapped_column(String(128), nullable=False)
+    payload: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class CheckpointRow(Base):
+    __tablename__ = "cloud_checkpoints"
+    __table_args__ = (
+        UniqueConstraint("task_id", "sequence", name="uq_cloud_checkpoints_task_sequence"),
+        ForeignKeyConstraint(
+            ["task_id", "tenant_id"],
+            ["cloud_tasks.task_id", "cloud_tasks.tenant_id"],
+            ondelete="RESTRICT",
+        ),
+    )
+
+    checkpoint_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    task_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    sequence: Mapped[int] = mapped_column(Integer, nullable=False)
+    state: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ApprovalRow(Base):
+    __tablename__ = "cloud_approvals"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["task_id", "tenant_id"],
+            ["cloud_tasks.task_id", "cloud_tasks.tenant_id"],
+            ondelete="RESTRICT",
+        ),
+    )
+
+    approval_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    task_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    action: Mapped[str] = mapped_column(String(128), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="pending")
+    request_data: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    decided_by: Mapped[str | None] = mapped_column(String(128))
+    decision_note: Mapped[str | None] = mapped_column(String(2048))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ModelRow(Base):
+    __tablename__ = "cloud_models"
+
+    model_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    model_name: Mapped[str] = mapped_column(String(256), nullable=False)
+    provider: Mapped[str] = mapped_column(String(64), nullable=False)
+    revision: Mapped[str | None] = mapped_column(String(128))
+    license: Mapped[str | None] = mapped_column(String(128))
+    model_format: Mapped[str] = mapped_column(String(64), nullable=False, default="unknown")
+    quantization: Mapped[str | None] = mapped_column(String(64))
+    context_length: Mapped[int | None] = mapped_column(Integer)
+    checksum_sha256: Mapped[str | None] = mapped_column(String(64))
+    required_ram_mb: Mapped[int | None] = mapped_column(Integer)
+    required_vram_mb: Mapped[int | None] = mapped_column(Integer)
+    capabilities: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="registered")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
 class SqlAlchemyRepository:
