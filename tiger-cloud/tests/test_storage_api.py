@@ -1,3 +1,4 @@
+import asyncio
 import json
 
 import pytest
@@ -198,3 +199,26 @@ def test_crash_after_object_delete_before_quota_release_is_reconciled(client, mo
     with pytest.raises(FileNotFoundError):
         app_module.object_store.get("tenant-a/delete.bin")
     monkeypatch.setattr(app_module.repository, "release_storage_bytes", original_release)
+
+
+def test_periodic_storage_reconciler_visits_each_configured_tenant_once(monkeypatch):
+    monkeypatch.setenv("TIGER_CLOUD_TENANT_TOKENS", json.dumps({
+        "token-a": "tenant-a",
+        "token-a-secondary": "tenant-a",
+        "token-b": "tenant-b",
+    }))
+    reconciled = []
+
+    def reconcile(tenant_id):
+        reconciled.append(tenant_id)
+        return {"objects_count": 0, "used_bytes": 0}
+
+    async def stop_after_first_cycle(_interval):
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(app_module, "_reconcile_storage_usage_sync", reconcile)
+    monkeypatch.setattr(app_module.asyncio, "sleep", stop_after_first_cycle)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(app_module._storage_reconciler_loop())
+
+    assert reconciled == ["tenant-a", "tenant-b"]
