@@ -79,7 +79,8 @@ class SqlAlchemyRepository:
     def _set_tenant(session, tenant_id: str) -> None:
         # PostgreSQL RLS policies read this transaction-local value. Explicit
         # tenant predicates remain in place as defense in depth and for SQLite.
-        session.execute(text("SELECT set_config('app.tenant_id', :tenant_id, true)"), {"tenant_id": tenant_id})
+        if session.get_bind().dialect.name == "postgresql":
+            session.execute(text("SELECT set_config('app.tenant_id', :tenant_id, true)"), {"tenant_id": tenant_id})
 
     @staticmethod
     def _service(row: ServiceRow) -> ServiceRecord:
