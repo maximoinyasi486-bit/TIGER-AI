@@ -26,6 +26,7 @@ class ModelManifest(BaseModel):
     checksum_sha256: str = Field(min_length=64, max_length=64)
     artifact_size_bytes: int | None = Field(default=None, ge=1)
     required_ram_mb: int = Field(ge=1)
+    required_cpu_cores: int = Field(default=1, ge=1)
     required_vram_mb: int = Field(default=0, ge=0)
     runtime_compatibility: list[str] = Field(min_length=1)
     capabilities: list[str] = Field(min_length=1)
@@ -58,6 +59,7 @@ def select_compatible_model(
     candidates = [
         item for item in manifests
         if item.required_ram_mb <= resources.available_ram_mb
+        and item.required_cpu_cores <= resources.cpu_cores
         and item.required_vram_mb <= resources.available_vram_mb
         and resources.runtime in item.runtime_compatibility
         and (capability is None or capability in item.capabilities)
