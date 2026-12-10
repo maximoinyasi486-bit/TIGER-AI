@@ -11,7 +11,7 @@ TIGER CLOUD is an independently buildable and deployable cloud control plane ins
 - Validated deployment lifecycle: requested → validating → building → deploying → healthy, with failure and rollback paths.
 - Repository protocol with an in-memory development adapter and SQLAlchemy durable adapter.
 - PostgreSQL support through TIGER_CLOUD_DATABASE_URL; SQLite is used for local persistence tests.
-- Alembic migrations for service, deployment and audit-event tables, including tenant ownership columns.
+- Alembic migrations for service, deployment and audit-event tables, including tenant ownership columns and forced PostgreSQL row-level security.
 - Audit events written in the same transaction as service/deployment mutations and exposed through a tenant-scoped read-only API.
 
 ## Run locally
@@ -66,6 +66,7 @@ CI provisions an ephemeral PostgreSQL 16 service, applies Alembic migrations, ru
 - No billable cloud resources are provisioned by CI or this code.
 - Never expose a host Docker socket or execute untrusted code in the control-plane process. Code execution belongs in a separate disposable sandbox.
 - The in-memory adapter is development-only; use PostgreSQL for durable multi-instance operation.
-- Tenant isolation is enforced at the API authentication boundary and repository query/mutation boundary. Database row-level security is not yet enabled; direct database credentials remain privileged.
-- Audit access is tenant-scoped and read-only through the API, but append-only database permissions and external immutable retention are not yet configured.
+- Tenant isolation is enforced at the API authentication boundary, repository query/mutation boundary and PostgreSQL row-level security. The SQL repository sets a transaction-local `app.tenant_id`; requests without this context see no tenant rows.
+- Run migrations with a dedicated schema-owner credential. The runtime application role must not own tables, be a superuser, or have `BYPASSRLS`. Grant it `SELECT`, `INSERT`, and `UPDATE` on service/deployment tables and only `SELECT`/`INSERT` on audit events; do not grant `DELETE`, `TRUNCATE`, DDL, or trigger-management privileges.
+- Audit access is tenant-scoped and read-only through the API; PostgreSQL triggers reject row updates/deletes. The runtime DB role should not own the audit table and must not receive truncate/DDL privileges. External immutable retention is not configured.
 - Rate limiting, resource quotas, deployment scheduling/execution, model runtime orchestration, backup/restore drills and production deployment remain incomplete.
