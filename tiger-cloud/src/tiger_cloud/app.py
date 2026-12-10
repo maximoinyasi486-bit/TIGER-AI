@@ -2,10 +2,12 @@
 
 import os
 import tempfile
+import hashlib
+import secrets
 from pathlib import Path
 from datetime import datetime, timezone
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
@@ -59,6 +61,24 @@ class StoredObjectResponse(BaseModel):
     sha256: str
     size_bytes: int
     content_type: str
+
+
+class NodePublicRecord(BaseModel):
+    tenant_id: str
+    node_id: str
+    hostname: str
+    status: str
+    cpu_cores: int
+    memory_mb: int
+    gpu_count: int
+    gpu_memory_mb: int
+    labels: dict[str, str]
+    registered_at: datetime
+    last_heartbeat: datetime | None
+
+
+class NodeRegistrationResponse(NodePublicRecord):
+    agent_token: str
 
 
 class NodeCreate(BaseModel):
@@ -285,37 +305,48 @@ def delete_object(
 
 @app.post(
     "/api/v1/nodes",
-    response_model=NodeRecord,
+    response_model=NodeRegistrationResponse,
     status_code=status.HTTP_201_CREATED,
     tags=["nodes"],
 )
-def register_node(payload: NodeCreate, tenant_id: str = Depends(require_control_operator)) -> NodeRecord:
+def register_node(payload: NodeCreate, tenant_id: str = Depends(require_control_operator)) -> NodeRegistrationResponse:
     try:
-        return repository.register_node(NodeRecord(**payload.model_dump()), tenant_id)
+        agent_token = secrets.token_urlsafe(32)
+        node = NodeRecord(**payload.model_dump(), agent_token_hash=hashlib.sha256(agent_token.encode("utf-8")).hexdigest())
+        stored = repository.register_node(node, tenant_id)
+        return NodeRegistrationResponse(**stored.model_dump(exclude={"agent_token_hash"}), agent_token=agent_token)
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @app.get(
     "/api/v1/nodes",
-    response_model=list[NodeRecord],
+    response_model=list[NodePublicRecord],
     tags=["nodes"],
 )
 def list_nodes(
     stale_after_seconds: int = Query(default=90, ge=15, le=3600),
     tenant_id: str = Depends(require_control_reader),
-) -> list[NodeRecord]:
-    return repository.list_nodes(tenant_id, stale_after_seconds)
+) -> list[NodePublicRecord]:
+    return [
+        NodePublicRecord(**node.model_dump(exclude={"agent_token_hash"}))
+        for node in repository.list_nodes(tenant_id, stale_after_seconds)
+    ]
 
 
 @app.post(
     "/api/v1/nodes/{node_id}/heartbeat",
-    response_model=NodeRecord,
+    response_model=NodePublicRecord,
     tags=["nodes"],
 )
-def heartbeat_node(node_id: str, tenant_id: str = Depends(require_control_operator)) -> NodeRecord:
+def heartbeat_node(
+    node_id: str,
+    agent_token: str | None = Header(default=None, alias="X-Node-Token"),
+    tenant_id: str = Depends(require_control_operator),
+) -> NodePublicRecord:
     try:
-        return repository.heartbeat_node(node_id, datetime.now(timezone.utc), tenant_id)
+        node = repository.heartbeat_node(node_id, datetime.now(timezone.utc), tenant_id, agent_token)
+        return NodePublicRecord(**node.model_dump(exclude={"agent_token_hash"}))
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
