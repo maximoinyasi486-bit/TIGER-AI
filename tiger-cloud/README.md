@@ -253,3 +253,10 @@ parameter. If the bucket is not configured, these endpoints return HTTP 503. Upl
 size is bounded by `TIGER_CLOUD_MAX_OBJECT_BYTES` (default 50 GiB). Production still
 requires a real bucket, least-privilege IAM/bucket policies, encryption/key management,
 lifecycle/retention, network retry/resume and live durability testing.
+
+
+The backup module also provides `prune_postgres_backups(..., retention_days=...)`.
+It lists only the selected tenant's backup prefix and defaults to a dry run; object
+deletion requires the explicit `confirm_delete=True` flag. The caller must schedule it
+with protected credentials and alert on failures. This is a retention primitive, not
+an installed production scheduler.
