@@ -66,12 +66,11 @@ def api_root() -> dict[str, str]:
     "/api/v1/services",
     response_model=ServiceRecord,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_control_token)],
     tags=["services"],
 )
-def register_service(service: ServiceRecord) -> ServiceRecord:
+def register_service(service: ServiceRecord, tenant_id: str = Depends(require_control_token)) -> ServiceRecord:
     try:
-        return repository.register_service(service)
+        return repository.register_service(service, tenant_id)
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
@@ -82,8 +81,8 @@ def register_service(service: ServiceRecord) -> ServiceRecord:
     dependencies=[Depends(require_control_token)],
     tags=["services"],
 )
-def list_services() -> list[ServiceRecord]:
-    return repository.list_services()
+def list_services(tenant_id: str = Depends(require_control_token)) -> list[ServiceRecord]:
+    return repository.list_services(tenant_id)
 
 
 @app.put(
@@ -92,12 +91,12 @@ def list_services() -> list[ServiceRecord]:
     dependencies=[Depends(require_control_token)],
     tags=["services"],
 )
-def update_service(service_id: str, payload: ServiceUpdate) -> ServiceRecord:
+def update_service(service_id: str, payload: ServiceUpdate, tenant_id: str = Depends(require_control_token)) -> ServiceRecord:
     try:
-        current = next((item for item in repository.list_services() if item.service_id == service_id), None)
+        current = next((item for item in repository.list_services(tenant_id) if item.service_id == service_id), None)
         if current is None:
             raise KeyError("service not found")
-        return repository.update_service(service_id, current.model_copy(update=payload.model_dump()))
+        return repository.update_service(service_id, current.model_copy(update=payload.model_dump()), tenant_id)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
@@ -110,9 +109,9 @@ def update_service(service_id: str, payload: ServiceUpdate) -> ServiceRecord:
     dependencies=[Depends(require_control_token)],
     tags=["services"],
 )
-def heartbeat_service(service_id: str) -> ServiceRecord:
+def heartbeat_service(service_id: str, tenant_id: str = Depends(require_control_token)) -> ServiceRecord:
     try:
-        return repository.heartbeat_service(service_id, datetime.now(timezone.utc))
+        return repository.heartbeat_service(service_id, datetime.now(timezone.utc), tenant_id)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -123,9 +122,9 @@ def heartbeat_service(service_id: str) -> ServiceRecord:
     dependencies=[Depends(require_control_token)],
     tags=["services"],
 )
-def retire_service(service_id: str) -> ServiceRecord:
+def retire_service(service_id: str, tenant_id: str = Depends(require_control_token)) -> ServiceRecord:
     try:
-        return repository.retire_service(service_id)
+        return repository.retire_service(service_id, tenant_id)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -137,10 +136,10 @@ def retire_service(service_id: str) -> ServiceRecord:
     dependencies=[Depends(require_control_token)],
     tags=["deployments"],
 )
-def create_deployment(payload: DeploymentCreate) -> DeploymentRecord:
+def create_deployment(payload: DeploymentCreate, tenant_id: str = Depends(require_control_token)) -> DeploymentRecord:
     deployment = DeploymentRecord(**payload.model_dump())
     try:
-        return repository.create_deployment(deployment)
+        return repository.create_deployment(deployment, tenant_id)
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except KeyError as exc:
@@ -153,9 +152,9 @@ def create_deployment(payload: DeploymentCreate) -> DeploymentRecord:
     dependencies=[Depends(require_control_token)],
     tags=["deployments"],
 )
-def transition_deployment(deployment_id: str, payload: DeploymentTransition) -> DeploymentRecord:
+def transition_deployment(deployment_id: str, payload: DeploymentTransition, tenant_id: str = Depends(require_control_token)) -> DeploymentRecord:
     try:
-        return repository.transition(deployment_id, payload.state)
+        return repository.transition(deployment_id, payload.state, tenant_id)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except InvalidTransition as exc:
@@ -168,5 +167,5 @@ def transition_deployment(deployment_id: str, payload: DeploymentTransition) -> 
     dependencies=[Depends(require_control_token)],
     tags=["audit"],
 )
-def list_audit_events(limit: int = Query(default=100, ge=1, le=500)) -> list[AuditEventRecord]:
-    return repository.list_audit_events(limit=limit)
+def list_audit_events(limit: int = Query(default=100, ge=1, le=500), tenant_id: str = Depends(require_control_token)) -> list[AuditEventRecord]:
+    return repository.list_audit_events(limit=limit, tenant_id=tenant_id)
