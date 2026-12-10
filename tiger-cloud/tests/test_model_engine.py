@@ -201,3 +201,41 @@ def test_model_artifact_store_enforces_download_size_and_disk_quota(tmp_path, mo
             model_id="quota", url="https://models.example.org/file",
             expected_sha256=hashlib.sha256(b"x" * 20).hexdigest(),
         )
+
+
+def test_streaming_runtime_yields_text_deltas_and_closes_upstream_on_cancel():
+    from tiger_cloud.model_engine import OpenAICompatibleRuntime
+
+    class TrackingStream(httpx.SyncByteStream):
+        def __init__(self):
+            self.closed = False
+
+        def __iter__(self):
+            yield b'data: {"choices":[{"delta":{"content":"first"}}]}\\n\\n'
+            yield b'data: {"choices":[{"delta":{"content":"second"}}]}\\n\\n'
+
+        def close(self):
+            self.closed = True
+
+    stream = TrackingStream()
+    client = httpx.Client(transport=httpx.MockTransport(
+        lambda request: httpx.Response(200, stream=stream)
+    ))
+    runtime = OpenAICompatibleRuntime(
+        base_url="http://model.internal", model_id="qwen", client=client,
+    )
+    generator = runtime.generate_stream(InferenceRequest(prompt="stream this"))
+    assert next(generator) == "first"
+    generator.close()
+    assert stream.closed is True
+
+
+def test_streaming_runtime_redacts_upstream_http_errors():
+    client = httpx.Client(transport=httpx.MockTransport(
+        lambda request: httpx.Response(502, text="sensitive internal detail")
+    ))
+    runtime = OpenAICompatibleRuntime(
+        base_url="http://model.internal", model_id="qwen", client=client,
+    )
+    with pytest.raises(ModelRuntimeError, match="Model streaming failed"):
+        list(runtime.generate_stream(InferenceRequest(prompt="hello")))
