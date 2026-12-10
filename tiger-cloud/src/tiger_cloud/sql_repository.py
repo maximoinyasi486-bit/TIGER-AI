@@ -220,16 +220,16 @@ class SqlAlchemyRepository:
             with self._tenant_transaction(tenant_id) as session:
                 if self.engine.dialect.name == "postgresql":
                     session.execute(text("SELECT pg_advisory_xact_lock(hashtext(:tenant_id))"), {"tenant_id": tenant_id})
+                deployment = deployment.model_copy(update={"tenant_id": tenant_id})
+                service = session.scalar(select(ServiceRow).where(ServiceRow.service_id == deployment.service_id, ServiceRow.tenant_id == tenant_id))
+                if service is None or service.status == "retired":
+                    raise KeyError("active service not found")
                 total_count = session.scalar(select(func.count()).select_from(DeploymentRow).where(DeploymentRow.tenant_id == tenant_id)) or 0
                 active_count = session.scalar(select(func.count()).select_from(DeploymentRow).where(
                     DeploymentRow.tenant_id == tenant_id,
                     DeploymentRow.state.notin_([DeploymentState.FAILED.value, DeploymentState.ROLLED_BACK.value]),
                 )) or 0
                 check_deployment_quota(tenant_id, total_count, active_count)
-                deployment = deployment.model_copy(update={"tenant_id": tenant_id})
-                service = session.scalar(select(ServiceRow).where(ServiceRow.service_id == deployment.service_id, ServiceRow.tenant_id == tenant_id))
-                if service is None or service.status == "retired":
-                    raise KeyError("active service not found")
                 session.add(DeploymentRow(**deployment.model_dump(mode="json")))
                 self._append_audit(
                     session,
