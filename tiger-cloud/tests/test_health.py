@@ -30,3 +30,10 @@ def test_readiness_reports_ready_when_repository_and_auth_are_configured(monkeyp
     response = client.get("/ready")
     assert response.status_code == 200
     assert response.json()["status"] == "ready"
+
+
+def test_readiness_rejects_invalid_tenant_token_configuration(monkeypatch):
+    monkeypatch.delenv("TIGER_CLOUD_API_TOKEN", raising=False)
+    monkeypatch.setenv("TIGER_CLOUD_TENANT_TOKENS", "invalid-json")
+    response = client.get("/ready")
+    assert response.status_code == 503
