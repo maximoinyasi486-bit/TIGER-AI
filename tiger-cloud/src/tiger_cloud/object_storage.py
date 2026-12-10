@@ -64,10 +64,12 @@ class S3ObjectStore:
             raise ValueError("bucket is required")
         if client is None:
             import boto3
+            from botocore.config import Config
             client = boto3.client(
                 "s3", endpoint_url=endpoint_url, region_name=region_name,
                 aws_access_key_id=access_key_id,
                 aws_secret_access_key=secret_access_key,
+                config=Config(s3={"addressing_style": "path"}),
             )
         self.client = client
         self.bucket = bucket
