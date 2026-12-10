@@ -74,3 +74,35 @@ def test_runtime_redacts_http_error_body_and_credentials():
 def test_runtime_rejects_non_http_url():
     with pytest.raises(ValueError):
         OpenAICompatibleRuntime(base_url="file:///tmp", model_id="qwen")
+
+
+def test_runtime_health_probe_uses_authenticated_models_endpoint():
+    def handler(request):
+        assert request.method == "GET"
+        assert request.url.path == "/v1/models"
+        assert request.headers["authorization"] == "Bearer health-secret"
+        return httpx.Response(200, json={"data": []})
+
+    runtime = OpenAICompatibleRuntime(
+        base_url="http://model.internal", model_id="qwen",
+        api_key="health-secret",
+        client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+    assert runtime.check_health() is True
+
+
+def test_runtime_health_probe_returns_false_without_leaking_provider_error():
+    def handler(request):
+        return httpx.Response(503, text="internal host details and secret")
+    runtime = OpenAICompatibleRuntime(
+        base_url="http://model.internal", model_id="qwen",
+        client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+    assert runtime.check_health() is False
+
+
+def test_inference_request_enforces_prompt_and_token_bounds():
+    with pytest.raises(ValueError):
+        InferenceRequest(prompt="")
+    with pytest.raises(ValueError):
+        InferenceRequest(prompt="hello", max_tokens=5000)
