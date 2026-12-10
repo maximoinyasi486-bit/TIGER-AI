@@ -305,3 +305,12 @@ class SQLiteTaskStore:
   with self._connect() as c:
    cur=c.execute("DELETE FROM project_memory WHERE owner_user_id=? AND workspace_id=?",(str(uid),str(wid)))
    return cur.rowcount
+
+
+class PostgresTaskStore(SQLiteTaskStore):
+ """PostgreSQL runtime implementation of the task/account store interface."""
+
+ def __init__(self, database_url: str):
+  if not database_url.startswith(("postgres://", "postgresql://", "postgresql+psycopg://")):
+   raise ValueError("PostgresTaskStore requires a PostgreSQL connection URL")
+  super().__init__(database_url)
