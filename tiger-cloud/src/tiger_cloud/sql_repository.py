@@ -134,6 +134,32 @@ class SqlAlchemyRepository:
             raise ValueError("service already exists") from exc
         return service
 
+    def update_service(self, service_id: str, service: ServiceRecord) -> ServiceRecord:
+        with self.sessions.begin() as session:
+            row = session.get(ServiceRow, service_id)
+            if row is None:
+                raise KeyError("service not found")
+            if row.status == "retired":
+                raise ValueError("retired service cannot be updated")
+            row.name = service.name
+            row.endpoint = service.endpoint
+            row.labels = service.labels
+            event = AuditEventRecord(event_type="service.updated", aggregate_type="service", aggregate_id=service_id, details={"name": service.name})
+            self._append_audit(session, event)
+            session.flush()
+            return self._service(row)
+
+    def retire_service(self, service_id: str) -> ServiceRecord:
+        with self.sessions.begin() as session:
+            row = session.get(ServiceRow, service_id)
+            if row is None:
+                raise KeyError("service not found")
+            if row.status != "retired":
+                row.status = "retired"
+                self._append_audit(session, AuditEventRecord(event_type="service.retired", aggregate_type="service", aggregate_id=service_id))
+            session.flush()
+            return self._service(row)
+
     def list_services(self) -> list[ServiceRecord]:
         with self.sessions() as session:
             rows = session.scalars(select(ServiceRow).order_by(ServiceRow.service_id)).all()
@@ -142,8 +168,9 @@ class SqlAlchemyRepository:
     def create_deployment(self, deployment: DeploymentRecord) -> DeploymentRecord:
         try:
             with self.sessions.begin() as session:
-                if session.get(ServiceRow, deployment.service_id) is None:
-                    raise KeyError("service not found")
+                service = session.get(ServiceRow, deployment.service_id)
+                if service is None or service.status == "retired":
+                    raise KeyError("active service not found")
                 session.add(DeploymentRow(**deployment.model_dump(mode="json")))
                 self._append_audit(
                     session,
