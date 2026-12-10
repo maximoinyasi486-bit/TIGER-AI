@@ -1,3 +1,13 @@
+---
+title: TIGER AI
+emoji: 🐅
+colorFrom: blue
+colorTo: indigo
+sdk: docker
+app_port: 8000
+pinned: false
+---
+
 # TIGER AI
 
 **TIGER AI** is an ambitious autonomous-agent platform designed to combine the general task execution of **Manus** with the software engineering workflow of **Codex**.
