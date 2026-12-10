@@ -196,6 +196,33 @@ def test_deployment_job_queue_is_tenant_scoped_and_fenced_by_lease(repository):
     assert completed.lease_owner is None
 
 
+def test_expired_final_attempt_becomes_terminal_failed(repository):
+    from datetime import datetime, timedelta, timezone
+
+    now = datetime.now(timezone.utc)
+    repository.register_service(ServiceRecord(service_id="svc-expired", tenant_id="tenant-a", name="worker"))
+    repository.create_deployment(DeploymentRecord(
+        deployment_id="dep-expired", tenant_id="tenant-a", service_id="svc-expired",
+    ))
+    repository.enqueue_deployment_job(
+        tenant_id="tenant-a", deployment_id="dep-expired", job_id="job-expired",
+        now=now, max_attempts=1,
+    )
+    claimed = repository.claim_next_deployment_job(
+        tenant_id="tenant-a", worker_id="worker-a", now=now, lease_seconds=10,
+    )
+    assert claimed.state.value == "running"
+
+    assert repository.claim_next_deployment_job(
+        tenant_id="tenant-a", worker_id="worker-b",
+        now=now + timedelta(seconds=11), lease_seconds=10,
+    ) is None
+    terminal = repository.list_deployment_jobs(tenant_id="tenant-a")[0]
+    assert terminal.state.value == "failed"
+    assert terminal.lease_owner is None
+    assert terminal.result == {"error": "worker_lease_expired", "retry_exhausted": True}
+
+
 def test_deployment_job_failure_requeues_then_exhausts_attempts(repository):
     from datetime import datetime, timedelta, timezone
 
