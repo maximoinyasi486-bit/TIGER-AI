@@ -16,6 +16,7 @@ class DeploymentState(StrEnum):
 
 
 class ServiceRecord(BaseModel):
+    tenant_id: str = Field(default="default", min_length=1, max_length=128)
     service_id: str = Field(min_length=1, max_length=128)
     name: str = Field(min_length=1, max_length=128)
     endpoint: str | None = None
@@ -25,6 +26,7 @@ class ServiceRecord(BaseModel):
 
 
 class DeploymentRecord(BaseModel):
+    tenant_id: str = Field(default="default", min_length=1, max_length=128)
     deployment_id: str = Field(min_length=1, max_length=128)
     service_id: str = Field(min_length=1, max_length=128)
     state: DeploymentState = DeploymentState.REQUESTED
@@ -38,6 +40,7 @@ from uuid import uuid4
 
 
 class AuditEventRecord(BaseModel):
+    tenant_id: str = Field(default="default", min_length=1, max_length=128)
     event_id: str = Field(default_factory=lambda: str(uuid4()), min_length=1, max_length=64)
     event_type: str = Field(min_length=1, max_length=128)
     aggregate_type: str = Field(min_length=1, max_length=64)
