@@ -1,0 +1,53 @@
+{
+  "schema_version": "1.0.0",
+  "project": "TIGER-AI",
+  "initiative": "TIGER CLOUD",
+  "updated_at": "2026-12-10",
+  "branch": "roadmap/tiger-cloud-foundation",
+  "base_branch": "feature/backend-ollama-deployment",
+  "main_protected": true,
+  "status": "roadmap_initialized",
+  "current_phase": "C0",
+  "completed_in_this_branch": [
+    "Created isolated roadmap/tiger-cloud-foundation branch",
+    "Added self-hosted TIGER CLOUD architecture and phases C0-C8 to DEVELOPMENT_ROADMAP.md",
+    "Recorded free-tier-first and no-unapproved-billing policy",
+    "Recorded PostgreSQL portability and optional Supabase integration"
+  ],
+  "not_claimed_complete": [
+    "Cloud control plane implementation",
+    "PostgreSQL production adapter and migrations",
+    "Self-hosted model runtime deployment",
+    "Live model inference",
+    "Production cloud deployment",
+    "Sandboxed Codex execution in a live cloud environment"
+  ],
+  "blockers": [
+    "No verified free cloud host with sufficient RAM/VRAM for a large model",
+    "No Hugging Face account/Space provisioning connection confirmed",
+    "Existing inference provider previously returned HTTP 402; no successful live inference is established",
+    "Persistent production database migration and backup/restore tests are still required"
+  ],
+  "next_actions": [
+    "Add and synchronize machine-readable TIGER CLOUD capability inventory",
+    "Inspect current SQLite store and backend repository boundaries",
+    "Design PostgreSQL adapter and migrations with integration tests",
+    "Open draft PR and inspect CI evidence",
+    "Only after database foundations, implement self-hosted model runtime and measure actual hardware"
+  ],
+  "safety_policy": {
+    "no_direct_main_push": true,
+    "no_auto_merge": true,
+    "no_paid_resource_without_explicit_approval": true,
+    "no_secret_in_source": true,
+    "no_public_docker_socket": true,
+    "no_untrusted_host_execution": true,
+    "live_inference_requires_smoke_test": true
+  },
+  "evidence": {
+    "roadmap_commit": "e2baf8fa0002a6f1749f421ac9469c31c4912f81",
+    "progress_commit": "78e928d30ca041d8390594d19487f5feacad901d",
+    "tests": "not_run_documentation_only",
+    "deployment": "not_performed"
+  }
+}
