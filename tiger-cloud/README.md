@@ -58,6 +58,10 @@ Re-run the role provisioning script after applying migrations that add new table
 
 Configure tenant credentials as a JSON object mapping high-entropy bearer tokens to tenant IDs using the secret environment variable TIGER_CLOUD_TENANT_TOKENS. Never commit real tokens. Tenant identity is derived exclusively from the bearer token; caller-supplied tenant fields are ignored by API create operations.
 
+## Deployment isolation status
+
+The deployment queue has a supervised worker execution contract with bounded leases. The worker remains disabled as a standalone process until a reviewed isolated executor is available. The sandbox policy and mandatory runtime acceptance gates are documented in [TIGER CLOUD build sandbox contract](../TIGER_CLOUD_BUILD_SANDBOX.md). No arbitrary repository code is executed by the API process.
+
 ## Web control center
 
 A responsive TIGER CLOUD dashboard is served at `/dashboard` by the same FastAPI application. It includes a collapsible three-line navigation menu, grouped sections for Overview, AI Models, GPU & Servers, Deployments & Jobs, Storage, Monitoring, Tenants & Security, and Settings.
