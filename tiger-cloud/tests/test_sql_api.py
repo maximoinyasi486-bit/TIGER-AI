@@ -148,3 +148,37 @@ def test_sql_repository_enforces_tenant_service_and_deployment_quotas(monkeypatc
         assert client.post("/api/v1/deployments", json={"deployment_id": "sql-quota-d2", "service_id": "sql-quota-svc"}, headers=auth).status_code == 429
     finally:
         repository.close()
+
+
+def test_sql_node_inventory_persists_and_is_tenant_scoped(monkeypatch, tmp_path):
+    import json
+    repository = SqlAlchemyRepository(f"sqlite:///{tmp_path / 'nodes.db'}", create_schema=True)
+    monkeypatch.setattr(app_module, "repository", repository)
+    monkeypatch.setenv("TIGER_CLOUD_TENANT_TOKENS", json.dumps({
+        "tenant-node-a": "node-sql-a", "tenant-node-b": "node-sql-b",
+    }))
+    client = TestClient(app_module.app)
+    auth_a = {"Authorization": "Bearer node-sql-a"}
+    auth_b = {"Authorization": "Bearer node-sql-b"}
+    try:
+        created = client.post("/api/v1/nodes", json={
+            "node_id": "sql-gpu-01", "hostname": "gpu-01",
+            "cpu_cores": 32, "memory_mb": 131072,
+            "gpu_count": 1, "gpu_memory_mb": 49152,
+        }, headers=auth_a)
+        assert created.status_code == 201
+        assert created.json()["tenant_id"] == "tenant-node-a"
+        assert client.get("/api/v1/nodes", headers=auth_b).json() == []
+        repository.close()
+        reopened = SqlAlchemyRepository(f"sqlite:///{tmp_path / 'nodes.db'}")
+        monkeypatch.setattr(app_module, "repository", reopened)
+        assert client.get("/api/v1/nodes", headers=auth_a).json()[0]["node_id"] == "sql-gpu-01"
+        heartbeat = client.post("/api/v1/nodes/sql-gpu-01/heartbeat", headers=auth_a)
+        assert heartbeat.status_code == 200
+        assert heartbeat.json()["status"] == "online"
+        reopened.close()
+    finally:
+        try:
+            repository.close()
+        except Exception:
+            pass
