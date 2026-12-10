@@ -592,3 +592,11 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Added deterministic tests for streamed deltas, cancellation cleanup, safe stream errors, SSE authentication, aggregate cache quotas and malformed download URLs.
 - [ ] CI for this latest streaming/cache increment is running on [48491204588](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48491204588) and [48491212896](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48491212896); verify before marking the latest commit green.
 - [ ] Live model deployment, measured resource telemetry, coding evaluation and real inference smoke test remain open.
+
+
+### C3 resource-aware model selection — 2026-12-10
+- [x] Added cgroup-aware host telemetry for effective CPU quota, RAM limit/availability and disk free space; GPU/VRAM is explicitly reported as unknown when no verified GPU probe exists.
+- [x] Added a model-selection helper that uses measured available RAM and only uses VRAM when actually detected; unknown VRAM is treated as zero rather than guessed.
+- [x] Added regression tests for cgroup v2 CPU/RAM limits, disk availability, unknown GPU handling and model selection under measured capacity.
+- [ ] Validation of the latest C3 code commit [f99a008b281143b9566a455a89e8d131163a69f0](https://github.com/maximoinyasi486-bit/TIGER-AI/commit/f99a008b281143b9566a455a89e8d131163a69f0) is running in [48491500588](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48491500588). Do not mark it green before the run completes.
+- [ ] A fixed small coding evaluation set and live inference on a controlled host remain open.
