@@ -37,6 +37,7 @@ jobs:
           --health-retries 5
     env:
       TIGER_CLOUD_TEST_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/tiger_cloud_test
+      TIGER_CLOUD_APP_TEST_DATABASE_URL: postgresql+psycopg://tiger_cloud_app:ci-test-password@localhost:5432/tiger_cloud_test
     defaults:
       run:
         working-directory: tiger-cloud
@@ -55,6 +56,15 @@ jobs:
         env:
           TIGER_CLOUD_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/tiger_cloud_test
         run: alembic upgrade head
+      - name: Provision least-privilege PostgreSQL runtime role
+        env:
+          PGHOST: localhost
+          PGPORT: "5432"
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: tiger_cloud_test
+          TIGER_CLOUD_APP_DB_PASSWORD: ci-test-password
+        run: psql --no-psqlrc --file scripts/provision_postgres_roles.sql
       - name: Run TIGER CLOUD tests
         run: pytest
       - name: Install PostgreSQL client tools
