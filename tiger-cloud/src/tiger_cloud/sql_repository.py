@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 from datetime import datetime
+import hashlib
 
 from sqlalchemy import JSON, DateTime, ForeignKey, ForeignKeyConstraint, Integer, String, Text, UniqueConstraint, create_engine, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
-from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, ServiceRecord
+from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, ModelRegistryRecord, ServiceRecord
 from tiger_cloud.registry import InvalidTransition
 
 
@@ -319,6 +320,57 @@ class SqlAlchemyRepository:
             ))
             session.flush()
             return self._deployment(row)
+
+    @staticmethod
+    def _model_storage_id(model_id: str, tenant_id: str) -> str:
+        return hashlib.sha256((tenant_id + "\\0" + model_id).encode("utf-8")).hexdigest()
+
+    @staticmethod
+    def _model_record(row: ModelRow) -> ModelRegistryRecord:
+        return ModelRegistryRecord(
+            model_id=row.model_name.split("::", 1)[-1],
+            tenant_id=row.tenant_id,
+            model_name=row.model_name.split("::", 1)[0],
+            provider=row.provider, revision=row.revision, license=row.license,
+            model_format=row.model_format, quantization=row.quantization,
+            context_length=row.context_length, checksum_sha256=row.checksum_sha256,
+            required_ram_mb=row.required_ram_mb, required_vram_mb=row.required_vram_mb,
+            capabilities=row.capabilities, status=row.status, created_at=row.created_at,
+        )
+
+    def register_model(self, model: ModelRegistryRecord) -> ModelRegistryRecord:
+        storage_id = self._model_storage_id(model.model_id, model.tenant_id)
+        stored = model.model_copy(update={"model_name": model.model_name + "::" + model.model_id})
+        values = stored.model_dump()
+        values["model_id"] = storage_id
+        try:
+            with self.sessions.begin() as session:
+                self._set_tenant(session, model.tenant_id)
+                existing = session.get(ModelRow, storage_id)
+                if existing is not None:
+                    raise ValueError("model already registered")
+                session.add(ModelRow(**values))
+                session.flush()
+        except IntegrityError as exc:
+            raise ValueError("model already registered") from exc
+        return model
+
+    def get_model(self, model_id: str, tenant_id: str = "default") -> ModelRegistryRecord | None:
+        storage_id = self._model_storage_id(model_id, tenant_id)
+        with self.sessions() as session:
+            self._set_tenant(session, tenant_id)
+            row = session.scalar(select(ModelRow).where(
+                ModelRow.model_id == storage_id, ModelRow.tenant_id == tenant_id
+            ))
+            return self._model_record(row) if row else None
+
+    def list_models(self, tenant_id: str = "default") -> list[ModelRegistryRecord]:
+        with self.sessions() as session:
+            self._set_tenant(session, tenant_id)
+            rows = session.scalars(select(ModelRow).where(
+                ModelRow.tenant_id == tenant_id
+            ).order_by(ModelRow.model_id)).all()
+            return [self._model_record(row) for row in rows]
 
     def close(self) -> None:
         self.engine.dispose()
