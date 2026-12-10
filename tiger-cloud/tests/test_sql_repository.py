@@ -20,7 +20,7 @@ def test_service_and_deployment_survive_repository_restart(repository, tmp_path)
     reopened = SqlAlchemyRepository(f"sqlite:///{tmp_path / 'cloud.db'}")
     try:
         assert reopened.list_services()[0].labels == {"tier": "control"}
-        assert reopened.get_deployment("d-1").revision == "abc"
+        assert reopened.get_deployment("d-1").revision == "abc"\n        assert [event.event_type for event in reopened.list_audit_events()] == ["deployment.created", "service.registered"]
     finally:
         reopened.close()
 
