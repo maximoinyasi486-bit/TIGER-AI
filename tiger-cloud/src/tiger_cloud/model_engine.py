@@ -331,3 +331,80 @@ class ModelArtifactStore:
             return False
         target.unlink()
         return True
+
+
+class HostResources(BaseModel):
+    cpu_count: int = Field(ge=1)
+    ram_total_mb: int = Field(ge=1)
+    ram_available_mb: int = Field(ge=0)
+    disk_free_mb: int = Field(ge=0)
+    vram_total_mb: int | None = Field(default=None, ge=0)
+    vram_available_mb: int | None = Field(default=None, ge=0)
+    gpu_detected: bool = False
+
+
+def collect_host_resources(
+    storage_path: str, *, proc_meminfo: str = "/proc/meminfo",
+    cgroup_root: str = "/sys/fs/cgroup",
+) -> HostResources:
+    """Collect conservative host/container resources without assuming GPU availability."""
+    import math
+
+    memory = {}
+    try:
+        with open(proc_meminfo, encoding="ascii") as source:
+            for line in source:
+                name, separator, value = line.partition(":")
+                if separator and name in {"MemTotal", "MemAvailable"}:
+                    memory[name] = int(value.strip().split()[0]) // 1024
+    except (OSError, ValueError, IndexError):
+        memory = {}
+
+    total = memory.get("MemTotal")
+    available = memory.get("MemAvailable")
+    try:
+        with open(os.path.join(cgroup_root, "memory.max"), encoding="ascii") as source:
+            limit_text = source.read().strip()
+        with open(os.path.join(cgroup_root, "memory.current"), encoding="ascii") as source:
+            used_text = source.read().strip()
+        if limit_text != "max":
+            limit_mb = int(limit_text) // (1024 * 1024)
+            used_mb = int(used_text) // (1024 * 1024)
+            if limit_mb > 0:
+                total = min(total, limit_mb) if total is not None else limit_mb
+                remaining = max(0, limit_mb - used_mb)
+                available = min(available, remaining) if available is not None else remaining
+    except (OSError, ValueError):
+        pass
+
+    if total is None or available is None:
+        try:
+            page_size = os.sysconf("SC_PAGE_SIZE")
+            pages = os.sysconf("SC_PHYS_PAGES")
+            available_pages = os.sysconf("SC_AVPHYS_PAGES")
+            fallback_total = (page_size * pages) // (1024 * 1024)
+            fallback_available = (page_size * available_pages) // (1024 * 1024)
+            total = total if total is not None else fallback_total
+            available = available if available is not None else fallback_available
+        except (ValueError, OSError, AttributeError):
+            total = total or 1
+            available = available or 0
+
+    cpu_count = os.cpu_count() or 1
+    try:
+        with open(os.path.join(cgroup_root, "cpu.max"), encoding="ascii") as source:
+            quota_text, period_text = source.read().strip().split()
+        if quota_text != "max":
+            quota, period = int(quota_text), int(period_text)
+            if quota > 0 and period > 0:
+                cpu_count = min(cpu_count, max(1, math.ceil(quota / period)))
+    except (OSError, ValueError):
+        pass
+
+    disk_free = shutil.disk_usage(storage_path).free // (1024 * 1024)
+    return HostResources(
+        cpu_count=max(1, cpu_count), ram_total_mb=max(1, total),
+        ram_available_mb=max(0, min(available, total)),
+        disk_free_mb=max(0, disk_free),
+        vram_total_mb=None, vram_available_mb=None, gpu_detected=False,
+    )
