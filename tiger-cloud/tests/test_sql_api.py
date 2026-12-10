@@ -28,3 +28,25 @@ def test_api_uses_configured_durable_repository(monkeypatch, tmp_path):
         assert client.get("/api/v1/audit-events", headers=other).json() == []
     finally:
         repository.close()
+
+
+def test_sql_api_lists_deployments_with_tenant_scope(monkeypatch, tmp_path):
+    repository = SqlAlchemyRepository(f"sqlite:///{tmp_path / 'deployments.db'}", create_schema=True)
+    monkeypatch.setattr(app_module, "repository", repository)
+    monkeypatch.setenv("TIGER_CLOUD_TENANT_TOKENS", json.dumps({
+        "tenant-a-token": "tenant-a", "tenant-b-token": "tenant-b",
+    }))
+    client = TestClient(app_module.app)
+    try:
+        headers_a = {"Authorization": "Bearer tenant-a-token"}
+        headers_b = {"Authorization": "Bearer tenant-b-token"}
+        assert client.post("/api/v1/services", json={"service_id": "svc", "name": "Service"}, headers=headers_a).status_code == 201
+        assert client.post("/api/v1/deployments", json={"deployment_id": "deploy-a", "service_id": "svc"}, headers=headers_a).status_code == 201
+        own = client.get("/api/v1/deployments", headers=headers_a)
+        other = client.get("/api/v1/deployments", headers=headers_b)
+        assert own.status_code == 200
+        assert [item["deployment_id"] for item in own.json()] == ["deploy-a"]
+        assert other.status_code == 200
+        assert other.json() == []
+    finally:
+        repository.close()
