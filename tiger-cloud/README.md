@@ -82,6 +82,18 @@ pytest
 
 CI provisions an ephemeral PostgreSQL 16 service, applies Alembic migrations, creates the restricted runtime and separate backup roles, runs SQLite/PostgreSQL security tests, creates a custom-format backup, restores it into a disposable database, validates the restored schema, and builds the independent Docker image. Latest verified run: 24 tests passed; backup/restore and Docker build passed.
 
+## Tenant data schema and object storage
+
+The PostgreSQL schema includes tenant-scoped users (external identity subjects; no local passwords), workspaces, tasks, immutable task events, immutable checkpoints, approvals, model registry metadata, services, deployments and audit events. Task/workspace relationships use composite tenant foreign keys, and tenant-owned tables use forced PostgreSQL row-level security.
+
+Object artifacts use the ObjectStore protocol in `tiger_cloud.object_store`:
+
+- Local adapter: private filesystem directories and atomic file writes; development/tests only.
+- S3-compatible adapter: install `pip install '.[s3]'`, then configure `TIGER_CLOUD_OBJECT_STORE=s3`, `TIGER_CLOUD_S3_BUCKET`, and optional endpoint/region. Credentials use the standard boto3 provider chain or workload identity, never source code.
+- Factory: `object_store_from_env()` builds the configured adapter.
+
+The object-store adapter is implemented and tested as an infrastructure boundary; task/model HTTP upload endpoints and end-to-end artifact workflows are not yet wired to it.
+
 ## PostgreSQL backup and restore verification
 
 The backup utility creates a PostgreSQL custom-format dump, verifies that the dump catalogue can be read, writes it atomically with owner-only file permissions, and applies the configured retention period. Credentials are parsed from TIGER_CLOUD_BACKUP_DATABASE_URL and passed to PostgreSQL client tools through environment variables rather than command-line arguments. The dedicated backup role has CREATEDB and BYPASSRLS (but not superuser) so it can read every tenant's rows and create a disposable restore database; keep it separate from the API role.
