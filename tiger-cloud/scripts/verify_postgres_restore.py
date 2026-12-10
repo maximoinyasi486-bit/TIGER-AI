@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -31,11 +32,30 @@ def verify_restore(backup_path: Path) -> None:
         created = True
         restore_env = env.copy()
         restore_env["PGDATABASE"] = database_name
-        subprocess.run(
-            ["pg_restore", "--exit-on-error", "--no-owner", "--no-acl", "--dbname", database_name, str(backup_path)],
-            env=restore_env,
-            check=True,
-        )
+        restore_sql = backup_path.with_name(f".{backup_path.name}.{database_name}.restore.sql")
+        try:
+            subprocess.run(
+                ["pg_restore", "--no-owner", "--no-acl", "--file", str(restore_sql), str(backup_path)],
+                env=restore_env,
+                check=True,
+            )
+            # Newer PostgreSQL clients emit a session setting unsupported by older
+            # servers. It has no bearing on dump contents or restore correctness.
+            sql_text = restore_sql.read_text(encoding="utf-8")
+            sql_text = re.sub(
+                r"(?im)^\\s*SET\\s+transaction_timeout\\s*=\\s*0\\s*;\\s*$\\n?",
+                "",
+                sql_text,
+            )
+            restore_sql.write_text(sql_text, encoding="utf-8")
+            subprocess.run(
+                ["psql", "--no-psqlrc", "--set=ON_ERROR_STOP=1", "--dbname", database_name,
+                 "--file", str(restore_sql)],
+                env=restore_env,
+                check=True,
+            )
+        finally:
+            restore_sql.unlink(missing_ok=True)
         revision = subprocess.run(
             ["psql", "--no-psqlrc", "--tuples-only", "--no-align", "--dbname", database_name,
              "-c", "SELECT version_num FROM alembic_version"],
