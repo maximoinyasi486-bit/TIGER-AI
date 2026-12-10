@@ -605,3 +605,17 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Follow-up push validation [run 48498063120](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48498063120) completed **success** after cache directory permission hardening.
 - [x] PostgreSQL migrations, runtime role provisioning, all TIGER CLOUD tests, backup/restore verification and Docker build passed.
 - [ ] C3 live-model exit gate remains open: no controlled inference host or real model artifact has been provisioned, and no live coding smoke test has been run.
+
+
+## TIGER CLOUD C3 model registry and isolation — 2026-12-10
+
+- [x] Implemented strict allowlisted HTTPS model download, redirect checks, bounded streaming, SHA-256 verification and tenant-scoped cache integration.
+- [x] Added authenticated runtime readiness/capability probes and redacted upstream failures.
+- [x] Added tenant-scoped model registry API and durable SQL persistence; public model IDs are unique within each tenant.
+- [x] Generate/stream endpoints reject models not owned by the authenticated tenant, reject undeclared capabilities, map public IDs to private runtime names, and fail closed if the model is not actually loaded.
+- [x] Probe output hides runtime models not registered to the requesting tenant.
+- [x] Added private model-runtime Compose template with no published Ollama port, mandatory immutable image digest, explicit CPU/RAM bounds, non-root API and persistent model artifact volume.
+- [x] CI run [48501203413](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48501203413) passed: **77 tests**, PostgreSQL migrations, least-privilege runtime role, backup/restore and Docker image build.
+- [ ] No production model host is provisioned; no live model download/activation or real inference is claimed.
+- [ ] Next: controlled model host, license-verified quantized coding model, measured RAM/VRAM/disk/cold-start/tokens-per-second, then coding evaluations and C4 integration.
+- [ ] `main` remains unchanged and PR #7 remains Draft.
