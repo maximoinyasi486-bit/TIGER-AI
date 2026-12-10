@@ -18,6 +18,22 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: tiger_ci
+          POSTGRES_PASSWORD: tiger_ci_password
+          POSTGRES_DB: tiger_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U tiger_ci -d tiger_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TIGER_TEST_POSTGRES_URL: postgresql://tiger_ci:tiger_ci_password@localhost:5432/tiger_ci
     steps:
       - name: Checkout
         uses: actions/checkout@v4
