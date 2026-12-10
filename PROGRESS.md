@@ -510,3 +510,12 @@ The feature matrix is a target inventory, not a claim that these features alread
 - Added SQLite restart-persistence and API integration tests, plus an opt-in PostgreSQL integration test.
 - Updated TIGER CLOUD CI to start PostgreSQL, apply migrations, run tests, and build the container.
 - Validation status: GitHub Actions has not yet returned a run for the latest C2 commit; no test pass is claimed. No cloud resources were provisioned.
+
+
+### TIGER CLOUD C2 audit trail — implementation added 2026-12-10
+- [x] Added service-registration, deployment-creation and lifecycle-transition audit records to both in-memory and SQL repositories.
+- [x] SQL audit records are committed in the same transaction as their corresponding registry mutation.
+- [x] Added an authenticated, read-only `GET /api/v1/audit-events` endpoint with bounded result limits.
+- [x] Added migration and tests for audit persistence, ordering, and SQL-backed API retrieval.
+- [ ] PostgreSQL migration, integration tests and Docker build are currently running in GitHub Actions runs [48483077274](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48483077274) and [48483084235](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48483084235); no pass is claimed yet.
+- [ ] Tenant-scoped ownership/visibility and database-level tamper protection remain incomplete. No production database or paid cloud resource was provisioned.
