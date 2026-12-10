@@ -25,6 +25,16 @@ class FakeS3:
     def delete_object(self, **kwargs):
         self.objects.pop((kwargs["Bucket"], kwargs["Key"]), None)
 
+    def get_paginator(self, operation):
+        assert operation == "list_objects_v2"
+        client = self
+        class Paginator:
+            def paginate(self, **kwargs):
+                prefix = kwargs["Prefix"]
+                keys = [key for bucket, key in client.objects if bucket == kwargs["Bucket"] and key.startswith(prefix)]
+                return [{"Contents": [{"Key": key} for key in keys]}]
+        return Paginator()
+
 
 def storage(client=None):
     return S3ObjectStorage(ObjectStorageSettings(
@@ -94,3 +104,15 @@ def test_storage_health_check_fails_closed():
             raise RuntimeError("sensitive provider error with credentials")
 
     assert storage(OfflineS3()).check() == "unreachable"
+
+
+def test_workspace_object_listing_is_scoped_and_prefix_filtered():
+    client = FakeS3()
+    store = storage(client)
+    alice, bob = uuid.uuid4(), uuid.uuid4()
+    store.put(alice, "artifacts/a.json", b"{}")
+    store.put(alice, "models/qwen.gguf", b"model")
+    store.put(bob, "artifacts/b.json", b"{}")
+    assert store.list(alice, "artifacts") == ["artifacts/a.json"]
+    assert store.list(alice) == ["artifacts/a.json", "models/qwen.gguf"]
+    assert store.list(bob) == ["artifacts/b.json"]
