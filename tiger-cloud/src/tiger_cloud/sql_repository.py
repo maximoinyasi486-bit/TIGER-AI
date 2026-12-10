@@ -328,9 +328,9 @@ class SqlAlchemyRepository:
     @staticmethod
     def _model_record(row: ModelRow) -> ModelRegistryRecord:
         return ModelRegistryRecord(
-            model_id=row.model_name.split("::", 1)[-1],
+            model_id=row.model_name,
             tenant_id=row.tenant_id,
-            model_name=row.model_name.split("::", 1)[0],
+            model_name=row.model_name,
             provider=row.provider, revision=row.revision, license=row.license,
             model_format=row.model_format, quantization=row.quantization,
             context_length=row.context_length, checksum_sha256=row.checksum_sha256,
@@ -340,7 +340,7 @@ class SqlAlchemyRepository:
 
     def register_model(self, model: ModelRegistryRecord) -> ModelRegistryRecord:
         storage_id = self._model_storage_id(model.model_id, model.tenant_id)
-        stored = model.model_copy(update={"model_name": model.model_name + "::" + model.model_id})
+        stored = model.model_copy(update={"model_name": model.model_id})
         values = stored.model_dump()
         values["model_id"] = storage_id
         try:
