@@ -461,3 +461,11 @@ Local development:
 - [x] Shared the artifact volume read-only with Ollama and blocked symlink traversal across tenant cache paths.
 - [x] GitHub Actions run [48503205253](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48503205253) passed **88 tests**, PostgreSQL migrations, least-privilege role provisioning, backup/restore and Docker build.
 - [ ] No production model host or real upstream model artifact has been provisioned; live inference and coding-quality measurements remain open.
+
+
+### C3 measured hardware activation gate — 2026-12-10
+- [x] Activation requires an operator-supplied measured RAM budget and rejects manifests whose RAM/VRAM requirements exceed the configured host budget.
+- [x] The isolated Compose template requires the model host RAM budget and allows explicit VRAM budget configuration.
+- [x] GitHub Actions run [48503681608](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48503681608) passed **90 tests**, PostgreSQL migrations, least-privilege role provisioning, backup/restore and Docker build.
+- [ ] Host inventory: Render currently has only the older `tiger-ai-api-free` service on `feature/backend-ollama-deployment` and no Postgres instance; Railway has no connected projects. No suitable model host is provisioned.
+- [ ] Next C3 exit gate remains real host provisioning, verified model acquisition/activation, and measured live inference/coding evaluation.
