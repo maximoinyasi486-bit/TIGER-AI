@@ -1,5 +1,5 @@
 from __future__ import annotations
-"""SQLite persistence for accounts, workspaces, tasks, events and checkpoints."""
+"""SQLite/PostgreSQL persistence for accounts, workspaces, tasks, events and checkpoints."""
 import json,sqlite3
 from datetime import datetime,timezone
 from pathlib import Path
