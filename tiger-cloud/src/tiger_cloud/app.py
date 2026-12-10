@@ -213,11 +213,11 @@ async def openai_compatible_chat_completions(
 ):
     model = resolve_tenant_model(payload.model, tenant_id, capability="chat")
     await require_loaded_tenant_model(runtime, model)
-    system_text = "\\n".join(message.content for message in payload.messages if message.role == "system")
+    system_text = "\n".join(message.content for message in payload.messages if message.role == "system")
     conversation = [message for message in payload.messages if message.role != "system"]
     if not any(message.role == "user" for message in conversation):
         raise HTTPException(status_code=422, detail="at least one user message is required")
-    prompt = "\\n".join(f"{message.role.upper()}: {message.content}" for message in conversation) + "\\nASSISTANT:"
+    prompt = "\n".join(f"{message.role.upper()}: {message.content}" for message in conversation) + "\nASSISTANT:"
     if len(prompt) > 100_000 or len(system_text) > 20_000:
         raise HTTPException(status_code=413, detail="chat context exceeds the configured request limit")
     generation = GenerationRequest(
@@ -236,16 +236,16 @@ async def openai_compatible_chat_completions(
                         "created": created, "model": payload.model,
                         "choices": [{"index": 0, "delta": {"content": chunk}, "finish_reason": None}],
                     }
-                    yield "data: " + json.dumps(event) + "\\n\\n"
+                    yield "data: " + json.dumps(event) + "\n\n"
                 final_event = {
                     "id": completion_id, "object": "chat.completion.chunk",
                     "created": created, "model": payload.model,
                     "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}],
                 }
-                yield "data: " + json.dumps(final_event) + "\\n\\n"
-                yield "data: [DONE]\\n\\n"
+                yield "data: " + json.dumps(final_event) + "\n\n"
+                yield "data: [DONE]\n\n"
             except ModelRuntimeError:
-                yield 'data: {"error":{"message":"model runtime stream failed"}}\\n\\n'
+                yield 'data: {"error":{"message":"model runtime stream failed"}}\n\n'
         return StreamingResponse(events(), media_type="text/event-stream")
     try:
         result = await runtime.generate(generation)
