@@ -3,8 +3,15 @@
 from __future__ import annotations
 
 import hashlib
+import json
+import os
+import re
+import shutil
+import tempfile
 import time
+from pathlib import Path
 from typing import Protocol
+from urllib.parse import urlsplit
 
 import httpx
 from pydantic import BaseModel, Field, field_validator
@@ -208,14 +215,6 @@ class OpenAICompatibleRuntime:
         except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
             raise ModelRuntimeError("Model inference failed; check runtime health and configuration") from None
 
-
-import json
-import os
-import re
-import shutil
-import tempfile
-from pathlib import Path
-from urllib.parse import urlsplit
 
 
 class ModelArtifactError(RuntimeError):
