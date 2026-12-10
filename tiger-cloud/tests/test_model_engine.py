@@ -5,9 +5,9 @@ import json
 import httpx
 import pytest
 
-from tiger_cloud.model_cache import ModelArtifactCache, ModelArtifactError
+from tiger_cloud.model_cache import ModelArtifactCache, ModelArtifactError, model_artifact_cache_from_env
 from tiger_cloud.model_manifest import ModelFormat, ModelManifest, ResourceSnapshot, select_compatible_model
-from tiger_cloud.model_runtime import GenerationCancelled, ModelRuntimeError, OllamaRuntime
+from tiger_cloud.model_runtime import GenerationCancelled, ModelRuntimeError, OllamaRuntime, ollama_runtime_from_env
 
 
 def manifest(**overrides):
@@ -172,3 +172,16 @@ def test_model_artifact_cache_requires_host_allowlist(tmp_path):
     cache = ModelArtifactCache(tmp_path / "cache", max_cache_bytes=1024, max_artifact_bytes=512)
     with pytest.raises(ModelArtifactError, match="allowlist"):
         asyncio.run(cache.download(model))
+
+
+def test_model_runtime_and_cache_environment_factories(monkeypatch, tmp_path):
+    monkeypatch.setenv("TIGER_CLOUD_OLLAMA_BASE_URL", "https://ollama.example.invalid")
+    runtime = ollama_runtime_from_env()
+    assert runtime.base_url == "https://ollama.example.invalid"
+    monkeypatch.setenv("TIGER_CLOUD_MODEL_CACHE_DIR", str(tmp_path / "models"))
+    monkeypatch.setenv("TIGER_CLOUD_MODEL_CACHE_MAX_BYTES", "2048")
+    monkeypatch.setenv("TIGER_CLOUD_MODEL_MAX_ARTIFACT_BYTES", "1024")
+    monkeypatch.setenv("TIGER_CLOUD_MODEL_ALLOWED_HOSTS", "huggingface.co,cdn-lfs.huggingface.co")
+    cache = model_artifact_cache_from_env()
+    assert cache.max_cache_bytes == 2048
+    assert cache.allowed_hosts == {"huggingface.co", "cdn-lfs.huggingface.co"}
