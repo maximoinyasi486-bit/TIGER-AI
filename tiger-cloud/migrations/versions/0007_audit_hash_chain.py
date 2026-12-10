@@ -17,15 +17,15 @@ depends_on = None
 
 def _digest(row, previous_hash):
     payload = {
-        "tenant_id": row.tenant_id,
-        "event_id": row.event_id,
-        "event_type": row.event_type,
-        "aggregate_type": row.aggregate_type,
-        "aggregate_id": row.aggregate_id,
-        "occurred_at": (row.occurred_at.replace(tzinfo=timezone.utc) if row.occurred_at.tzinfo is None else row.occurred_at.astimezone(timezone.utc)).isoformat(),
-        "details": row.details or {},
+        "tenant_id": row["tenant_id"],
+        "event_id": row["event_id"],
+        "event_type": row["event_type"],
+        "aggregate_type": row["aggregate_type"],
+        "aggregate_id": row["aggregate_id"],
+        "occurred_at": (row["occurred_at"].replace(tzinfo=timezone.utc) if row["occurred_at"].tzinfo is None else row["occurred_at"].astimezone(timezone.utc)).isoformat(),
+        "details": row["details"] or {},
         "previous_hash": previous_hash,
-        "event_sequence": row.event_sequence,
+        "event_sequence": row["event_sequence"],
     }
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
