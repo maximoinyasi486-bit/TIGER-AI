@@ -6,8 +6,8 @@
   "branch": "security/tiger-cloud-tenant-isolation",
   "base_branch": "architecture/tiger-cloud-independent-project",
   "main_protected": true,
-  "status": "c11_crash_recovery_tests_and_offsite_restore_added_ci_pending",
-  "current_phase": "C11_CI_verification_and_live_offsite_restore; C11_live_persistent_volume_restart_and_storage_crash_drill; DEP05_KMS_and_signed_OCI; C5_sandbox; C3_live_GPU_host",
+  "status": "c11_s3_encryption_and_readback_ci_in_progress",
+  "current_phase": "C11_latest_CI_aa1d71f_and_offsite_restore; C11_live_provider_and_persistent_volume_recovery; OPS04_metrics_alerting; OPS06_security_scanning; OPS07_disaster_recovery",
   "completed_in_this_branch": [
     "Created isolated roadmap/tiger-cloud-foundation branch",
     "Added self-hosted TIGER CLOUD architecture and phases C0-C8 to DEVELOPMENT_ROADMAP.md",
@@ -103,7 +103,9 @@
     "Added fsync of parent directories after local object atomic rename and deletion for stronger filesystem crash durability",
     "Added off-site backup download with actual remote byte-stream SHA-256 verification and disposable PostgreSQL restore verification script",
     "Configured optional S3-compatible production object-store backend in self-hosted Compose and fixed non-root ownership for persistent object/model/backup volumes",
-    "Separated backup staging volume so only the dedicated backup worker mounts it"
+    "Separated backup staging volume so only the dedicated backup worker mounts it",
+    "S3-compatible object writes now enforce SSE-S3 by default or explicit SSE-KMS; Compose exposes encryption settings and CI asserts default encryption.",
+    "Off-site PostgreSQL backups are verified by streaming the uploaded remote object back and hashing its actual bytes, avoiding assumptions about multipart checksum semantics across S3-compatible providers."
   ],
   "not_claimed_complete": [
     "Cloud control plane implementation",
@@ -324,6 +326,7 @@
     "latest_artifact_attestation_metadata_commit": "pending"
   },
   "pending": [
+    "Wait for CI run 48577682054 at commit aa1d71f39d3ebcf9b3c77988e73d7da7de51d8e7; fix any failures and rerun until green.",
     "Verify CI on latest C11 commits; then run remote-bucket restore and persistent-host restart drills with real operator infrastructure.",
     "Validate C11 backup-worker Compose wiring and tests in CI; then add object mutation crash-injection tests and real provider restore runbook.",
     "Verify CI for artifact key-provider contract and fail-closed provider tests.",

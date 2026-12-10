@@ -61,7 +61,7 @@ Code and CI validate pipeline logic and configuration, but cannot prove a real b
 
 ## Remote restore verification
 
-The scripts/verify_offsite_backup.py command downloads a selected backup from the configured independent bucket into a private temporary directory, verifies provider SHA-256, metadata and size against the downloaded bytes, then restores it into a disposable PostgreSQL database and checks the Alembic head and required schema tables. Run this after deployment on a schedule and record the measured restore duration. This validates a selected remote object; it does not replace a full disaster-recovery rehearsal on an independent host.
+The scripts/verify_offsite_backup.py command downloads a selected backup from the configured independent bucket into a private temporary directory, verifies stored SHA-256 metadata and size against the downloaded bytes, then restores it into a disposable PostgreSQL database and checks the Alembic head and required schema tables. Run this after deployment on a schedule and record the measured restore duration. This validates a selected remote object; it does not replace a full disaster-recovery rehearsal on an independent host.
 
 
 ## Object-store backend selection

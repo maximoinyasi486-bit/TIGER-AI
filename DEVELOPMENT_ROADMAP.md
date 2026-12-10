@@ -529,6 +529,7 @@ These phases extend the original C0–C8 plan. They are separate acceptance gate
 - [x] Durable tenant quota accounting, object-level/tenant-level mutation locks, usage reconciliation endpoint and dashboard control.
 - [x] Separate persistent Compose volumes for PostgreSQL, backups, object data, model artifacts and Ollama model weights; Compose fail-closed policy checks.
 - [ ] Configure and verify a real persistent PostgreSQL and object-store target with restore evidence; no live S3 bucket is currently claimed.
+- [ ] Perform a real remote S3-compatible upload/read-back/restore drill with production IAM/KMS policy and measure RPO/RTO.
 - [x] Add a remote backup verification command that downloads an off-host dump, hashes actual remote bytes and restores into a disposable PostgreSQL database.
 - [ ] Verify off-host backup schedule, IAM/KMS permissions and remote restore against a real independent bucket; measure RPO/RTO.
 - [x] Add a dedicated scheduled PostgreSQL backup worker with off-host S3-compatible uploads, remote size/SHA-256 verification, server-side encryption and remote retention pruning (provider deployment remains unverified).
