@@ -1,7 +1,7 @@
 """SQLAlchemy-backed durable repository (SQLite for tests, PostgreSQL for deployment)."""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timezone
 import hashlib
 import json
 from contextlib import contextmanager
@@ -75,6 +75,7 @@ class AuditEventRow(Base):
     details: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     previous_hash: Mapped[str | None] = mapped_column(String(64))
     event_hash: Mapped[str | None] = mapped_column(String(64), index=True)
+    event_sequence: Mapped[int | None] = mapped_column(nullable=True)
 
 
 class SqlAlchemyRepository:
@@ -218,6 +219,7 @@ class SqlAlchemyRepository:
             details=row.details,
             previous_hash=row.previous_hash,
             event_hash=row.event_hash,
+            event_sequence=row.event_sequence,
         )
 
     @staticmethod
@@ -228,9 +230,10 @@ class SqlAlchemyRepository:
             "event_type": event.event_type,
             "aggregate_type": event.aggregate_type,
             "aggregate_id": event.aggregate_id,
-            "occurred_at": event.occurred_at.isoformat(),
+            "occurred_at": (event.occurred_at.replace(tzinfo=timezone.utc) if event.occurred_at.tzinfo is None else event.occurred_at.astimezone(timezone.utc)).isoformat(),
             "details": event.details,
             "previous_hash": previous_hash,
+            "event_sequence": event.event_sequence,
         }
         canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))
         return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
@@ -239,21 +242,23 @@ class SqlAlchemyRepository:
         latest = session.scalar(
             select(AuditEventRow)
             .where(AuditEventRow.tenant_id == event.tenant_id)
-            .order_by(AuditEventRow.occurred_at.desc(), AuditEventRow.event_id.desc())
+            .order_by(AuditEventRow.event_sequence.desc())
             .limit(1)
         )
         previous_hash = latest.event_hash if latest else None
+        sequence = (latest.event_sequence or 0) + 1 if latest else 1
         event = event.model_copy(update={
             "previous_hash": previous_hash,
-            "event_hash": self._audit_hash(event, previous_hash),
+            "event_sequence": sequence,
         })
+        event = event.model_copy(update={"event_hash": self._audit_hash(event, previous_hash)})
         session.add(AuditEventRow(**event.model_dump()))
 
     def list_audit_events(self, limit: int = 100, tenant_id: str = "default") -> list[AuditEventRecord]:
         with self._tenant_session(tenant_id) as session:
             rows = session.scalars(
                 select(AuditEventRow).where(AuditEventRow.tenant_id == tenant_id)
-                .order_by(AuditEventRow.occurred_at.desc(), AuditEventRow.event_id.desc())
+                .order_by(AuditEventRow.event_sequence.desc())
                 .limit(limit)
             ).all()
             return [self._audit(row) for row in rows]
@@ -262,7 +267,7 @@ class SqlAlchemyRepository:
         with self._tenant_session(tenant_id) as session:
             rows = session.scalars(
                 select(AuditEventRow).where(AuditEventRow.tenant_id == tenant_id)
-                .order_by(AuditEventRow.occurred_at, AuditEventRow.event_id)
+                .order_by(AuditEventRow.event_sequence)
             ).all()
             previous_hash = None
             for row in rows:
