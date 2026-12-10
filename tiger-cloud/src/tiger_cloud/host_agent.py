@@ -58,6 +58,55 @@ def _memory_mb(
     return host_total, host_available
 
 
+def _cpu_count(cgroup_root: Path = Path("/sys/fs/cgroup"), host_count: int | None = None) -> int:
+    """Return a conservative CPU count bounded by cgroup quota and cpuset."""
+    effective = max(1, host_count if host_count is not None else (os.cpu_count() or 1))
+    cpuset_candidates = [cgroup_root / "cpuset.cpus.effective", cgroup_root / "cpuset" / "cpuset.cpus"]
+    for path in cpuset_candidates:
+        try:
+            raw = path.read_text(encoding="ascii").strip()
+            if raw:
+                allowed = 0
+                for part in raw.split(","):
+                    bounds = part.split("-", 1)
+                    start = int(bounds[0])
+                    end = int(bounds[-1])
+                    if start < 0 or end < start:
+                        raise ValueError("invalid CPU set range")
+                    allowed += end - start + 1
+                effective = min(effective, max(1, allowed))
+                break
+        except FileNotFoundError:
+            continue
+        except (ValueError, OSError) as exc:
+            raise RuntimeError("container CPU-set measurement is invalid") from exc
+
+    quota_candidates = [
+        (cgroup_root / "cpu.max", None, True),
+        (cgroup_root / "cpu" / "cpu.cfs_quota_us", cgroup_root / "cpu" / "cpu.cfs_period_us", False),
+    ]
+    for quota_path, period_path, v2 in quota_candidates:
+        try:
+            if v2:
+                quota_raw, period_raw = quota_path.read_text(encoding="ascii").split()
+                if quota_raw == "max":
+                    continue
+                quota, period = int(quota_raw), int(period_raw)
+            else:
+                quota, period = int(quota_path.read_text(encoding="ascii").strip()), int(period_path.read_text(encoding="ascii").strip())
+                if quota < 0:
+                    continue
+            if quota <= 0 or period <= 0:
+                raise ValueError("invalid CPU quota")
+            effective = min(effective, max(1, quota // period))
+            break
+        except FileNotFoundError:
+            continue
+        except (ValueError, OSError) as exc:
+            raise RuntimeError("container CPU quota measurement is invalid") from exc
+    return effective
+
+
 def _gpus() -> tuple[list[GPUDevice], str, str | None]:
     try:
         result = subprocess.run(
@@ -120,7 +169,7 @@ def collect_host_report(
     return HostCapacityReport(
         node_id=node_id,
         observed_at=datetime.now(timezone.utc),
-        cpu_count=os.cpu_count() or 1,
+        cpu_count=_cpu_count(),
         ram_total_mb=ram_total,
         ram_available_mb=ram_available,
         disk_total_gb=round(disk.total / 1024**3, 2),
