@@ -67,3 +67,24 @@ async def test_cache_explicit_delete_is_idempotent(tmp_path):
     await cache.install(manifest(payload=payload), chunks(payload))
     assert await cache.delete("coding-model", "rev-1") is True
     assert await cache.delete("coding-model", "rev-1") is False
+
+
+@pytest.mark.asyncio
+async def test_cache_enforces_per_tenant_quota_without_blocking_other_tenants(tmp_path):
+    cache = ModelArtifactCache(
+        tmp_path / "models", max_bytes=20, max_tenant_bytes=10,
+    )
+    first = b"123456"
+    second = b"abcdef"
+    await cache.install(manifest("tenant-a-one", "r1", first), chunks(first), tenant_id="tenant-a")
+    with pytest.raises(ModelArtifactError, match="tenant cache quota"):
+        await cache.install(manifest("tenant-a-two", "r1", second), chunks(second), tenant_id="tenant-a")
+    other_tenant = await cache.install(
+        manifest("tenant-b-one", "r1", second), chunks(second), tenant_id="tenant-b"
+    )
+    assert other_tenant.read_bytes() == second
+
+
+def test_cache_rejects_tenant_quota_above_global_quota(tmp_path):
+    with pytest.raises(ValueError, match="max_tenant_bytes"):
+        ModelArtifactCache(tmp_path / "models", max_bytes=10, max_tenant_bytes=11)
