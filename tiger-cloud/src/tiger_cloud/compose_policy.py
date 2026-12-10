@@ -43,6 +43,14 @@ def validate_compose_policy(config: dict[str, Any]) -> list[str]:
                 return item
         return None
 
+    api_environment = api.get("environment", {})
+    persistent_required = (
+        isinstance(api_environment, dict)
+        and str(api_environment.get("TIGER_CLOUD_REQUIRE_PERSISTENT_MODEL_STORAGE", "")).lower() == "true"
+    )
+    if not persistent_required:
+        errors.append("api must fail closed unless model artifacts use a persistent volume")
+
     artifact_target = "/var/lib/tiger-cloud/models"
     api_artifacts = mount(api, artifact_target)
     runtime_artifacts = mount(runtime, artifact_target)
