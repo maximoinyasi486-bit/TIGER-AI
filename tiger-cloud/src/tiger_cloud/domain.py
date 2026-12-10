@@ -120,3 +120,14 @@ class ModelRegistryRecord(BaseModel):
     capabilities: list[str] = Field(default_factory=list)
     status: str = Field(default="registered", max_length=32)
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class UserRecord(BaseModel):
+    user_id: str = Field(min_length=1, max_length=128)
+    tenant_id: str = Field(default="default", min_length=1, max_length=128)
+    external_subject: str = Field(min_length=1, max_length=256)
+    email: str | None = Field(default=None, max_length=320)
+    display_name: str | None = Field(default=None, max_length=128)
+    role: str = Field(default="member", min_length=1, max_length=32)
+    status: str = Field(default="active", min_length=1, max_length=32)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
