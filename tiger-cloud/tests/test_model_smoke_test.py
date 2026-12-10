@@ -39,8 +39,8 @@ def test_live_smoke_test_checks_health_chat_coding_and_sse(monkeypatch, capsys):
         FakeResponse(json.dumps({"text": "chat ok", "model_id": "tiny", "latency_ms": 4}).encode()),
         FakeResponse(json.dumps({"text": "def add_numbers(a, b): return a + b", "model_id": "tiny", "latency_ms": 5}).encode()),
         FakeResponse(lines=[
-            b'data: {"text": "STREAM_OK"}\\n',
-            b"data: [DONE]\\n",
+            b'data: {"text": "STREAM_OK"}\n',
+            b"data: [DONE]\n",
         ]),
     ])
     requests = []
