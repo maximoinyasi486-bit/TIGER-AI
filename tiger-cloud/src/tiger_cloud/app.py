@@ -228,9 +228,7 @@ def renew_model_host_capacity(
     renew = getattr(repository, "renew_model_capacity", None)
     if not callable(renew):
         raise HTTPException(status_code=503, detail="Persistent model capacity scheduler is unavailable")
-    lease_ttl_seconds = int(os.getenv("TIGER_CLOUD_MODEL_RESERVATION_LEASE_SECONDS", "300"))
-    if not 30 <= lease_ttl_seconds <= 3600:
-        raise HTTPException(status_code=503, detail="Model reservation lease configuration must be 30–3600 seconds")
+    lease_ttl_seconds = model_reservation_lease_ttl_seconds()
     expires_at = renew(
         tenant_id=tenant_id, reservation_id=reservation_id,
         now=datetime.now(timezone.utc), lease_ttl_seconds=lease_ttl_seconds,
