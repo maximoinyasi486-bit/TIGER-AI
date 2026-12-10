@@ -239,3 +239,43 @@ def test_streaming_runtime_redacts_upstream_http_errors():
     )
     with pytest.raises(ModelRuntimeError, match="Model streaming failed"):
         list(runtime.generate_stream(InferenceRequest(prompt="hello")))
+
+
+def test_model_artifact_store_enforces_total_cache_quota(tmp_path, monkeypatch):
+    from collections import namedtuple
+    from tiger_cloud.model_engine import ModelArtifactError, ModelArtifactStore
+
+    Usage = namedtuple("Usage", "total used free")
+    monkeypatch.setattr("tiger_cloud.model_engine.shutil.disk_usage", lambda _: Usage(10**9, 0, 10**9))
+    payload = b"first-model"
+
+    def handler(request):
+        return httpx.Response(200, content=payload)
+
+    store = ModelArtifactStore(
+        str(tmp_path), allowed_hosts={"models.example.org"},
+        max_artifact_bytes=100, max_cache_bytes=105, 
+        client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+    store.download(
+        model_id="one", url="https://models.example.org/one",
+        expected_sha256=hashlib.sha256(payload).hexdigest(),
+    )
+    with pytest.raises(ModelArtifactError, match="cache quota"):
+        store.download(
+            model_id="two", url="https://models.example.org/two",
+            expected_sha256=hashlib.sha256(payload).hexdigest(),
+        )
+
+
+def test_model_artifact_store_rejects_malformed_port(tmp_path):
+    from tiger_cloud.model_engine import ModelArtifactError, ModelArtifactStore
+
+    store = ModelArtifactStore(
+        str(tmp_path), allowed_hosts={"models.example.org"}, max_artifact_bytes=1024,
+    )
+    with pytest.raises(ModelArtifactError):
+        store.download(
+            model_id="bad-port", url="https://models.example.org:invalid/file",
+            expected_sha256="a" * 64,
+        )
