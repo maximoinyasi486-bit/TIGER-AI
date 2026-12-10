@@ -143,6 +143,7 @@ jobs:
               "database cannot access backup staging volume": "tiger_cloud_postgres_backups" not in [v["source"] for v in services.get("tiger-db", {}).get("volumes", [])],
               "backup worker has bounded retry": services.get("backup-worker", {}).get("environment", {}).get("TIGER_CLOUD_BACKUP_RETRY_SECONDS") == "900",
               "backup worker off-site-only success": services.get("backup-worker", {}).get("environment", {}).get("TIGER_CLOUD_BACKUP_REQUIRE_OFFSITE") == "true",
+              "backup worker non-root and read-only": services.get("backup-worker", {}).get("user") == "10001:10001" and services.get("backup-worker", {}).get("read_only") is True,
           }
           for name, passed in checks.items():
               print(f"{'PASS' if passed else 'FAIL'}: {name}")

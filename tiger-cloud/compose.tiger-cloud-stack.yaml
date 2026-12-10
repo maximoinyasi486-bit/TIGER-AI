@@ -78,6 +78,10 @@ services:
       dockerfile: tiger-cloud/Dockerfile
     restart: unless-stopped
     command: ["python", "-m", "tiger_cloud.backup_worker"]
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
     environment:
       TIGER_CLOUD_BACKUP_DATABASE_URL: ${TIGER_CLOUD_POSTGRES_BACKUP_URL:?Set separate backup-role PostgreSQL URL}
       TIGER_CLOUD_BACKUP_DIR: /var/backups/tiger-cloud
