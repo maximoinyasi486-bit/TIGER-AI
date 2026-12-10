@@ -7,19 +7,32 @@ import hmac
 import json
 from contextlib import contextmanager
 
-from sqlalchemy import JSON, DateTime, ForeignKey, String, create_engine, func, select, text
+from sqlalchemy import JSON, DateTime, ForeignKey, String, create_engine, func, select, text, PrimaryKeyConstraint
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 from sqlalchemy import UniqueConstraint
 
-from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, NodeRecord, ServiceRecord
+from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, NodeRecord, ObjectRecord, ServiceRecord
 from tiger_cloud.registry import InvalidTransition
-from tiger_cloud.quotas import check_deployment_quota, check_service_quota
+from tiger_cloud.quotas import check_deployment_quota, check_service_quota, check_storage_quota
 
 
 class Base(DeclarativeBase):
     pass
 
+
+
+class ObjectRow(Base):
+    __tablename__ = "cloud_objects"
+    __table_args__ = (PrimaryKeyConstraint("tenant_id", "object_name", "revision", name="pk_cloud_objects"),)
+
+    tenant_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    object_name: Mapped[str] = mapped_column(String(512), nullable=False)
+    revision: Mapped[str] = mapped_column(String(128), nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(nullable=False)
+    content_type: Mapped[str] = mapped_column(String(255), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
 class NodeRow(Base):
@@ -127,6 +140,51 @@ class SqlAlchemyRepository:
         except Exception:
             return False
 
+
+
+    @staticmethod
+    def _object(row: ObjectRow) -> ObjectRecord:
+        return ObjectRecord(
+            tenant_id=row.tenant_id, object_name=row.object_name,
+            revision=row.revision, sha256=row.sha256, size_bytes=row.size_bytes,
+            content_type=row.content_type, created_at=row.created_at,
+        )
+
+    def register_object(self, record: ObjectRecord, tenant_id: str = "default") -> ObjectRecord:
+        try:
+            with self._tenant_transaction(tenant_id) as session:
+                current_bytes = session.scalar(
+                    select(func.coalesce(func.sum(ObjectRow.size_bytes), 0))
+                    .where(ObjectRow.tenant_id == tenant_id)
+                ) or 0
+                check_storage_quota(tenant_id, current_bytes, record.size_bytes)
+                stored = record.model_copy(update={"tenant_id": tenant_id})
+                session.add(ObjectRow(**stored.model_dump()))
+                self._append_audit(session, AuditEventRecord(
+                    event_type="object.stored", aggregate_type="object",
+                    aggregate_id=f"{stored.object_name}@{stored.revision}", tenant_id=tenant_id,
+                    details={"sha256": stored.sha256, "size_bytes": str(stored.size_bytes)},
+                ))
+                session.flush()
+        except IntegrityError as exc:
+            raise ValueError("object revision already exists") from exc
+        return stored
+
+    def get_object_record(self, object_name: str, revision: str, tenant_id: str = "default") -> ObjectRecord | None:
+        with self._tenant_session(tenant_id) as session:
+            row = session.get(ObjectRow, (tenant_id, object_name, revision))
+            return self._object(row) if row else None
+
+    def delete_object_record(self, object_name: str, revision: str, tenant_id: str = "default") -> None:
+        with self._tenant_transaction(tenant_id) as session:
+            row = session.get(ObjectRow, (tenant_id, object_name, revision))
+            if row is None:
+                raise KeyError("object not found")
+            session.delete(row)
+            self._append_audit(session, AuditEventRecord(
+                event_type="object.deleted", aggregate_type="object",
+                aggregate_id=f"{object_name}@{revision}", tenant_id=tenant_id,
+            ))
 
     @staticmethod
     def _node(row: NodeRow, *, stale_after_seconds: int = 90) -> NodeRecord:
