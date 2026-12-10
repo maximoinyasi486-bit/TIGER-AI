@@ -158,3 +158,43 @@ def test_storage_reconciliation_repairs_usage_counter_from_tenant_inventory(clie
 
 def test_storage_reconciliation_requires_tenant_authentication(client):
     assert client.post("/api/v1/storage/reconcile").status_code == 401
+
+
+def test_crash_after_quota_reservation_is_repaired_by_reconciliation(client, monkeypatch):
+    original_put = app_module.object_store.put
+    def crash_before_object_write(*args, **kwargs):
+        raise SystemExit("simulated process death after quota reservation")
+    monkeypatch.setattr(app_module.object_store, "put", crash_before_object_write)
+    with pytest.raises(SystemExit, match="simulated process death"):
+        app_module._put_storage_object_sync("tenant-a", "crash.bin", b"12345", "application/octet-stream")
+    assert app_module.repository.get_storage_usage(tenant_id="tenant-a") == 5
+    assert app_module._reconcile_storage_usage_sync("tenant-a")["used_bytes"] == 0
+    monkeypatch.setattr(app_module.object_store, "put", original_put)
+
+
+def test_crash_after_object_write_is_reconciled_to_actual_inventory(client, monkeypatch):
+    original_put = app_module.object_store.put
+    def crash_after_object_write(*args, **kwargs):
+        original_put(*args, **kwargs)
+        raise SystemExit("simulated process death after object write")
+    monkeypatch.setattr(app_module.object_store, "put", crash_after_object_write)
+    with pytest.raises(SystemExit, match="after object write"):
+        app_module._put_storage_object_sync("tenant-a", "written.bin", b"12345", "application/octet-stream")
+    assert app_module.repository.get_storage_usage(tenant_id="tenant-a") == 5
+    assert app_module._reconcile_storage_usage_sync("tenant-a")["used_bytes"] == 5
+    assert app_module.object_store.get("tenant-a/written.bin").body == b"12345"
+
+
+def test_crash_after_object_delete_before_quota_release_is_reconciled(client, monkeypatch):
+    assert client.put("/api/v1/storage/objects/delete.bin", content=b"12345", headers=auth()).status_code == 200
+    original_release = app_module.repository.release_storage_bytes
+    def crash_before_quota_release(*args, **kwargs):
+        raise SystemExit("simulated process death after object delete")
+    monkeypatch.setattr(app_module.repository, "release_storage_bytes", crash_before_quota_release)
+    with pytest.raises(SystemExit, match="after object delete"):
+        app_module._delete_storage_object_sync("tenant-a", "delete.bin")
+    assert app_module.repository.get_storage_usage(tenant_id="tenant-a") == 5
+    assert app_module._reconcile_storage_usage_sync("tenant-a")["used_bytes"] == 0
+    with pytest.raises(FileNotFoundError):
+        app_module.object_store.get("tenant-a/delete.bin")
+    monkeypatch.setattr(app_module.repository, "release_storage_bytes", original_release)
