@@ -3,16 +3,35 @@
   "project": "TIGER-AI",
   "initiative": "TIGER CLOUD",
   "updated_at": "2026-12-10",
-  "branch": "roadmap/tiger-cloud-foundation",
+  "branch": "architecture/tiger-cloud-independent-project",
   "base_branch": "feature/backend-ollama-deployment",
   "main_protected": true,
-  "status": "roadmap_initialized",
-  "current_phase": "C0",
+  "status": "c2_persistence_audit_ci_passed",
+  "current_phase": "C2_persistence_and_audit_ci_verified_tenant_isolation_next",
   "completed_in_this_branch": [
     "Created isolated roadmap/tiger-cloud-foundation branch",
     "Added self-hosted TIGER CLOUD architecture and phases C0-C8 to DEVELOPMENT_ROADMAP.md",
     "Recorded free-tier-first and no-unapproved-billing policy",
-    "Recorded PostgreSQL portability and optional Supabase integration"
+    "Recorded PostgreSQL portability and optional Supabase integration",
+    "Created independent tiger-cloud project directory with own pyproject, package, tests, Dockerfile and configuration",
+    "Added initial FastAPI health/version endpoints and typed service/deployment contracts",
+    "Documented independent build/deploy boundary and API-only integration with TIGER AI",
+    "Added dedicated TIGER CLOUD GitHub Actions workflow for pytest and Docker image build",
+    "Added authenticated service registry API with fail-closed bearer-token configuration",
+    "Added deployment lifecycle state machine and API transition validation",
+    "Added tests for authorization, registry behavior, and lifecycle transitions",
+    "Defined a runtime-checkable repository protocol for storage portability",
+    "Implemented SQLAlchemy durable repository for SQLite and PostgreSQL",
+    "Added Alembic initial migration for service and deployment registry",
+    "Added service referential integrity and transaction-safe deployment transitions",
+    "Added SQLite persistence/restart and API integration tests",
+    "Added PostgreSQL integration test and CI PostgreSQL service with migration step",
+    "Included migration assets and PostgreSQL driver in the deployable container",
+    "Added transactional service/deployment audit events to both repository adapters",
+    "Added durable audit-event table and migration plus authenticated read-only audit API",
+    "Added regression tests for audit ordering, persistence across restart, and SQL-backed API access",
+    "Repaired and reviewed source files after repository updates to remove malformed newline escapes",
+    "Verified PostgreSQL migrations, TIGER CLOUD tests, and Docker image build in GitHub Actions runs 48483194508 and 48483203465"
   ],
   "not_claimed_complete": [
     "Cloud control plane implementation",
@@ -20,7 +39,15 @@
     "Self-hosted model runtime deployment",
     "Live model inference",
     "Production cloud deployment",
-    "Sandboxed Codex execution in a live cloud environment"
+    "Sandboxed Codex execution in a live cloud environment",
+    "Persistent service registry, authentication and deployment engine",
+    "Live TIGER CLOUD deployment or self-hosted model inference",
+    "Durable PostgreSQL service/deployment registry",
+    "Real cloud deployment executor and resource quota enforcement",
+    "Production PostgreSQL database provisioning and backup/restore validation",
+    "Tenant-scoped ownership and immutable audit event persistence",
+    "Resource inventory, quotas, and deployment scheduling",
+    "Tenant-scoped audit visibility and database-level audit tamper protection"
   ],
   "blockers": [
     "No verified free cloud host with sufficient RAM/VRAM for a large model",
@@ -29,11 +56,10 @@
     "Persistent production database migration and backup/restore tests are still required"
   ],
   "next_actions": [
-    "Add and synchronize machine-readable TIGER CLOUD capability inventory",
-    "Inspect current SQLite store and backend repository boundaries",
-    "Design PostgreSQL adapter and migrations with integration tests",
-    "Open draft PR and inspect CI evidence",
-    "Only after database foundations, implement self-hosted model runtime and measure actual hardware"
+    "Implement tenant identity and tenant-scoped service, deployment, and audit access before multi-tenant exposure",
+    "Add database-level audit tamper protection and backup/restore validation",
+    "Implement resource inventory, quotas, deployment scheduling, and model runtime registry/health probes",
+    "Only then prepare a no-cost-first deployment candidate; verify host resource limits before model selection"
   ],
   "safety_policy": {
     "no_direct_main_push": true,
@@ -47,7 +73,27 @@
   "evidence": {
     "roadmap_commit": "e2baf8fa0002a6f1749f421ac9469c31c4912f81",
     "progress_commit": "78e928d30ca041d8390594d19487f5feacad901d",
-    "tests": "not_run_documentation_only",
-    "deployment": "not_performed"
+    "tests": "passed",
+    "deployment": "not_performed",
+    "latest_scaffold_commit": "a0b66e16bf0afebcd447e8aa71719e7c1f3246b2",
+    "latest_progress_commit": "16422dd9f0dd269abb4b1ea11620e8ce0d8dc466",
+    "workflow_run_id": 48481682236,
+    "workflow_url": "https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48481682236",
+    "dependency_install": "passed",
+    "pytest": "passed",
+    "docker_build": "passed",
+    "full_ci": "success",
+    "latest_c2_commit": "3dfc91f93a004a4e6f97ca959b368a4c37da3bf0",
+    "postgresql_migrations": "passed",
+    "audit_events": "implemented_not_yet_CI_verified",
+    "workflow_run_ids": [
+      48483194508,
+      48483203465
+    ],
+    "workflow_urls": [
+      "https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48483194508",
+      "https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48483203465"
+    ],
+    "live_inference": "not_verified"
   }
 }

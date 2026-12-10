@@ -467,3 +467,77 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [ ] Existing PR #3 (Codex tools) and PR #4 (Hugging Face Docker preparation) remain separate, open draft PRs; neither is merged by this work.
 - [ ] Next implementation gate: inspect existing backend/database abstractions and tests, then add a portable PostgreSQL repository adapter only if it fits the current architecture. Do not switch production storage or provision external resources before integration tests and explicit approval.
 - [ ] Validation for this documentation increment: pending GitHub Actions run after the branch PR is opened.
+
+
+## Independent TIGER CLOUD project scaffold — 2026-12-10
+- [x] Created `tiger-cloud/` as an independently buildable project inside the TIGER-AI monorepo.
+- [x] Added its own Python package metadata, source package, tests, Dockerfile, environment example and README.
+- [x] Added initial FastAPI liveness and versioned API endpoints.
+- [x] Added typed service/deployment domain contracts.
+- [x] Documented API-only integration boundary between TIGER AI and TIGER CLOUD.
+- [ ] Runtime tests and Docker build have not yet been executed in CI; do not call scaffold validated until CI evidence exists.
+- [ ] Persistent registry, authentication, PostgreSQL, deployment state machine, resource monitoring and model-serving orchestration remain unimplemented.
+- [ ] No cloud resource was provisioned and no model was deployed.
+
+
+## TIGER CLOUD C1 implementation increment — 2026-12-10
+- [x] Added dedicated GitHub Actions workflow `.github/workflows/tiger-cloud-ci.yml` for TIGER CLOUD test and Docker build.
+- [x] Added in-memory service registry development adapter with duplicate detection and thread lock.
+- [x] Added deployment lifecycle state machine with explicit allowed transitions and terminal-state checks.
+- [x] Added bearer-token protection to management endpoints; missing server token fails closed with HTTP 503.
+- [x] Added API endpoints to register/list services, create deployments and transition deployment state.
+- [x] Added tests for auth, fail-closed configuration, service registration, deployment creation, invalid transitions and terminal states.
+- [x] Documented the management API and required environment variable.
+- [ ] Registry is still in-memory only and resets on restart; PostgreSQL persistence is not implemented.
+- [ ] Tenant isolation, rate limiting, audit events, durable job queue, real deployment executor and resource monitoring remain pending.
+- [ ] CI run was observed queued for earlier code commit; final commit validation must be checked before treating this increment as passing.
+- [ ] No cloud service was deployed and no model inference was run.
+
+
+### CI evidence update — 2026-12-10
+- [x] GitHub Actions run 48481682236 started for TIGER CLOUD CI.
+- [x] Dependency installation completed successfully.
+- [x] TIGER CLOUD pytest step completed successfully.
+- [x] Docker image build completed successfully.
+- [x] Full GitHub Actions run `48481682236` completed with conclusion `success` (pytest and Docker image build both passed).
+- [ ] PostgreSQL persistence, tenant isolation and audit events are the next implementation increment; the current registry remains memory-only.
+
+
+## 2026-12-10 — TIGER CLOUD C2 durable repository
+
+- Added a runtime-checkable repository contract and SQLAlchemy implementation for SQLite/PostgreSQL.
+- Added the initial Alembic migration for service and deployment records, including service-reference integrity.
+- Added SQLite restart-persistence and API integration tests, plus an opt-in PostgreSQL integration test.
+- Updated TIGER CLOUD CI to start PostgreSQL, apply migrations, run tests, and build the container.
+- Validation status: GitHub Actions has not yet returned a run for the latest C2 commit; no test pass is claimed. No cloud resources were provisioned.
+
+
+### TIGER CLOUD C2 audit trail — implementation added 2026-12-10
+- [x] Added service-registration, deployment-creation and lifecycle-transition audit records to both in-memory and SQL repositories.
+- [x] SQL audit records are committed in the same transaction as their corresponding registry mutation.
+- [x] Added an authenticated, read-only `GET /api/v1/audit-events` endpoint with bounded result limits.
+- [x] Added migration and tests for audit persistence, ordering, and SQL-backed API retrieval.
+- [ ] PostgreSQL migration, integration tests and Docker build are currently running in GitHub Actions runs [48483077274](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48483077274) and [48483084235](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48483084235); no pass is claimed yet.
+- [ ] Tenant-scoped ownership/visibility and database-level tamper protection remain incomplete. No production database or paid cloud resource was provisioned.
+
+### TIGER CLOUD C2 CI verification — 2026-12-10
+- [x] GitHub Actions run [48483194508](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48483194508) completed successfully.
+- [x] Duplicate event run [48483203465](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48483203465) also completed successfully.
+- [x] Both runs passed PostgreSQL container initialization, Python dependency installation, Alembic PostgreSQL migrations, TIGER CLOUD tests, and independent Docker image build.
+- [ ] Tenant-scoped ownership/visibility, production database backup/restore, tamper-resistant audit, deployment executor, and live model runtime remain incomplete. No cloud deployment or live inference is claimed.
+
+
+---
+
+## TIGER CLOUD C1–C14 component inventory audit — 2026-12-10
+
+- [x] Added `TIGER_CLOUD_COMPONENT_MATRIX.md` as the component-level inventory for all 14 cloud phases.
+- [x] Decomposed C1–C14 into independently verifiable components, with explicit acceptance evidence for each component and each phase exit gate.
+- [x] Added status vocabulary that distinguishes CI-verified code, implemented-but-unverified code, partial implementation, not started, externally blocked and live-verified components.
+- [x] Recorded cross-phase dependencies and safety rules, including Android thin-client constraints, no unapproved paid resources, no premature Render retirement, and no mock-to-production claims.
+- [x] Linked the matrix from `README.md` and `DEVELOPMENT_ROADMAP.md`.
+- [x] Initial audit used the current branch's `tiger-cloud/README.md`, `tiger-cloud/pyproject.toml`, `tiger-cloud/src/tiger_cloud/app.py`, and the existing C1/C2 implementation/CI evidence recorded above.
+- [ ] This is an inventory and initial evidence audit, not implementation of all components. No phase is declared 100%; no component is declared LIVE-VERIFIED. C1/C2 have partial foundations and CI evidence; C3–C14 remain mostly unimplemented or externally blocked as detailed in the matrix.
+- [ ] Next engineering work must validate each component against source/tests, implement the next unmet component in dependency order, run CI, and attach exact evidence before changing its status.
+
+Audit artifact commit: `82da99247ea7f160f2b510fe5a22e291082ec37d`.

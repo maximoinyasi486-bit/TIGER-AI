@@ -403,7 +403,7 @@ This roadmap extends the existing TIGER AI Manus/Codex plan. It does not mark ex
 
 ## Free-tier deployment strategy
 - Develop and test locally/CI first; use free-tier services only for components that fit their memory, disk, runtime and sleep constraints.
-- Keep Render as the existing backup until a replacement has passed live health and inference tests.
+- Target zero permanent Render runtime dependency: migrate each TIGER AI service to TIGER CLOUD and retire Render only after that service passes live health, persistence/restart, backup-restore and end-to-end inference/task tests. Temporary overlap is allowed only as a migration safety gate.
 - A free database does not provide model compute. A free CPU application host is not assumed to have enough RAM/VRAM for a 9B model.
 - Model weights are large artifacts; measure download size, disk quota, cold-start time and memory before choosing a host.
 - Do not promise always-on availability, unlimited inference, or permanent free hosting.
@@ -411,3 +411,263 @@ This roadmap extends the existing TIGER AI Manus/Codex plan. It does not mark ex
 
 ## Global definition of done
 A phase is complete only when implementation, unit/integration/security tests, documentation, live evidence where applicable, resource measurements, and checkpoint updates agree. A green mocked test suite does not prove live deployment or real inference. main is protected until the user authorizes a merge after review.
+
+
+## Monorepo structure decision — independent TIGER CLOUD project
+
+TIGER AI and TIGER CLOUD live in one Git repository but are separate projects with independent build/test/deploy boundaries.
+
+- `backend/`, `tiger-ai/` and existing agent modules remain TIGER AI product code.
+- `tiger-cloud/` is the independent TIGER CLOUD Python project, with its own `pyproject.toml`, `src/tiger_cloud/`, `tests/`, `Dockerfile`, and configuration.
+- Cross-project communication uses versioned HTTP APIs and service authentication; no imports of internal modules across project boundaries.
+- Each project can be built and deployed independently. Shared repository-level CI may orchestrate both, but project-specific test commands remain isolated.
+- TIGER CLOUD's first scaffold exposes health/version endpoints and typed domain contracts only. Its registry is not yet persistent, and no real deployment orchestration or model serving is claimed.
+- Future model runtime, database, scheduler and sandbox services remain separately isolated components, not bundled into the public control-plane process.
+
+Recommended build context from repository root:
+`docker build -f tiger-cloud/Dockerfile -t tiger-cloud:dev .`
+
+Local development:
+`cd tiger-cloud && pip install -e '.[dev]' && uvicorn tiger_cloud.app:app --reload --port 8001`
+
+
+---
+
+# User-critical requirements — TIGER CLOUD owns TIGER AI hosting (2026-12-10)
+
+These requirements are mandatory across all cloud phases. They clarify the product target; they do not claim that unfinished infrastructure is already deployed.
+
+## Non-negotiable device constraint
+
+The user currently has only an Android phone with 4GB RAM. The phone is a **thin client only**. TIGER CLOUD must perform remote compute and hosting. Do not make local phone RAM, storage, battery, or CPU a prerequisite for model inference, builds, database operation, background jobs, or deployment.
+
+Required mobile behavior:
+- Responsive, lightweight dashboard for chat, project controls, deployment, logs, approvals and resource monitoring.
+- Server-side execution with progress streaming/reconnect and durable task state.
+- Low-bandwidth behavior, bounded downloads, resumable uploads and clear errors.
+- No requirement to install Docker, Kubernetes, GPU drivers, Python environments or model weights on the phone.
+
+## TIGER CLOUD is the hosting platform, not only an AI model host
+
+The final platform must host and operate the complete TIGER AI stack:
+1. Web frontend / TIGER Studio.
+2. TIGER AI backend and authenticated API.
+3. Durable background workers, scheduler and job queue.
+4. PostgreSQL database and schema migrations.
+5. Persistent object/file storage for user data, artifacts, backups and model assets.
+6. Self-hosted model servers and model artifact cache.
+7. Deployment/build services, reverse proxy, TLS/domain routing, health checks, logs, metrics and rollback.
+8. Identity, secrets handling, access controls, audit events, quotas and resource monitoring.
+
+The services must be independently deployable and isolated. The public control plane must not expose a host Docker socket or execute untrusted builds/code in its own process. Build and code execution must use disposable, resource-limited workers/sandboxes with explicit network and filesystem policies.
+
+## No mandatory paid AI inference API
+
+- TIGER AI's normal inference path must route to model servers operated by TIGER CLOUD.
+- Support open-weight models only after checking each model's license, source, revision, checksum and redistribution/hosting conditions.
+- Start with a model that fits measured server RAM/VRAM; do not assume a 9B or larger model fits a small free CPU instance.
+- Use a model runtime such as vLLM for suitable NVIDIA GPU servers, or llama.cpp for supported quantized CPU/GPU deployments. Select based on measured hardware and compatibility.
+- External paid inference providers must be disabled by default and must never be selected as a silent fallback. When local models are unavailable, return a clear unavailable state.
+- Keep model download, storage, inference and usage controls in TIGER CLOUD; do not put model weights on the Android phone.
+
+## Render exit requirement
+
+The desired production architecture has no permanent Render dependency. TIGER CLOUD must replace Render's roles for TIGER AI: frontend hosting, backend/API hosting, worker hosting, database, persistent storage, model serving and deployment operations.
+
+Migration must be service-by-service. Do not remove the old deployment before the replacement is proven. Render retirement is permitted only after:
+- All required services are deployed on TIGER CLOUD and pass live readiness/health checks.
+- Database and uploaded artifacts survive service restarts and redeployments.
+- Backup restoration is demonstrated on a clean target.
+- Authentication, tenant isolation, secrets handling and TLS/domain routing pass tests.
+- A real TIGER AI task completes through a model served by TIGER CLOUD, with evidence of the selected model and resource usage.
+- Rollback and recovery procedures are tested.
+- No production code path requires Render-specific APIs, storage or runtime behavior.
+
+## Delivery addendum — cloud hosting phases
+
+### C9 — Remote server foundation and resource inventory
+- [ ] Define supported deployment targets: user-controlled bare-metal/server or explicitly approved remote compute host.
+- [ ] Add a secure node agent that registers a server with TIGER CLOUD using short-lived credentials and mutual authentication.
+- [ ] Inventory CPU architecture/cores, RAM, disk capacity/free space, GPU model, VRAM, driver/CUDA compatibility and network limits.
+- [ ] Add resource admission checks so deployments/models are rejected when measured capacity is insufficient.
+- [ ] Add hard quotas, disk watermarks, job timeouts and safe shutdown behavior.
+- [ ] Document that software ownership does not supply free hardware, power, internet or uptime.
+**Exit gate:** a real remote node registers securely and reports verified hardware/resources; no billable node is created without explicit approval.
+
+### C10 — TIGER application hosting and deployment engine
+- [ ] Implement versioned application/service definitions, environment configuration and immutable deployment records.
+- [ ] Build images in isolated build workers; scan images and dependencies before release.
+- [ ] Deploy frontend, FastAPI backend and workers as separate services with health/readiness checks.
+- [ ] Add internal service networking, reverse proxy, TLS certificate automation and custom-domain lifecycle.
+- [ ] Add release history, staged rollout, rollback and deployment logs.
+- [ ] Add Git-based deployment integration with least-privilege repository access; secrets are injected at runtime and never committed.
+**Exit gate:** a sample web application and API are deployed to a remote TIGER-managed node, reachable over HTTPS, and recover after restart/rollback tests.
+
+### C11 — Production data and persistent storage
+- [ ] Make PostgreSQL the durable source of truth for cloud control-plane and TIGER AI production data.
+- [ ] Add persistent volume/object-storage provisioning, tenant boundaries, encryption and integrity checks.
+- [ ] Add automated backups, retention policy, restore automation and scheduled restore drills.
+- [ ] Verify files and model artifacts survive container replacement, deployment rollback and node restart.
+- [ ] Add storage quotas, lifecycle policies and low-space alerts.
+**Exit gate:** destructive restart/redeploy tests and a clean-environment backup restore pass without data loss.
+
+### C12 — Self-hosted AI model fleet
+- [ ] Add model catalog/manifest, license review, provenance, checksum, revision and hardware requirements.
+- [ ] Add secure model download/cache and persistent model storage separate from ephemeral containers.
+- [ ] Deploy isolated model-serving workers; use vLLM on supported GPU nodes and/or llama.cpp for compatible quantized workloads.
+- [ ] Add authenticated internal inference gateway with streaming, queueing, cancellation, concurrency limits and per-model resource caps.
+- [ ] Add model health checks, load/unload controls, warm-up, crash recovery and model-version rollback.
+- [ ] Verify actual chat-completion inference and a repeatable coding evaluation on the selected server hardware.
+**Exit gate:** TIGER AI completes a real task using a model served by TIGER CLOUD; tests prove no paid third-party inference API is contacted.
+
+### C13 — TIGER AI migration and Render retirement
+- [ ] Inventory every TIGER AI runtime dependency currently hosted outside TIGER CLOUD.
+- [ ] Migrate frontend, API, workers, database, files/artifacts and model endpoint individually.
+- [ ] Validate authentication, data migration, persistence, domain/TLS, logs, monitoring and rollback for each service.
+- [ ] Run end-to-end mobile tests from the Android 4GB phone while all compute remains remote.
+- [ ] Remove Render-specific dependencies and configuration only after successful production-equivalent validation.
+- [ ] Retire Render deployment only after all migration exit checks pass and the user has a clear rollback path.
+**Exit gate:** TIGER AI runs entirely on TIGER CLOUD with a documented, repeatable deployment and recovery procedure.
+
+### C14 — Operations, security and availability
+- [ ] Add node/service monitoring, alerting, structured logs, audit trail and resource usage dashboards.
+- [ ] Add identity and role-based access, secret rotation, TLS, rate limits and abuse protection.
+- [ ] Add database/object-store backup verification, disaster recovery and tested rollback.
+- [ ] Add network isolation, sandbox hardening, image/dependency scanning and security regression tests.
+- [ ] Publish measured service limits, model throughput, concurrency and known failure modes.
+**Exit gate:** production readiness review includes passing security, recovery, load and live inference evidence.
+
+## Resource and cost rules
+
+- The 4GB Android phone is never treated as the compute host.
+- No paid AI inference API is required for normal TIGER AI operation.
+- No paid compute, GPU, storage, domain, upgrade or other billable resource is provisioned without explicit approval.
+- Free-tier resources are optional development conveniences only; their quotas, sleep behavior, memory, disk and availability must be verified at the time of use.
+- A self-hosted model still consumes real CPU/GPU, RAM/VRAM, disk, power and network capacity. Do not claim unlimited free compute or guaranteed zero operating cost.
+- If available resources cannot run a requested model, report the limitation and keep the service safe; do not silently fall back to a paid API.
+
+## Acceptance evidence required before calling the target complete
+
+- [ ] Remote node hardware inventory recorded and resource admission tested.
+- [ ] TIGER Studio/frontend, TIGER AI API and workers deployed on TIGER CLOUD.
+- [ ] PostgreSQL and persistent object storage survive restart and redeployment.
+- [ ] Backup restore and rollback demonstrated.
+- [ ] At least one licensed self-hosted model completes live inference through TIGER CLOUD.
+- [ ] TIGER AI completes a real coding/reasoning task with that model and records model/resource evidence.
+- [ ] Network/test evidence confirms no paid external inference API is required or contacted.
+- [ ] Android 4GB phone can manage and use the remote system without local heavy compute.
+- [ ] Render-specific production dependencies are removed only after all above checks pass.
+- [ ] CI, security checks, operational runbooks and recovery evidence are attached to a reviewable PR.
+
+These are target requirements and pending acceptance gates until implementation and evidence are recorded in PROGRESS.md. Do not mark them complete based on documentation alone.
+
+
+---
+
+# C1–C14 100% completion policy (mandatory)
+
+**Directive:** TIGER CLOUD is not considered complete until **every phase C1, C2, … C14 independently reaches 100%**. Work must proceed in dependency order, while safe independent work may be parallelized. Do not stop at a percentage target, a scaffold, a mock, a passing unit-test suite, or a documentation-only milestone. Do not mark a checkbox complete until its implementation and evidence exist.
+
+## How phase percentages are calculated
+
+For each phase, convert every checklist item and every exit-gate assertion into a separately verifiable acceptance criterion. Record each criterion in PROGRESS.md with: status (not_started, in_progress, verified, or blocked), implementation/file or deployment reference, exact test/CI run or live evidence, date, and any limitation. Calculate progress as:
+
+**Phase progress = verified acceptance criteria ÷ total acceptance criteria × 100.**
+
+- A criterion counts only when its implementation is present and its required tests/evidence pass.
+- A mock, stub, placeholder, TODO, unexecuted test, documentation statement, or unverified external service counts as **0** for that criterion.
+- If an exit-gate requirement is not met, the phase cannot be called complete even if a simple checklist average appears to be 100%; add the missing gate as an acceptance criterion and recalculate.
+- Blocked work remains incomplete. Record the exact external dependency (for example, approved remote hardware, GPU, domain, credentials or user authorization) and continue all safe work that does not depend on it. Never bypass the blocker or incur a charge.
+- Re-run relevant regression tests after changes. A later regression reopens the affected criterion and phase.
+- Report percentages as evidence-backed estimates only; never fabricate precision or claim background work continues when no execution is running.
+
+## Universal definition of 100% for every C phase
+
+A phase reaches 100% only when all of the following apply in addition to its specific exit gate:
+1. All phase checklist items are implemented; no TODO/stub/mock is being counted as production functionality.
+2. Unit, integration, negative-path, failure-recovery and security tests appropriate to the phase pass in CI.
+3. Required live tests are performed on the actual target environment; mocked/local-only results are clearly distinguished from live evidence.
+4. Authentication, authorization, tenant boundaries, secret handling and resource limits are tested wherever relevant.
+5. Restart, persistence, rollback, backup/restore and failure behavior are verified wherever relevant.
+6. Resource measurements and operational limits are recorded; no unsupported capacity or free/unlimited hosting claims are made.
+7. Documentation, runbooks, configuration examples and PROGRESS.md match the actual implementation.
+8. A reviewable PR contains the implementation, tests and evidence. Protected main is not changed without the user's authorization.
+
+## Phase-by-phase completion gates
+
+The existing C1–C14 checklists above remain the required implementation scope. Use these explicit final gates to prevent partial work being reported as complete:
+
+| Phase | Required proof before 100% |
+|---|---|
+| C1 Cloud control plane | Authenticated service registration and heartbeat; valid/invalid deployment state transitions; tenant isolation; quota/admission and scheduling enforcement; audit/config validation; timeout and recovery integration tests. |
+| C2 Persistent data/storage | PostgreSQL migrations and production repository; object storage; tenant-isolation/integrity tests; restart persistence; automated backup and successful clean-target restore. |
+| C3 Model engine | Verified model license/provenance/revision/checksum; persistent cache and quota controls; compatible runtime on measured hardware; real prompt and coding smoke test through TIGER-owned endpoint; latency and RAM/VRAM measurements. |
+| C4 Agent integration | Real self-hosted inference connected to planner/synthesis; validated structured outputs; budgets and cancellation; no silent paid-provider fallback; end-to-end task evidence and evaluation results. |
+| C5 Codex sandbox | Least-privilege GitHub auth; disposable isolated workspace; CPU/RAM/disk/time/network limits; real branch edit, tests and diff; reviewable PR; proof main was untouched. |
+| C6 Deployment/operations | Reproducible images/manifests; isolated builds; readiness/health probes; logs/metrics; staged rollout and rollback; restart/recovery tests; explicit cost guardrails. |
+| C7 Studio | Dashboard for cloud, projects, tasks, models, approvals and resources; Android 4GB usability, accessibility, reconnect and low-bandwidth tests; all heavy compute remains remote. |
+| C8 Production hardening | Threat model and security review; dependency/container/secret scans; tenant and sandbox regression tests; load tests on measured hardware; model license review; release and rollback evidence. |
+| C9 Remote node | A real approved remote node securely registers; authenticated inventory verifies CPU/RAM/disk/GPU/VRAM/network; admission, quotas and hard limits are exercised. No billable node without approval. |
+| C10 App hosting | A real sample frontend and API build in isolated workers, deploy as separate services, become reachable over HTTPS through TIGER routing, and pass restart, release-history and rollback tests. |
+| C11 Production storage | Production PostgreSQL and persistent object/file storage; encryption and tenant boundaries; artifacts/data survive container replacement, redeploy and node restart; scheduled backup and clean restore drill pass. |
+| C12 Model fleet | At least one permitted model is downloaded and verified, stored persistently, served by an isolated worker and used for live chat plus repeatable coding evaluation; gateway auth/streaming/cancellation/quotas and no-paid-inference test pass. |
+| C13 Render migration | Every frontend/API/worker/database/file/model dependency is inventoried and migrated; end-to-end Android use, persistence, TLS, backup, rollback and live inference pass; Render is retired only after all gates and user approval. |
+| C14 Operations/security | Monitoring/alerts/logs/audit/RBAC/secrets/TLS/rate limits/network isolation; security scans; backup and disaster-recovery drills; rollback/load tests; measured service limits and production-readiness review. |
+
+## Required execution and reporting loop
+
+For each phase: inspect the current repository and deployed state → select the next unmet criterion → implement the smallest complete change → add positive and negative tests → run targeted tests and full relevant CI → inspect failures and fix them → run required live verification when infrastructure is available → record exact evidence in PROGRESS.md → update the checklist and percentage → proceed to the next unmet criterion. Repeat until C1–C14 are each independently 100%.
+
+At every checkpoint, report: per-phase percentage, verified criteria/total, exact passing test or deployment references, remaining blockers, and whether evidence is local, CI, staging or production. Never represent a CI pass as proof of production deployment. Never claim all C1–C14 are complete while any required live gate is blocked or unverified.
+
+**External prerequisites are real gates:** code cannot create remote CPU/RAM/GPU/VRAM, storage, bandwidth, power, domains or uptime. If a phase requires hardware or a billable service, prepare and test the software path first, record the blocker, and wait for explicit approval before provisioning. Keep the Android phone as a thin client only.
+
+
+## Component-level implementation and verification index
+
+The exhaustive component inventory for every C1–C14 requirement is maintained in [TIGER_CLOUD_COMPONENT_MATRIX.md](TIGER_CLOUD_COMPONENT_MATRIX.md). That matrix decomposes each phase into atomic components, records the initial audit state, states the exact acceptance evidence, and documents cross-phase dependencies. Treat it as part of this roadmap: every component must be individually implemented and verified; phase completion is blocked while any required component or exit gate is incomplete. Update the matrix and PROGRESS.md in the same delivery increment as the relevant implementation and tests.
+
+
+## TIGER CLOUD self-hosted AI delivery track — mandatory
+
+This track is part of the product's completion criteria, not an optional future idea. Track each item in `TIGER_CLOUD_COMPONENT_MATRIX.md` and update `PROGRESS.md` with links to test runs and live evidence. Do not mark an item complete because a design or mock exists.
+
+### Track A — Durable model storage
+- [ ] Implement a durable S3-compatible (or equivalent) object-storage adapter and metadata registry.
+- [ ] Add resumable/multipart model downloads, checksum verification, publisher/revision/license manifests and integrity tests.
+- [ ] Enforce tenant-scoped object access, quotas, retention, encryption and explicit deletion.
+- [ ] Prove model files and metadata survive API/container restart and redeployment.
+- [ ] Implement encrypted backup and a clean-target restore drill.
+
+### Track B — Remote compute and GPU node management
+- [ ] Implement authenticated node registration, heartbeat, revocation and stale-node handling.
+- [ ] Inventory measured CPU architecture/cores, RAM, disk/free space, GPU/VRAM, drivers, runtime versions and health.
+- [ ] Add resource admission, quotas and hard limits for CPU, RAM, disk, VRAM, jobs and wall-clock time.
+- [ ] Reject model loads and deployments when measured capacity is insufficient; test oversubscription and node-loss cases.
+- [ ] Keep phone-side controls lightweight; do not treat Android GPU/RAM as cloud compute.
+- [ ] Integrate only explicitly approved remote compute. No billable GPU/server/storage provisioning without explicit user approval.
+
+### Track C — Model runtime and inference API
+- [ ] Define and test a runtime-neutral load/unload/generate/stream/cancel/readiness/health contract.
+- [ ] Add model manifests containing source, publisher, revision, license, checksum, format, quantization and hardware requirements.
+- [ ] Implement and test compatible runtime adapters (evaluate vLLM for supported NVIDIA GPUs and llama.cpp/Ollama for suitable CPU/GPU targets).
+- [ ] Add model artifact download/cache lifecycle, persistent storage, disk quotas and safe eviction.
+- [ ] Build an authenticated, versioned inference API with streaming, bounded context/output, timeouts, cancellation and redacted errors.
+- [ ] Add model evaluation and telemetry for identity, load time, RAM/VRAM, latency, throughput and failures.
+
+### Track D — TIGER AI connection and no-paid-fallback guarantee
+- [ ] Connect TIGER AI's provider/router to the TIGER CLOUD inference API using the existing OpenAI-compatible adapter or a documented compatible contract.
+- [ ] Verify real planner and agent tasks use the self-hosted model rather than only passing mocked adapter tests.
+- [ ] Disable paid third-party inference fallback by default and test that provider outage/unavailability never contacts a paid API.
+- [ ] Return explicit unavailable errors when no approved self-hosted model is ready; never fabricate plans or results.
+- [ ] Verify authentication, tenant isolation, budgets, streaming disconnects, cancellation and error handling end to end.
+
+### First large-model target and release gate
+- [ ] Verify the chosen Qwen2.5-Coder-32B Q4 artifact's publisher, license, revision and checksum before use.
+- [ ] Measure actual node RAM, GPU model, VRAM, driver/runtime, free disk and network before attempting a load.
+- [ ] Load and serve the model on an approved remote GPU node only when resource admission passes.
+- [ ] Run a real general prompt and a coding task through the public-facing TIGER-owned authenticated API; capture model identity, resource use, latency and throughput.
+- [ ] Record a cost report and operational limits. Do not describe free compute as permanent or unlimited.
+- [ ] If no suitable GPU is available, mark the live-model gate BLOCKED-EXTERNAL; finish the hardware-independent implementation and tests without claiming live Qwen inference.
+
+**Track completion rule:** A track is complete only when all its checklist items have implementation and the required automated/live evidence recorded in the component matrix and PROGRESS.md. No paid resources may be provisioned without explicit approval. Do not merge to `main` as part of this roadmap update.
