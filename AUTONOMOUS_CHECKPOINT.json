@@ -6,7 +6,7 @@
   "branch": "security/tiger-cloud-tenant-isolation",
   "base_branch": "architecture/tiger-cloud-independent-project",
   "main_protected": true,
-  "status": "c3_implementation_ci_passed_live_host_blocked",
+  "status": "c3_ci_and_compose_security_passed_live_host_blocked",
   "current_phase": "C3_self_hosted_model_runtime",
   "completed_in_this_branch": [
     "Created isolated roadmap/tiger-cloud-foundation branch",
@@ -77,7 +77,8 @@
     "OpenAI-compatible model discovery exposes only ready models owned by the authenticated tenant",
     "Connected the API contract to TIGER AI's existing OpenAICompatibleProvider and ModelBackedPlanner interface through documented environment configuration",
     "Added measured RAM/VRAM activation gates; latest validation includes the tenant-authenticated OpenAI-compatible bridge",
-    "Validated isolated model-runtime Docker Compose configuration in both push and pull-request CI runs 48512736281 and 48512745937"
+    "Validated isolated model-runtime Docker Compose configuration in both push and pull-request CI runs 48512736281 and 48512745937",
+    "Added fail-closed rendered Compose security policy validation and regression tests for immutable runtime image digest, private-only Ollama networking, loopback API binding, read-only artifact mount, persistent model volume, resource limits and no-new-privileges"
   ],
   "not_claimed_complete": [
     "Cloud control plane implementation",
@@ -113,10 +114,10 @@
     "No approved local/remote machine with measured RAM/VRAM and persistent disk is connected; therefore live model download, activation, inference and performance evaluation cannot be truthfully completed yet."
   ],
   "next_actions": [
-    "Keep C3 as the active phase; do not proceed to C4/C5 until a controlled model host is available.",
-    "Use a user-owned machine with measured RAM/VRAM and persistent disk as the no-hosting-fee self-hosted model node; run the isolated Ollama runtime and connect it privately to TIGER CLOUD.",
-    "If no machine is available, keep the runtime deployment blocked rather than substituting a paid inference API or unsuitable Render free instance.",
-    "Once a host is connected, acquire a license-verified quantized coding model, verify SHA-256, activate the tenant model, run real chat and coding smoke tests, and record RAM, disk, cold start and tokens/second."
+    "Keep C3 active; do not declare C3 complete or advance to live model bridge until real inference is verified.",
+    "Maintain no-cost constraint: do not provision paid compute or inference APIs without explicit approval.",
+    "Assess an available user-controlled machine or genuinely free host with sufficient measured RAM/VRAM and persistent disk; current connected Render Free and empty Railway workspace do not provide a verified model host.",
+    "Once a suitable host is explicitly available, deploy the isolated Ollama runtime, download a license-verified quantized coding model, verify SHA-256, activate it, and run live inference and coding smoke tests."
   ],
   "safety_policy": {
     "no_direct_main_push": true,
@@ -243,16 +244,17 @@
     "latest_c4_bridge_test_count": 96,
     "production_model_host": "not_provisioned",
     "openai_compatible_endpoints": "GET /v1/models, POST /v1/chat/completions, SSE streaming; tenant-authenticated; ready-model-only",
-    "latest_verified_head": "b82f75fa2a5057741b51bf197c0d259826f5d1d2",
-    "latest_full_ci_run_id": 48510296613,
-    "latest_full_ci_url": "https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48510296613",
+    "latest_verified_head": "efc0129e3600cf80a74e52ab507c71691d0077b8",
+    "latest_full_ci_run_id": 48513219531,
+    "latest_full_ci_url": "https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48513219531",
     "latest_full_ci_conclusion": "success",
     "latest_full_ci_checks": [
-      "TIGER CLOUD tests",
+      "TIGER CLOUD pytest suite",
       "PostgreSQL migrations",
-      "least-privilege PostgreSQL runtime role",
-      "PostgreSQL backup and restore",
-      "independent Docker image build"
+      "least-privilege PostgreSQL runtime role provisioning",
+      "PostgreSQL backup and restore verification",
+      "independent Docker image build",
+      "rendered isolated model-runtime Compose security policy"
     ],
     "latest_full_ci_test_count": "not independently extracted from this run; prior C4 verified run passed 96 tests",
     "latest_model_bridge": "C4 mock contract test passed in CI; C4 is paused until C3 live model host and inference gate pass.",
@@ -278,6 +280,8 @@
       "independent Docker image build",
       "isolated model-runtime Compose configuration validation"
     ],
-    "live_model_download_activation_inference": "not_verified"
+    "live_model_download_activation_inference": "not_verified",
+    "compose_security_policy": "passed",
+    "compose_security_tests": "passed"
   }
 }
