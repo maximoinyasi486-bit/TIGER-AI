@@ -44,6 +44,7 @@ class ObjectStore(Protocol):
                       data: bytes, content_type: str = "application/octet-stream") -> StoredObject: ...
     def put_file_immutable(self, *, tenant_id: str, object_name: str, revision: str, file_path: str | Path, content_type: str = "application/octet-stream", part_size_bytes: int = 16 * 1024 * 1024) -> StoredObject: ...
     def get(self, *, tenant_id: str, object_name: str, revision: str) -> bytes: ...
+    def get_to_file(self, *, tenant_id: str, object_name: str, revision: str, destination_path: str | Path) -> StoredObject: ...
     def delete(self, *, tenant_id: str, object_name: str, revision: str) -> None: ...
 
 
@@ -206,6 +207,50 @@ class S3ObjectStore:
         if not expected or not hmac.compare_digest(expected, actual):
             raise ObjectIntegrityError("stored object SHA-256 verification failed")
         return body
+
+
+    def get_to_file(
+        self, *, tenant_id: str, object_name: str, revision: str,
+        destination_path: str | Path,
+    ) -> StoredObject:
+        """Stream an object to disk and verify identity and SHA-256 before use."""
+        key = self._key(tenant_id, object_name, revision)
+        try:
+            response = self.client.get_object(Bucket=self.bucket, Key=key)
+        except Exception as exc:
+            response_error = getattr(exc, "response", {})
+            code = str(response_error.get("Error", {}).get("Code", ""))
+            if code in {"404", "NoSuchKey", "NotFound"} or exc.__class__.__name__ in {"NoSuchKey", "NotFound"}:
+                raise ObjectNotFoundError(key) from exc
+            raise
+        metadata = response.get("Metadata", {})
+        if metadata.get("tenant-id") != tenant_id or metadata.get("revision") != revision:
+            response["Body"].close()
+            raise ObjectIntegrityError("stored object tenant/revision metadata does not match requested identity")
+        destination = Path(destination_path)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        digest = hashlib.sha256()
+        size = 0
+        try:
+            with destination.open("wb") as target:
+                body = response["Body"]
+                while chunk := body.read(1024 * 1024):
+                    target.write(chunk)
+                    digest.update(chunk)
+                    size += len(chunk)
+                body.close()
+        except Exception:
+            destination.unlink(missing_ok=True)
+            raise
+        actual = digest.hexdigest()
+        expected = metadata.get("sha256")
+        if not expected or not hmac.compare_digest(expected, actual):
+            destination.unlink(missing_ok=True)
+            raise ObjectIntegrityError("stored object SHA-256 verification failed")
+        return StoredObject(
+            tenant_id, object_name, revision, actual, size,
+            response.get("ContentType", "application/octet-stream"),
+        )
 
     def delete(self, *, tenant_id: str, object_name: str, revision: str) -> None:
         self.client.delete_object(
