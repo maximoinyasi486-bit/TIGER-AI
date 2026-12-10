@@ -5,13 +5,14 @@ TIGER CLOUD is an independently buildable and deployable cloud control plane ins
 ## Current capabilities
 
 - FastAPI health and versioned API endpoints.
-- Bearer-token protected service and deployment management.
+- Per-tenant bearer authentication resolved from a server-owned token map.
+- Tenant-scoped service, deployment and audit-event reads and writes in both repository adapters.
+- Cross-tenant resource access and deployment transitions return not-found responses.
 - Validated deployment lifecycle: requested → validating → building → deploying → healthy, with failure and rollback paths.
 - Repository protocol with an in-memory development adapter and SQLAlchemy durable adapter.
-- PostgreSQL support through `TIGER_CLOUD_DATABASE_URL`; SQLite is used for local persistence tests.
-- Alembic migration for service, deployment and audit-event tables.
-- Audit events written in the same transaction as service/deployment mutations and exposed through a read-only API.
-- Dedicated CI runs PostgreSQL migrations, pytest (including PostgreSQL integration), and Docker image build.
+- PostgreSQL support through TIGER_CLOUD_DATABASE_URL; SQLite is used for local persistence tests.
+- Alembic migrations for service, deployment and audit-event tables, including tenant ownership columns.
+- Audit events written in the same transaction as service/deployment mutations and exposed through a tenant-scoped read-only API.
 
 ## Run locally
 
@@ -20,13 +21,13 @@ cd tiger-cloud
 python -m venv .venv
 . .venv/bin/activate
 pip install -e '.[dev]'
-export TIGER_CLOUD_API_TOKEN='replace-with-a-long-random-secret'
+export TIGER_CLOUD_TENANT_TOKENS='{"local-dev-token":"local-dev"}'
 uvicorn tiger_cloud.app:app --reload
 ```
 
-Without `TIGER_CLOUD_DATABASE_URL`, the API uses an in-memory development repository and data resets on restart.
+Without TIGER_CLOUD_DATABASE_URL, the API uses an in-memory development repository and data resets on restart.
 
-For durable operation, configure `TIGER_CLOUD_DATABASE_URL` with a PostgreSQL connection URL and apply migrations before starting the API:
+For durable operation, configure TIGER_CLOUD_DATABASE_URL with a PostgreSQL connection URL and apply migrations before starting the API:
 
 ```bash
 export TIGER_CLOUD_DATABASE_URL='postgresql+psycopg://user:password@host:5432/tiger_cloud'
@@ -34,16 +35,18 @@ alembic upgrade head
 uvicorn tiger_cloud.app:app --host 0.0.0.0 --port 8001
 ```
 
+Configure tenant credentials as a JSON object mapping high-entropy bearer tokens to tenant IDs using the secret environment variable TIGER_CLOUD_TENANT_TOKENS. Never commit real tokens. Tenant identity is derived exclusively from the bearer token; caller-supplied tenant fields are ignored by API create operations.
+
 ## API
 
-All management endpoints require `Authorization: Bearer <token>`. If `TIGER_CLOUD_API_TOKEN` is absent, management endpoints fail closed with HTTP 503. The liveness endpoint is public and does not expose service inventory.
+All management endpoints require a tenant bearer token. If TIGER_CLOUD_TENANT_TOKENS is absent or invalid, management endpoints fail closed with HTTP 503. Invalid credentials receive HTTP 401. The liveness endpoint is public and does not expose service inventory.
 
-- `GET /health` — liveness.
-- `GET /api/v1` — API identity/version.
-- `POST /api/v1/services` and `GET /api/v1/services` — service registry.
-- `POST /api/v1/deployments` — create a deployment record.
-- `POST /api/v1/deployments/{deployment_id}/transitions` — validated lifecycle transition.
-- `GET /api/v1/audit-events?limit=100` — recent audit events; limit is 1–500.
+- GET /health — liveness.
+- GET /api/v1 — API identity/version.
+- POST /api/v1/services and GET /api/v1/services — tenant-scoped service registry.
+- POST /api/v1/deployments — create a deployment for a service owned by the same tenant.
+- POST /api/v1/deployments/{deployment_id}/transitions — tenant-scoped lifecycle transition.
+- GET /api/v1/audit-events?limit=100 — tenant-scoped audit events; limit is 1–500.
 
 ## Validation
 
@@ -56,12 +59,13 @@ alembic upgrade head
 pytest
 ```
 
-The CI workflow provisions an ephemeral PostgreSQL 16 service, applies Alembic migrations, runs the SQLite and PostgreSQL test suites, and builds the independent Docker image.
+CI provisions an ephemeral PostgreSQL 16 service, applies Alembic migrations, runs the SQLite and PostgreSQL test suites, and builds the independent Docker image.
 
 ## Security and current limitations
 
 - No billable cloud resources are provisioned by CI or this code.
 - Never expose a host Docker socket or execute untrusted code in the control-plane process. Code execution belongs in a separate disposable sandbox.
 - The in-memory adapter is development-only; use PostgreSQL for durable multi-instance operation.
-- Audit access is authenticated and read-only through the API; tenant-scoped visibility and database-level tamper protection are not yet implemented.
-- Tenant ownership, rate limiting, resource quotas, deployment scheduling/execution, model runtime orchestration, backup/restore drills and production deployment remain incomplete.
+- Tenant isolation is enforced at the API authentication boundary and repository query/mutation boundary. Database row-level security is not yet enabled; direct database credentials remain privileged.
+- Audit access is tenant-scoped and read-only through the API, but append-only database permissions and external immutable retention are not yet configured.
+- Rate limiting, resource quotas, deployment scheduling/execution, model runtime orchestration, backup/restore drills and production deployment remain incomplete.
