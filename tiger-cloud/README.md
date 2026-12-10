@@ -181,3 +181,15 @@ S3 10,000-part and part-size limits, and aborts incomplete uploads on failure. S
 files use the existing conditional single-request upload path. The destination bucket,
 IAM policy, network retry/resume orchestration and production transfer verification
 remain deployment-specific acceptance gates.
+
+
+### Tenant RBAC roles
+
+Set `TIGER_CLOUD_TENANT_ROLES` to a JSON object mapping tenant IDs to one of
+`owner`, `admin`, `operator` or `viewer`. If omitted, a tenant retains the legacy
+`admin` role for backwards compatibility. Viewers can read services/audit events;
+operators can register/update services, send heartbeats and manage deployments;
+admins/owners can also retire services. Unknown roles fail closed with HTTP 503 and
+unauthorized actions return HTTP 403. Configure roles deliberately before issuing
+tenant credentials; production should move role assignments to a durable identity
+store with auditable administration.
