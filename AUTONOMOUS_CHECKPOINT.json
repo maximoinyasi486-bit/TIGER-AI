@@ -6,8 +6,8 @@
   "branch": "security/tiger-cloud-tenant-isolation",
   "base_branch": "architecture/tiger-cloud-independent-project",
   "main_protected": true,
-  "status": "artifact_key_provider_contract_added_ci_pending",
-  "current_phase": "DEP05_concrete_KMS_adapter_and_signed_OCI_provenance; C5_sandbox; C10_deployment_engine_incomplete; C11_crash_recovery; C3_live_host_blocked",
+  "status": "c11_scheduled_offsite_backup_worker_ci_pending",
+  "current_phase": "C11_backup_worker_CI_and_live_provider_acceptance; C11_crash_injection_and_persistent_volume_restarts; DEP05_KMS_and_signed_OCI; C5_sandbox; C3_live_GPU_host",
   "completed_in_this_branch": [
     "Created isolated roadmap/tiger-cloud-foundation branch",
     "Added self-hosted TIGER CLOUD architecture and phases C0-C8 to DEVELOPMENT_ROADMAP.md",
@@ -96,7 +96,8 @@
     "Added SQL repository persistence/list APIs for artifact attestations without storing signing keys",
     "Granted least-privilege app role SELECT/INSERT only on artifact attestation metadata",
     "Added authenticated tenant-scoped GET API for persisted deployment artifact attestations, with digest validation and cross-tenant API tests",
-    "Added ArtifactKeyProvider injection contract and fail-closed ArtifactKeyring.from_provider factory; no vendor KMS is claimed"
+    "Added ArtifactKeyProvider injection contract and fail-closed ArtifactKeyring.from_provider factory; no vendor KMS is claimed",
+    "Added a dedicated scheduled backup-worker Compose service, isolated backup DB URL, S3-compatible off-host uploads, remote size/SHA256 metadata verification, mandatory SSE-S3/SSE-KMS and remote retention pruning; live bucket and restore remain unverified"
   ],
   "not_claimed_complete": [
     "Cloud control plane implementation",
@@ -317,6 +318,7 @@
     "latest_artifact_attestation_metadata_commit": "pending"
   },
   "pending": [
+    "Validate C11 backup-worker Compose wiring and tests in CI; then add object mutation crash-injection tests and real provider restore runbook.",
     "Verify CI for artifact key-provider contract and fail-closed provider tests.",
     "Verify CI for authenticated artifact-attestation registry API.",
     "Verify CI for durable tenant-scoped artifact attestation metadata migration and repository tests.",

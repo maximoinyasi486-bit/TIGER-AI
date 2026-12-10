@@ -102,6 +102,10 @@ jobs:
           TIGER_CLOUD_POSTGRES_ADMIN_PASSWORD: ci-bootstrap-password
           TIGER_CLOUD_POSTGRES_APP_USER: tiger_cloud_app
           TIGER_CLOUD_POSTGRES_APP_PASSWORD: ci-app-password
+          TIGER_CLOUD_POSTGRES_BACKUP_URL: postgresql+psycopg://tiger_cloud_backup:ci-backup-password@tiger-db:5432/tiger_cloud
+          TIGER_CLOUD_BACKUP_S3_BUCKET: ci-offsite-backup-bucket
+          TIGER_CLOUD_BACKUP_S3_REGION: us-east-1
+          TIGER_CLOUD_BACKUP_INTERVAL_SECONDS: "86400"
           TIGER_CLOUD_TENANT_TOKENS: '{"ci-tenant":"ci-only-token"}'
           TIGER_CLOUD_HOST_ENROLLMENT_TOKEN: ci-enrollment-only-token
           TIGER_CLOUD_NODE_ID: ci-gpu-node-01
@@ -123,13 +127,17 @@ jobs:
           config = json.load(open(path, encoding="utf-8"))
           services = config["services"]
           checks = {
-              "required services": all(name in services for name in ("tiger-db", "api", "model-runtime", "host-agent")),
+              "required services": all(name in services for name in ("tiger-db", "api", "model-runtime", "host-agent", "backup-worker")),
               "host-agent entrypoint": services.get("host-agent", {}).get("entrypoint") == ["python", "-m", "tiger_cloud.host_agent"],
               "host-agent NVIDIA GPU": services.get("host-agent", {}).get("deploy", {}).get("resources", {}).get("reservations", {}).get("devices", [{}])[0].get("capabilities") == ["gpu"],
               "database not publicly published": not services.get("tiger-db", {}).get("ports"),
               "model-runtime NVIDIA GPU": services.get("model-runtime", {}).get("deploy", {}).get("resources", {}).get("reservations", {}).get("devices", [{}])[0].get("capabilities") == ["gpu"],
               "database persistent volume": "tiger_cloud_postgres_data" in [v["source"] for v in services.get("tiger-db", {}).get("volumes", [])],
               "model weights persistent volume": "tiger_cloud_ollama_models" in [v["source"] for v in services.get("model-runtime", {}).get("volumes", [])],
+              "backup worker uses separate DB backup identity": "tiger_cloud_backup" in services.get("backup-worker", {}).get("environment", {}).get("TIGER_CLOUD_BACKUP_DATABASE_URL", ""),
+              "backup worker requires independent bucket": services.get("backup-worker", {}).get("environment", {}).get("TIGER_CLOUD_BACKUP_S3_BUCKET") == "ci-offsite-backup-bucket",
+              "backup staging volume is persistent": "tiger_cloud_postgres_backups" in [v["source"] for v in services.get("backup-worker", {}).get("volumes", [])],
+              "backup worker off-site-only success": services.get("backup-worker", {}).get("environment", {}).get("TIGER_CLOUD_BACKUP_REQUIRE_OFFSITE") == "true",
           }
           for name, passed in checks.items():
               print(f"{'PASS' if passed else 'FAIL'}: {name}")
