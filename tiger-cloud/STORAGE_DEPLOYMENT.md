@@ -22,7 +22,10 @@ the operator chooses and pays for the host before deployment.
 
 1. Copy `.env.example` to `.env` in this directory.
 2. Generate unique high-entropy values for `POSTGRES_PASSWORD`,
-   `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`, and `TIGER_CLOUD_API_TOKEN`.
+   `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`, `MINIO_KMS_SECRET_KEY`,
+   `TIGER_CLOUD_OBJECT_ACCESS_KEY_ID`, `TIGER_CLOUD_OBJECT_SECRET_ACCESS_KEY`, and
+   `TIGER_CLOUD_API_TOKEN`. Generate the KMS value in the form
+   `minio-default-key:<base64-encoded-32-byte-key>`; keep it backed up separately.
    Do not reuse production credentials or commit `.env`.
 3. Set `TIGER_CLOUD_BACKUP_TENANT_ID` to the tenant identifier whose backup
    policy is being enabled.
@@ -54,10 +57,23 @@ the operator chooses and pays for the host before deployment.
 
 Create a separate empty PostgreSQL database whose name ends with
 `_restore_test` (never point a drill at production). Download/restore a selected
-backup using the documented `restore-drill` command after it is implemented and
-reviewed. Verify application-level records and tenant boundaries before accepting
-the drill. Record backup key, checksum, restore duration, row/table checks and
-operator/date in the C11 evidence log.
+backup using the implemented `restore-drill` command. Set
+`TIGER_CLOUD_RESTORE_TEST_DATABASE_URL` to a separately created database whose
+name ends in `_restore_test`, then run:
+
+```sh
+docker compose --env-file .env -f compose.storage.yaml exec \\
+  -e TIGER_CLOUD_RESTORE_TEST_DATABASE_URL='postgresql+psycopg://tiger_cloud:REPLACE@postgres:5432/tiger_cloud_restore_test' \\
+  backup-scheduler tiger-cloud-maintenance restore-drill \\
+  --tenant-id TENANT_ID --key 'database-backups/TENANT_ID/BACKUP.dump' \\
+  --sha256 SHA256_FROM_BACKUP --bucket tiger-cloud
+```
+
+The command rejects a key outside that tenant prefix and a target database without
+the `_restore_test` suffix, verifies the downloaded SHA-256, restores, and confirms
+that user tables exist. Verify application-level records and tenant boundaries
+before accepting the drill. Record backup key, checksum, restore duration,
+row/table checks and operator/date in the C11 evidence log.
 
 ## Production hardening requirements
 
