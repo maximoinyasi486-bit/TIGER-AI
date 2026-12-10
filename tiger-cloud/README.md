@@ -173,3 +173,13 @@ Set `TIGER_CLOUD_MODEL_CACHE_DIR` to a private persistent directory and `TIGER_C
 The cache does not fetch URLs or follow redirects. A trusted acquisition layer must provide the byte stream; this keeps arbitrary URL fetching and SSRF out of the public control plane. Cache files are tenant-namespaced. The cache is local-volume storage, not S3; persistence and quota sizing must be configured on the host.
 
 - `POST /api/v1/models/acquire` — authenticated acquisition from an HTTPS source whose hostname is in `TIGER_CLOUD_MODEL_SOURCE_HOSTS`. Every redirect is validated against the same allowlist; credentials, non-HTTPS URLs, nonstandard ports and unlisted hosts are rejected. The downloaded stream is checked against the pinned manifest SHA-256 and cache quota before atomic installation. This is not a license oracle: operators must verify the upstream model license and provenance before approving a manifest.
+
+
+## Durable deployment job queue (C10 foundation)
+
+- `POST /api/v1/deployments/{deployment_id}/jobs` enqueues a tenant-owned deployment job.
+- `GET /api/v1/deployment-jobs?limit=100` lists only the authenticated tenant's jobs.
+- PostgreSQL migration `0012_deployment_jobs` adds tenant RLS, a composite deployment/tenant foreign key, bounded attempt counts and lease fields.
+- The SQL repository supports atomic worker claims with `FOR UPDATE SKIP LOCKED`, expiring leases, lease renewal, fenced completion and bounded retry attempts.
+- CI tests cover tenant isolation, invalid ownership, lease fencing, retry exhaustion and concurrent PostgreSQL worker claims.
+- **Not a completed hosting engine:** no build executor, container launcher, isolated build sandbox, health-gated activation, rollback controller or production worker process is claimed. The queue is a durable scheduling foundation only.
