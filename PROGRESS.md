@@ -608,3 +608,12 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Added tests for accepted output, missing definitions/imports and syntax failures.
 - [ ] This static check does not prove behavioral correctness. Executable coding tests remain deferred until a disposable, resource-limited sandbox is available.
 - [ ] Full C3 CI validation for the current PR head is running in [48491624126](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48491624126) and [48491630225](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48491630225).
+
+
+### C3 persistent tenant model registry — 2026-12-10
+- [x] Connected the existing `cloud_models` table to the repository protocol and both in-memory and SQLAlchemy adapters.
+- [x] Added authenticated register/list/get model-registry APIs; tenant identity is derived from bearer auth and caller-supplied tenant IDs are overwritten.
+- [x] Added SHA-256 format validation, transactional model-registration audit events and tenant-filtered SQL queries.
+- [x] Added SQLite persistence/API tests and a PostgreSQL least-privilege RLS integration test for model registration and lookup.
+- [x] First CI exposed a test-isolation issue: the PostgreSQL integration database retained a model from an earlier test, so an exact-list assertion was invalid. The test now checks the new unique IDs and cross-tenant invisibility without assuming an empty tenant catalog.
+- [ ] Revalidation after the test correction is running in [48492343698](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48492343698). The earlier run [48492188630](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48492188630) failed only this over-strict assertion (**69 passed, 1 failed**); do not count it as green.
