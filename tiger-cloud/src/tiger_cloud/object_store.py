@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import Protocol, runtime_checkable
+from urllib.parse import urlsplit
 
 
 @dataclass(frozen=True)
@@ -179,6 +180,10 @@ class S3ObjectStore:
                  client=None) -> None:
         if not bucket or len(bucket) > 255:
             raise ValueError("bucket must be a non-empty name")
+        if endpoint_url:
+            parsed = urlsplit(endpoint_url)
+            if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.fragment:
+                raise ValueError("S3 endpoint URL must use HTTPS and contain no embedded credentials or fragment")
         if client is None:
             try:
                 import boto3

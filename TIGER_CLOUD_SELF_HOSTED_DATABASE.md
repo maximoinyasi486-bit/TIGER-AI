@@ -76,3 +76,6 @@ S3-compatible tenant object writes use server-side encryption by default (SSE-S3
 
 
 The backup role is a trusted recovery identity: it can read all tenant tables so a full database backup is complete, and it has BYPASSRLS for backup consistency across forced tenant RLS. It is not a superuser and has no role-management privileges. Keep its credentials only in the backup worker secret provider. Run role provisioning after schema migrations; for later migrations, create/alter schema objects as tiger_cloud_owner (or re-run the provisioning script) so ownership and default backup grants remain correct. The restore verifier uses the same trusted backup identity to create and drop a disposable verification database; do not expose that credential to the API service.
+
+
+All configured S3-compatible endpoints for application objects and off-site backups must use HTTPS. Endpoint URLs containing embedded user information or URL fragments are rejected before the SDK client is constructed. Keep provider credentials in the SDK workload-identity/secret provider chain, not in endpoint URLs or source control. The SDK retains certificate verification defaults; install the provider CA bundle in the container if a private CA is used.

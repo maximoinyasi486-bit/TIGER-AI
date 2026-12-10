@@ -3,11 +3,17 @@ from __future__ import annotations
 import base64, hashlib, os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
+from urllib.parse import urlsplit
 
 def _client():
+    endpoint=os.getenv("TIGER_CLOUD_BACKUP_S3_ENDPOINT") or None
+    if endpoint:
+        parsed=urlsplit(endpoint)
+        if parsed.scheme!="https" or not parsed.hostname or parsed.username or parsed.password or parsed.fragment:
+            raise ValueError("backup S3 endpoint must use HTTPS and contain no embedded credentials or fragment")
     try: import boto3
     except ImportError as exc: raise RuntimeError("install tiger-cloud[s3] to upload off-site backups") from exc
-    return boto3.client("s3", endpoint_url=os.getenv("TIGER_CLOUD_BACKUP_S3_ENDPOINT") or None,
+    return boto3.client("s3", endpoint_url=endpoint,
                         region_name=os.getenv("TIGER_CLOUD_BACKUP_S3_REGION") or None)
 
 def _prefix() -> str:

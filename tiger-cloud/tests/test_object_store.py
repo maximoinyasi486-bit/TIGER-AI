@@ -192,3 +192,13 @@ def test_s3_object_upload_rejects_unknown_encryption_mode(monkeypatch):
     monkeypatch.setenv("TIGER_CLOUD_S3_SSE", "none")
     with pytest.raises(ValueError, match="TIGER_CLOUD_S3_SSE"):
         store.put("tenant-a/private.bin", b"secret")
+
+
+@pytest.mark.parametrize("endpoint", ["http://storage.example.com", "https://user:pass@storage.example.com", "https://storage.example.com/path#fragment", "file:///tmp/storage"])
+def test_s3_adapter_rejects_insecure_or_credential_bearing_endpoint(endpoint):
+    with pytest.raises(ValueError, match="HTTPS"):
+        S3ObjectStore("bucket", endpoint_url=endpoint, client=FakeS3Client())
+
+
+def test_s3_adapter_accepts_https_endpoint():
+    S3ObjectStore("bucket", endpoint_url="https://objects.example.com", client=FakeS3Client())

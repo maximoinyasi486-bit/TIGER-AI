@@ -56,3 +56,17 @@ def test_offsite_backup_download_rejects_tampered_payload(tmp_path,monkeypatch):
  with pytest.raises(RuntimeError,match="SHA-256"):
   download_backup_from_s3(bucket="bucket",key=key,destination=target,client=client)
  assert not target.exists()
+
+
+def test_backup_s3_client_rejects_plain_http_endpoint(monkeypatch):
+ from tiger_cloud.backup_storage import _client
+ monkeypatch.setenv("TIGER_CLOUD_BACKUP_S3_ENDPOINT","http://storage.example.com")
+ with pytest.raises(ValueError,match="HTTPS"):
+  _client()
+
+
+def test_backup_s3_client_rejects_endpoint_with_embedded_credentials(monkeypatch):
+ from tiger_cloud.backup_storage import _client
+ monkeypatch.setenv("TIGER_CLOUD_BACKUP_S3_ENDPOINT","https://user:pass@storage.example.com")
+ with pytest.raises(ValueError,match="HTTPS"):
+  _client()
