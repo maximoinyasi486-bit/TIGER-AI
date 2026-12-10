@@ -27,3 +27,19 @@ def test_sha256_file_reads_complete_file(tmp_path):
     path = tmp_path / "archive.dump"
     path.write_bytes(b"tiger-cloud-backup")
     assert sha256_file(path) == "bf875080cc3a877fbbc78a41e7b910df5d99a3a60cb9bc06fec6d361edb7c62b"
+
+
+def test_restore_drill_targets_database_specific_tables_and_hides_password(tmp_path):
+    from backend.scripts.restore_postgres_from_s3 import _expected_tables, _restore_arguments
+
+    assert {"users", "workspaces", "tasks"} <= _expected_tables("tiger_ai")
+    assert {"gpu_workers", "model_deployments"} <= _expected_tables("tiger_cloud")
+    archive = tmp_path / "verified.dump"
+    archive.write_bytes(b"archive")
+    args, environment = _restore_arguments(
+        "postgresql://restore-user:restore%40secret@localhost:5432/tiger_restore",
+        archive,
+    )
+    assert args[0] == "pg_restore"
+    assert "restore@secret" not in " ".join(args)
+    assert environment["PGPASSWORD"] == "restore@secret"
