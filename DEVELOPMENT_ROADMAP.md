@@ -446,3 +446,10 @@ Local development:
 - [ ] A production model host is not provisioned. No real model artifact has yet been activated on a controlled host, and live inference/coding quality/performance remain unverified.
 - [ ] Next C3 gate: acquire and activate a license-verified quantized coding model on controlled hardware; record RAM/VRAM, disk, cold start and tokens/second before C4 integration.
 - [ ] Keep PR #7 Draft and `main` unchanged until the live-model and remaining roadmap exit gates are satisfied.
+
+
+### C3 artifact quota isolation — 2026-12-10
+- [x] Added independent global and per-tenant model artifact cache quotas; a tenant cannot consume another tenant's per-tenant allowance.
+- [x] Added regression tests for tenant quota enforcement and configuration bounds.
+- [x] GitHub Actions run [48501677540](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48501677540) passed **79 tests**, PostgreSQL migrations, role provisioning, backup/restore and Docker build.
+- [ ] Live model host, verified model activation and inference evaluation remain open.
