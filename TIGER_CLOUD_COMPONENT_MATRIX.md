@@ -20,7 +20,7 @@ Percentages are calculated from verified atomic acceptance criteria, not from th
 | C1.1 API service and versioning | Stable versioned API, schema validation, liveness/readiness and compatibility tests | PARTIAL — FastAPI liveness/versioned routes plus fail-closed readiness/configuration and repository connectivity probe exist; platform dependency checks remain |
 | C1.2 Control-plane authentication | Strong secret handling, fail-closed behavior, rotation, expiry and abuse protection | PARTIAL — bearer-token protection and fail-closed missing-token behavior exist; rotation/rate limits/security review remain |
 | C1.3 Service registry | Register, list, update, retire services; validate unique identity and lifecycle | PARTIAL — register/list/update/retire, duplicate handling and retired-service deployment guard exist with API tests; node/service heartbeat remains |
-| C1.4 Node/service heartbeat | Authenticated periodic heartbeat, freshness, missed-heartbeat detection and stale-node handling | NOT-STARTED |
+| C1.4 Node/service heartbeat | Authenticated periodic heartbeat, freshness, missed-heartbeat detection and stale-node handling | PARTIAL — authenticated service heartbeat persisted and audited; node-agent registration, heartbeat expiry, stale-node handling and alerting remain |
 | C1.5 Deployment state machine | Validated transitions, idempotency, concurrency control, terminal-state protection and recovery | PARTIAL — lifecycle transitions and invalid/terminal transition tests exist; execution/recovery integration remains |
 | C1.6 Tenant and ownership boundary | Every record/action scoped to tenant/workspace; cross-tenant denial tests | NOT-STARTED — repository documentation explicitly notes tenant-scoped visibility is incomplete |
 | C1.7 Quotas, admission and scheduler | CPU/RAM/GPU/disk/job/time limits; capacity admission; fair bounded scheduling; overload rejection | NOT-STARTED |
@@ -37,7 +37,7 @@ Percentages are calculated from verified atomic acceptance criteria, not from th
 | C2.3 Schema migrations | Repeatable forward migrations, upgrade tests and safe deployment ordering | VERIFIED-CI — Alembic migration CI evidence recorded |
 | C2.4 Durable object storage | S3-compatible or equivalent object API, metadata, multipart/resumable upload and integrity checks | PARTIAL — S3-compatible adapter with tenant-prefixed immutable revisions, SHA-256 verification and explicit deletion; live bucket, multipart/resume and policy tests remain |
 | C2.5 Tenant data isolation | Tenant-scoped database queries, object prefixes/buckets and cross-tenant denial tests | NOT-STARTED |
-| C2.6 Backup and restore | Automated encrypted backups, retention, point-in-time strategy where supported and clean-target restore drill | NOT-STARTED |
+| C2.6 Backup and restore | Automated encrypted backups, retention, point-in-time strategy where supported and clean-target restore drill | PARTIAL — opt-in pg_dump to S3-compatible storage, AES-256 server-side encryption request, SHA-256 verification and explicitly authorized pg_restore primitives; scheduler, retention, isolated restore drills and RPO/RTO evidence remain |
 | C2.7 Persistence/redeploy safety | Data survives process/container replacement, deployment rollback and node restart | PARTIAL — SQL persistence tests exist; production volume/object durability and destructive live tests do not |
 | C2.8 Storage governance | Quotas, lifecycle/retention, encryption, integrity checks and low-space alerts | NOT-STARTED |
 
