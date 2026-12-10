@@ -8,6 +8,23 @@ def make_client(tmp_path, monkeypatch):
     monkeypatch.setenv("TIGER_AI_AUTH_SECRET", "test-secret-value-with-at-least-32-bytes")
     monkeypatch.setenv("TIGER_AI_DATABASE_PATH", str(tmp_path / "accounts.sqlite3"))
     monkeypatch.setenv("TIGER_CLOUD_CONTROL_DB", str(tmp_path / "cloud-control.sqlite3"))
+    for key in (
+        "DATABASE_URL",
+        "TIGER_CLOUD_DATABASE_URL",
+        "TIGER_CLOUD_OBJECT_ENDPOINT_URL",
+        "TIGER_CLOUD_OBJECT_BUCKET",
+        "TIGER_CLOUD_OBJECT_ACCESS_KEY_ID",
+        "TIGER_CLOUD_OBJECT_SECRET_ACCESS_KEY",
+        "TIGER_CLOUD_S3_ENDPOINT",
+        "TIGER_CLOUD_S3_ENDPOINT_URL",
+        "TIGER_CLOUD_S3_BUCKET",
+        "TIGER_CLOUD_S3_ACCESS_KEY",
+        "TIGER_CLOUD_S3_SECRET_KEY",
+        "AWS_ACCESS_KEY_ID",
+        "AWS_SECRET_ACCESS_KEY",
+        "TIGER_CLOUD_STORAGE_PATH",
+    ):
+        monkeypatch.delenv(key, raising=False)
     app.state.task_store = SQLiteTaskStore(tmp_path / "accounts.sqlite3")
     return TestClient(app)
 
@@ -96,3 +113,42 @@ def test_model_deployment_requires_live_worker_and_worker_can_claim_job(tmp_path
         )
         assert completed.status_code == 200
         assert completed.json()["status"] == "running"
+
+
+def test_c11_database_and_object_storage_environment_names_are_recognized(tmp_path, monkeypatch):
+    monkeypatch.setenv("TIGER_CLOUD_DATABASE_URL", "postgresql://user:secret@db.example.invalid/tiger")
+    monkeypatch.setenv("TIGER_CLOUD_OBJECT_ENDPOINT_URL", "https://objects.example.invalid")
+    monkeypatch.setenv("TIGER_CLOUD_OBJECT_BUCKET", "tiger-cloud-data")
+    monkeypatch.setenv("TIGER_CLOUD_OBJECT_ACCESS_KEY_ID", "access-secret")
+    monkeypatch.setenv("TIGER_CLOUD_OBJECT_SECRET_ACCESS_KEY", "never-return-this")
+    client = make_client(tmp_path, monkeypatch)
+    with client:
+        user = register(client, "c11-settings@example.com")
+        status = client.get("/cloud/status", headers=user).json()
+        database = client.get("/cloud/database/status", headers=user).json()
+        assert client.get("/cloud/storage/status").status_code == 401
+        storage = client.get("/cloud/storage/status", headers=user).json()
+
+    assert status["database"]["engine"] == "postgresql"
+    assert status["storage"]["provider"] == "s3_compatible"
+    assert database["engine"] == "postgresql"
+    assert database["configured"] is True
+    assert database["connectivity"] == "not_checked"
+    assert database["production_ready"] is False
+    assert storage["configured"] is True
+    assert storage["bucket_configured"] is True
+    assert storage["provider"] == "s3_compatible"
+    assert "never-return-this" not in str(status) + str(database) + str(storage)
+
+
+def test_aws_s3_storage_can_use_standard_credential_environment(tmp_path, monkeypatch):
+    monkeypatch.setenv("TIGER_CLOUD_OBJECT_BUCKET", "tiger-cloud-data")
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "aws-access")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "aws-secret")
+    client = make_client(tmp_path, monkeypatch)
+    with client:
+        user = register(client, "aws-storage@example.com")
+        storage = client.get("/cloud/storage/status", headers=user).json()
+
+    assert storage["configured"] is True
+    assert storage["provider"] == "aws_s3"
