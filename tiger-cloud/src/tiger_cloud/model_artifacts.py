@@ -1,0 +1,113 @@
+"""Quota-enforced, checksum-verifying local model artifact cache.
+
+The cache accepts an already-authorized byte stream. It does not resolve URLs,
+follow redirects, or fetch arbitrary hosts, avoiding an SSRF-capable downloader.
+"""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import os
+import re
+import tempfile
+from collections.abc import AsyncIterable
+from pathlib import Path
+
+from tiger_cloud.model_runtime import ModelManifest
+
+
+_SAFE_COMPONENT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+
+
+class ModelArtifactError(ValueError):
+    """Safe, user-facing artifact cache failure."""
+
+
+class ModelArtifactCache:
+    def __init__(self, root: str | Path, *, max_bytes: int) -> None:
+        if max_bytes < 1:
+            raise ValueError("max_bytes must be positive")
+        self.root = Path(root).expanduser().resolve()
+        self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if self.root.is_symlink():
+            raise ModelArtifactError("model cache root must not be a symlink")
+        os.chmod(self.root, 0o700)
+        self.max_bytes = max_bytes
+        self._lock = asyncio.Lock()
+
+    @staticmethod
+    def _component(value: str) -> str:
+        if not _SAFE_COMPONENT.fullmatch(value) or value in {".", ".."}:
+            raise ModelArtifactError("model identity contains an unsafe path component")
+        return value
+
+    def _target(self, manifest: ModelManifest) -> Path:
+        model_id = self._component(manifest.model_id)
+        revision = self._component(manifest.revision)
+        target = self.root / model_id / revision / "model.bin"
+        if not target.resolve().is_relative_to(self.root):
+            raise ModelArtifactError("model artifact path escapes cache root")
+        return target
+
+    def _used_bytes(self) -> int:
+        total = 0
+        for path in self.root.rglob("*"):
+            if path.is_symlink():
+                raise ModelArtifactError("symlinks are not allowed in model cache")
+            if path.is_file():
+                total += path.stat().st_size
+        return total
+
+    async def install(self, manifest: ModelManifest, chunks: AsyncIterable[bytes]) -> Path:
+        target = self._target(manifest)
+        async with self._lock:
+            target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            if target.parent.is_symlink() or target.exists() and target.is_symlink():
+                raise ModelArtifactError("symlinks are not allowed in model cache")
+            current_size = target.stat().st_size if target.exists() else 0
+            used = self._used_bytes() - current_size
+            digest = hashlib.sha256()
+            written = 0
+            fd, temporary_name = tempfile.mkstemp(prefix=".model-", dir=target.parent)
+            temporary = Path(temporary_name)
+            try:
+                os.fchmod(fd, 0o600)
+                with os.fdopen(fd, "wb") as output:
+                    async for chunk in chunks:
+                        if not isinstance(chunk, bytes):
+                            raise ModelArtifactError("model artifact stream must yield bytes")
+                        written += len(chunk)
+                        if written > self.max_bytes or used + written > self.max_bytes:
+                            raise ModelArtifactError("model artifact exceeds configured cache quota")
+                        digest.update(chunk)
+                        output.write(chunk)
+                    output.flush()
+                    os.fsync(output.fileno())
+                if digest.hexdigest() != manifest.checksum_sha256:
+                    raise ModelArtifactError("model artifact SHA-256 does not match its manifest")
+                os.replace(temporary, target)
+                os.chmod(target.parent, 0o700)
+                return target
+            except Exception:
+                temporary.unlink(missing_ok=True)
+                raise
+
+    async def delete(self, model_id: str, revision: str) -> bool:
+        model_id = self._component(model_id)
+        revision = self._component(revision)
+        target = self.root / model_id / revision / "model.bin"
+        if not target.resolve().is_relative_to(self.root):
+            raise ModelArtifactError("model artifact path escapes cache root")
+        async with self._lock:
+            if target.is_symlink():
+                raise ModelArtifactError("symlinks are not allowed in model cache")
+            if not target.exists():
+                return False
+            target.unlink()
+            revision_dir = target.parent
+            try:
+                revision_dir.rmdir()
+                revision_dir.parent.rmdir()
+            except OSError:
+                pass
+            return True
