@@ -67,3 +67,16 @@ def test_model_host_registration_rejects_duplicate_node_or_credential(repository
             host_id="host-c", tenant_id="tenant-b", node_id="gpu-node-b",
             credential_hash="a" * 64, created_at=now,
         )
+
+
+def test_physical_node_cannot_be_enrolled_by_two_tenants(repository):
+    now = datetime.now(timezone.utc)
+    repository.register_model_host(
+        host_id="host-a", tenant_id="tenant-a", node_id="shared-gpu-node",
+        credential_hash="a" * 64, created_at=now,
+    )
+    with pytest.raises(ValueError, match="already registered"):
+        repository.register_model_host(
+            host_id="host-b", tenant_id="tenant-b", node_id="shared-gpu-node",
+            credential_hash="b" * 64, created_at=now,
+        )
