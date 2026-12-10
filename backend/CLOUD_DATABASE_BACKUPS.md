@@ -137,3 +137,24 @@ python backend/scripts/backup_postgres_to_s3.py
 Schedule it daily with the host scheduler (for example, 02:00 UTC) and alert on any non-zero exit. The backup bucket must not be the same MinIO instance or host that stores the live database; use a separate failure domain and enable bucket versioning or object-lock according to the provider's retention policy. Use least-privilege credentials restricted to this backup prefix. Do not commit credentials or put them in shell history.
 
 A successful upload/hash check proves the remote bytes match the dump, but it is not a full database restore drill. Restore each database into a disposable, empty PostgreSQL database with \`pg_restore --exit-on-error\`, then run application-level queries before declaring disaster recovery verified. The script and schedule are code-ready; no remote bucket, credentials, cron schedule or restore target has been provisioned or verified in the current cloud workspace.
+
+
+### Automated restore drill
+
+\`scripts/restore_postgres_from_s3.py\` downloads a selected/latest archive, validates its
+manifest and SHA-256, refuses to write into a non-empty database, restores with
+\`pg_restore --exit-on-error\`, then confirms the required application tables exist.
+Use a fresh, disposable database for each drill:
+
+\`\`\`bash
+TIGER_CLOUD_BACKUP_BUCKET='your-offsite-bucket' \\
+TIGER_AI_RESTORE_TEST_URL='postgresql://…/tiger_ai_restore_test' \\
+python backend/scripts/restore_postgres_from_s3.py --database tiger_ai
+
+TIGER_CLOUD_BACKUP_BUCKET='your-offsite-bucket' \\
+TIGER_CLOUD_RESTORE_TEST_URL='postgresql://…/tiger_cloud_restore_test' \\
+python backend/scripts/restore_postgres_from_s3.py --database tiger_cloud
+\`\`\`
+
+The same off-site S3 credentials/prefix variables used by the upload script are
+required. Never point the restore drill at the live production database.
