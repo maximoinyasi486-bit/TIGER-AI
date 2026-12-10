@@ -3,6 +3,7 @@
 import hmac
 import json
 import os
+import re
 
 from fastapi import Header, HTTPException, status
 
@@ -44,7 +45,7 @@ def require_tenant_id(authorization: str | None = Header(default=None)) -> str:
             detail="Invalid or missing bearer token",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    if not matched_tenant.strip() or len(matched_tenant) > 128:
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", matched_tenant):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Tenant authentication configuration is invalid",
