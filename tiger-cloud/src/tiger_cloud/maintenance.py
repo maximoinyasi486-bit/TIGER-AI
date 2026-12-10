@@ -79,7 +79,8 @@ def main(argv: list[str] | None = None) -> int:
             key=args.key, expected_sha256=args.sha256,
             confirm_destructive_restore=True,
         )
-        with psycopg.connect(target_url) as connection:
+        psycopg_url = target.set(drivername="postgresql").render_as_string(hide_password=False)
+        with psycopg.connect(psycopg_url) as connection:
             with connection.cursor() as cursor:
                 cursor.execute(
                     "SELECT count(*) FROM information_schema.tables "
