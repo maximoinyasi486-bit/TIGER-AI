@@ -98,6 +98,16 @@ services:
 
   host-agent:
     image: tiger-cloud-api:local
+    environment:
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: utility
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
     restart: unless-stopped
     entrypoint: ["python", "-m", "tiger_cloud.host_agent"]
     environment:
