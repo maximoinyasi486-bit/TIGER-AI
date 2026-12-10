@@ -134,3 +134,13 @@ def test_storage_object_lock_context_is_tenant_scoped(repository):
     with repository.storage_object_lock(tenant_id="tenant-a", object_key="docs/a.bin"):
         assert repository.get_storage_usage(tenant_id="tenant-a") == 0
     assert repository.get_storage_usage(tenant_id="tenant-b") == 0
+
+
+def test_storage_usage_reconciliation_persists_exact_inventory_total(repository):
+    from datetime import datetime, timezone
+
+    now = datetime.now(timezone.utc)
+    assert repository.set_storage_usage(tenant_id="tenant-a", used_bytes=1234, now=now) == 1234
+    assert repository.set_storage_usage(tenant_id="tenant-a", used_bytes=42, now=now) == 42
+    assert repository.get_storage_usage(tenant_id="tenant-a") == 42
+    assert repository.get_storage_usage(tenant_id="tenant-b") == 0
