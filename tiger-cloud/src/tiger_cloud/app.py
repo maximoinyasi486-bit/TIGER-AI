@@ -10,7 +10,7 @@ from tiger_cloud import __version__
 from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, ServiceRecord
 from tiger_cloud.registry import InvalidTransition, registry
 from tiger_cloud.repository import CloudRepository
-from tiger_cloud.security import _tenant_tokens, require_control_token
+from tiger_cloud.security import _tenant_tokens, require_control_admin, require_control_operator, require_control_reader
 from tiger_cloud.sql_repository import SqlAlchemyRepository
 
 
@@ -68,7 +68,7 @@ def api_root() -> dict[str, str]:
     status_code=status.HTTP_201_CREATED,
     tags=["services"],
 )
-def register_service(service: ServiceRecord, tenant_id: str = Depends(require_control_token)) -> ServiceRecord:
+def register_service(service: ServiceRecord, tenant_id: str = Depends(require_control_operator)) -> ServiceRecord:
     try:
         return repository.register_service(service, tenant_id)
     except ValueError as exc:
@@ -80,17 +80,17 @@ def register_service(service: ServiceRecord, tenant_id: str = Depends(require_co
     response_model=list[ServiceRecord],
     tags=["services"],
 )
-def list_services(tenant_id: str = Depends(require_control_token)) -> list[ServiceRecord]:
+def list_services(tenant_id: str = Depends(require_control_reader)) -> list[ServiceRecord]:
     return repository.list_services(tenant_id)
 
 
 @app.put(
     "/api/v1/services/{service_id}",
     response_model=ServiceRecord,
-    dependencies=[Depends(require_control_token)],
+    dependencies=[Depends(require_control_operator)],
     tags=["services"],
 )
-def update_service(service_id: str, payload: ServiceUpdate, tenant_id: str = Depends(require_control_token)) -> ServiceRecord:
+def update_service(service_id: str, payload: ServiceUpdate, tenant_id: str = Depends(require_control_operator)) -> ServiceRecord:
     try:
         current = next((item for item in repository.list_services(tenant_id) if item.service_id == service_id), None)
         if current is None:
@@ -105,10 +105,10 @@ def update_service(service_id: str, payload: ServiceUpdate, tenant_id: str = Dep
 @app.post(
     "/api/v1/services/{service_id}/heartbeat",
     response_model=ServiceRecord,
-    dependencies=[Depends(require_control_token)],
+    dependencies=[Depends(require_control_admin)],
     tags=["services"],
 )
-def heartbeat_service(service_id: str, tenant_id: str = Depends(require_control_token)) -> ServiceRecord:
+def heartbeat_service(service_id: str, tenant_id: str = Depends(require_control_operator)) -> ServiceRecord:
     try:
         return repository.heartbeat_service(service_id, datetime.now(timezone.utc), tenant_id)
     except KeyError as exc:
@@ -118,10 +118,10 @@ def heartbeat_service(service_id: str, tenant_id: str = Depends(require_control_
 @app.delete(
     "/api/v1/services/{service_id}",
     response_model=ServiceRecord,
-    dependencies=[Depends(require_control_token)],
+    dependencies=[Depends(require_control_operator)],
     tags=["services"],
 )
-def retire_service(service_id: str, tenant_id: str = Depends(require_control_token)) -> ServiceRecord:
+def retire_service(service_id: str, tenant_id: str = Depends(require_control_reader)) -> ServiceRecord:
     try:
         return repository.retire_service(service_id, tenant_id)
     except KeyError as exc:
