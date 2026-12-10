@@ -53,6 +53,24 @@ class AuditEventRow(Base):
     details: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
 
 
+class UserRow(Base):
+    __tablename__ = "cloud_users"
+    __table_args__ = (
+        UniqueConstraint("user_id", "tenant_id", name="uq_cloud_users_id_tenant"),
+        UniqueConstraint("tenant_id", "external_subject", name="uq_cloud_users_tenant_subject"),
+        UniqueConstraint("tenant_id", "email", name="uq_cloud_users_tenant_email"),
+    )
+
+    user_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    external_subject: Mapped[str] = mapped_column(String(256), nullable=False)
+    email: Mapped[str | None] = mapped_column(String(320))
+    display_name: Mapped[str | None] = mapped_column(String(128))
+    role: Mapped[str] = mapped_column(String(32), nullable=False, default="member")
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="active")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class WorkspaceRow(Base):
     __tablename__ = "cloud_workspaces"
     __table_args__ = (UniqueConstraint("workspace_id", "tenant_id", name="uq_cloud_workspaces_id_tenant"),)
