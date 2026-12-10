@@ -1,56 +1,60 @@
-"""Fail-closed bearer-token authentication with overlap-safe rotation."""
-
+"""Fail-closed control-plane authentication with tenant identity and key rotation."""
 import hmac
 import json
 import os
-
 from fastapi import Header, HTTPException, status
 
 
-def _configured_tokens() -> list[str]:
-    tokens: list[str] = []
+def _tenant_tokens() -> dict[str, list[str]]:
+    """Load tenant->tokens mapping; each token is bound to exactly one tenant."""
+    raw = os.getenv("TIGER_CLOUD_TENANT_TOKENS", "")
+    if raw:
+        try:
+            parsed = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            raise HTTPException(status_code=503, detail="Tenant token configuration is invalid") from exc
+        if not isinstance(parsed, dict) or not parsed:
+            raise HTTPException(status_code=503, detail="Tenant token configuration is invalid")
+        mapping: dict[str, list[str]] = {}
+        for tenant, tokens in parsed.items():
+            if not isinstance(tenant, str) or not tenant or len(tenant) > 128:
+                raise HTTPException(status_code=503, detail="Tenant token configuration is invalid")
+            if isinstance(tokens, str):
+                tokens = [tokens]
+            if not isinstance(tokens, list) or not tokens or any(not isinstance(t, str) or not t for t in tokens):
+                raise HTTPException(status_code=503, detail="Tenant token configuration is invalid")
+            mapping[tenant] = tokens
+        return mapping
+
     current = os.getenv("TIGER_CLOUD_API_TOKEN", "")
-    if current:
-        tokens.append(current)
-    # During rotation, accept a JSON array of previous tokens until clients migrate.
+    if not current:
+        return {}
     previous = os.getenv("TIGER_CLOUD_API_PREVIOUS_TOKENS", "[]")
     try:
-        parsed = json.loads(previous)
+        parsed_previous = json.loads(previous)
     except json.JSONDecodeError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Control-plane token rotation configuration is invalid",
-        ) from exc
-    if not isinstance(parsed, list) or any(not isinstance(item, str) or not item for item in parsed):
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Control-plane token rotation configuration is invalid",
-        )
-    tokens.extend(parsed)
-    return tokens
+        raise HTTPException(status_code=503, detail="Control-plane token rotation configuration is invalid") from exc
+    if not isinstance(parsed_previous, list) or any(not isinstance(t, str) or not t for t in parsed_previous):
+        raise HTTPException(status_code=503, detail="Control-plane token rotation configuration is invalid")
+    return {"default": [current, *parsed_previous]}
 
 
-def require_control_token(authorization: str | None = Header(default=None)) -> None:
-    configured = _configured_tokens()
-    if not configured:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Control-plane authentication is not configured",
-        )
+def require_control_token(authorization: str | None = Header(default=None)) -> str:
+    tenant_tokens = _tenant_tokens()
+    if not tenant_tokens:
+        raise HTTPException(status_code=503, detail="Control-plane authentication is not configured")
     scheme, _, supplied = (authorization or "").partition(" ")
     if scheme.lower() != "bearer" or not supplied:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or missing bearer token",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-    # Evaluate every candidate to avoid revealing which active key matched.
-    valid = False
-    for token in configured:
-        valid = hmac.compare_digest(supplied, token) or valid
-    if not valid:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or missing bearer token",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+        raise HTTPException(status_code=401, detail="Invalid or missing bearer token", headers={"WWW-Authenticate": "Bearer"})
+    matched_tenant = None
+    for tenant, tokens in tenant_tokens.items():
+        tenant_match = False
+        for token in tokens:
+            tenant_match = hmac.compare_digest(supplied, token) or tenant_match
+        if tenant_match:
+            if matched_tenant is not None:
+                raise HTTPException(status_code=503, detail="A token is configured for multiple tenants")
+            matched_tenant = tenant
+    if matched_tenant is None:
+        raise HTTPException(status_code=401, detail="Invalid or missing bearer token", headers={"WWW-Authenticate": "Bearer"})
+    return matched_tenant
