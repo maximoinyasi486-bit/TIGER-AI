@@ -7,12 +7,12 @@ from sqlalchemy.engine import make_url
 
 
 def postgres_client_environment() -> dict[str, str]:
-    raw_url = os.getenv("TIGER_CLOUD_DATABASE_URL")
+    raw_url = os.getenv("TIGER_CLOUD_BACKUP_DATABASE_URL") or os.getenv("TIGER_CLOUD_DATABASE_URL")
     if not raw_url:
-        raise RuntimeError("TIGER_CLOUD_DATABASE_URL is required")
+        raise RuntimeError("TIGER_CLOUD_BACKUP_DATABASE_URL or TIGER_CLOUD_DATABASE_URL is required")
     url = make_url(raw_url)
     if not url.drivername.startswith("postgresql"):
-        raise RuntimeError("TIGER_CLOUD_DATABASE_URL must use PostgreSQL")
+        raise RuntimeError("Configured backup database URL must use PostgreSQL")
     env = os.environ.copy()
     fields = {
         "PGHOST": url.host,
