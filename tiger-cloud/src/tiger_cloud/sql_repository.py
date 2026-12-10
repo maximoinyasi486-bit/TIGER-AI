@@ -335,7 +335,7 @@ class SqlAlchemyRepository:
         try:
             with self.sessions.begin() as session:
                 self._set_tenant(session, model.tenant_id)
-                session.add(ModelRow(**model.model_dump(mode="json")))
+                session.add(ModelRow(**model.model_dump()))
                 self._append_audit(session, AuditEventRecord(
                     tenant_id=model.tenant_id, event_type="model.registered",
                     aggregate_type="model", aggregate_id=model.model_id,
