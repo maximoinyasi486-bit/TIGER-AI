@@ -91,4 +91,6 @@ jobs:
           OLLAMA_IMAGE: ollama/ollama:0.5.7@sha256:0000000000000000000000000000000000000000000000000000000000000000
           OLLAMA_MEMORY_LIMIT: 7g
           OLLAMA_CPU_LIMIT: "4"
-        run: docker compose --file compose.isolated-model-runtime.yaml config --quiet
+        run: |
+          docker compose --file compose.isolated-model-runtime.yaml config --format json > "$RUNNER_TEMP/tiger-cloud-compose.json"
+          python -m tiger_cloud.compose_policy "$RUNNER_TEMP/tiger-cloud-compose.json"
