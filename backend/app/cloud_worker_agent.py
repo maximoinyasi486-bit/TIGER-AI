@@ -58,10 +58,30 @@ def ollama_pull(model):
             if raw.strip():
                 event=json.loads(raw)
                 if event.get("error"): raise RuntimeError(event["error"])
+def ollama_infer(model):
+    """Run a real inference request before reporting a model as running."""
+    timeout = int(os.getenv("TIGER_CLOUD_INFERENCE_TIMEOUT_SECONDS", "600"))
+    timeout = max(30, min(1800, timeout))
+    body = json.dumps({
+        "model": model,
+        "messages": [{"role": "user", "content": "Reply with exactly OK."}],
+        "stream": False,
+    }).encode()
+    req = Request(OLLAMA + "/api/chat", data=body, headers={"Content-Type": "application/json"}, method="POST")
+    with urlopen(req, timeout=timeout) as response:
+        result = json.loads(response.read().decode("utf-8"))
+    if result.get("error"):
+        raise RuntimeError(str(result["error"]))
+    message = result.get("message") or {}
+    content = message.get("content") if isinstance(message, dict) else None
+    if not isinstance(content, str) or not content.strip():
+        raise RuntimeError("Ollama inference verification returned an empty response.")
+    return content.strip()
 def update(job,status,endpoint=None,error=None):
     return request(f"{API}/cloud/gpu/workers/{WORKER_ID}/jobs/{job['deployment_id']}/status","POST",{"status":status,"endpoint":endpoint,"error":error})
 def main():
     if not all((API,WORKER_ID,TOKEN)): raise SystemExit("Set TIGER_CLOUD_API_URL, TIGER_CLOUD_WORKER_ID and TIGER_CLOUD_WORKER_TOKEN.")
+    if not API.startswith("https://"): raise SystemExit("TIGER_CLOUD_API_URL must use HTTPS so the worker token is protected in transit.")
     print("TIGER CLOUD worker agent started; API credentials are not printed.")
     while True:
         try:
@@ -72,12 +92,16 @@ def main():
                 try:
                     if job["runtime"]!="ollama": raise RuntimeError("This worker agent currently supports Ollama runtime only.")
                     ollama_pull(job["model_id"])
-                    update(job,"running",OLLAMA)
-                    print("Model is downloaded and Ollama runtime is reachable for deployment "+job["deployment_id"])
+                    ollama_infer(job["model_id"])
+                    public_endpoint=os.getenv("TIGER_CLOUD_WORKER_PUBLIC_ENDPOINT","").strip() or None
+                    if public_endpoint and not public_endpoint.startswith("https://"):
+                        raise RuntimeError("TIGER_CLOUD_WORKER_PUBLIC_ENDPOINT must use HTTPS.")
+                    update(job,"running",public_endpoint)
+                    print("Model pull and inference verification passed for deployment "+job["deployment_id"])
                 except Exception as error:
                     update(job,"failed",error=str(error)[:900])
                     print("Deployment failed: "+str(error)[:300])
-        except (HTTPError,URLError,TimeoutError,ValueError,KeyError) as error:
+        except (HTTPError,URLError,TimeoutError,ValueError,KeyError,RuntimeError) as error:
             print("Control-plane connection error: "+str(error)[:300])
         time.sleep(POLL)
 if __name__=="__main__": main()
