@@ -149,3 +149,18 @@ def test_object_listing_rejects_unsafe_prefix(tmp_path):
     store = LocalObjectStore(tmp_path / "objects")
     with pytest.raises(ValueError):
         store.list_objects("../other/")
+
+
+def test_local_object_store_fsyncs_directory_entries_after_atomic_write_and_delete(tmp_path, monkeypatch):
+    store = LocalObjectStore(tmp_path / "durable")
+    calls = []
+    original = LocalObjectStore._fsync_directory
+    def tracked(path):
+        calls.append(path)
+        return original(path)
+    monkeypatch.setattr(LocalObjectStore, "_fsync_directory", staticmethod(tracked))
+    store.put("tenant-a/file.bin", b"durable")
+    assert len(calls) >= 2
+    before = len(calls)
+    store.delete("tenant-a/file.bin")
+    assert len(calls) >= before + 2

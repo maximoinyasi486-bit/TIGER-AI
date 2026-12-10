@@ -79,7 +79,15 @@ class LocalObjectStore:
         return object_path, metadata_path
 
     @staticmethod
-    def _atomic_write(path: Path, body: bytes) -> None:
+    def _fsync_directory(path: Path) -> None:
+        descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+        try:
+            os.fsync(descriptor)
+        finally:
+            os.close(descriptor)
+
+    @staticmethod
+    def _atomic_write(path: Path, body: bytes) -> None
         path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         os.chmod(path.parent, 0o700)
         descriptor, temporary_name = tempfile.mkstemp(prefix=".tiger-object-", dir=path.parent)
@@ -91,6 +99,7 @@ class LocalObjectStore:
                 os.fsync(stream.fileno())
             os.chmod(temporary_path, 0o600)
             os.replace(temporary_path, path)
+            LocalObjectStore._fsync_directory(path.parent)
         finally:
             temporary_path.unlink(missing_ok=True)
 
@@ -154,6 +163,9 @@ class LocalObjectStore:
         object_path, metadata_path = self._paths(key)
         object_path.unlink(missing_ok=True)
         metadata_path.unlink(missing_ok=True)
+        for parent in {object_path.parent, metadata_path.parent}:
+            if parent.is_dir():
+                self._fsync_directory(parent)
 
     def exists(self, key: str) -> bool:
         object_path, _ = self._paths(key)

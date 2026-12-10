@@ -42,7 +42,7 @@ def upload_backup_to_s3(path: Path, *, bucket: str, client=None) -> str:
     if encryption!="aes256": extra["SSEKMSKeyId"]=kms
     client=client or _client()
     client.upload_file(str(path),bucket,key,ExtraArgs=extra)
-    head=client.head_object(Bucket=bucket,Key=key,ChecksumMode="ENABLED"); metadata=head.get("Metadata",{})
+    head=client.head_object(Bucket=bucket,Key=key); metadata=head.get("Metadata",{})
     if int(head.get("ContentLength",-1))!=path.stat().st_size: raise RuntimeError("off-site backup size verification failed")
     if metadata.get("sha256")!=digest or metadata.get("size_bytes")!=str(path.stat().st_size): raise RuntimeError("off-site backup checksum metadata verification failed")
     if head.get("ServerSideEncryption") not in {"AES256","aws:kms"}: raise RuntimeError("off-site backup is not server-side encrypted")
