@@ -572,3 +572,12 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Added object-store tests for round-trip, metadata collision prevention, traversal rejection, private permissions, delete behavior and S3 client contract.
 - [x] Final PR run [48488589574](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48488589574) and push run [48488581883](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48488581883) both passed **36 tests, 1 warning**, PostgreSQL migrations, role provisioning, backup/restore and Docker build.
 - [ ] Object storage is not yet connected to task/model HTTP upload workflows; no live S3 bucket or model inference deployment is claimed.
+
+
+### TIGER CLOUD C3 model engine foundation — CI verified 2026-12-10
+- [x] Added model manifests with revision, license, format, quantization, context, SHA-256, provenance, runtime compatibility, capabilities and CPU/RAM/VRAM requirements.
+- [x] Added deterministic model selection based on measured CPU/RAM/VRAM and requested capability.
+- [x] Added asynchronous Ollama-compatible streaming with bounded generation time, cancellation checks, strict message validation, HTTPS policy, no redirects and redacted failures.
+- [x] Added quota-bounded model artifact cache with explicit HTTPS host allowlist, SHA-256 and size verification, private atomic writes, cache deletion and environment configuration.
+- [x] Added runtime/cache tests; final push run [48489691382](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48489691382) and PR run [48489701248](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48489701248) passed **46 tests, 1 warning**, PostgreSQL migrations, role provisioning, backup/restore and Docker build.
+- [ ] No model weights downloaded, no inference host provisioned, and no live model inference/coding evaluation claimed. C3 exit gate remains open until a controlled server completes real inference and a coding smoke test.
