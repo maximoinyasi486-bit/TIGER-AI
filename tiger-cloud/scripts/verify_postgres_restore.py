@@ -25,6 +25,7 @@ REQUIRED_TABLES = {
 
 def expected_schema_revision() -> str:
     config = Config(str(PROJECT_ROOT / "alembic.ini"))
+    config.set_main_option("script_location", str(PROJECT_ROOT / "migrations"))
     heads = ScriptDirectory.from_config(config).get_heads()
     if len(heads) != 1:
         raise RuntimeError(f"expected one Alembic head, found {heads}")
