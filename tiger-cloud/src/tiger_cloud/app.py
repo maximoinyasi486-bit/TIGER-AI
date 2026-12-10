@@ -352,6 +352,15 @@ def transition_deployment(deployment_id: str, payload: DeploymentTransition, ten
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
+
+@app.get(
+    "/api/v1/audit-events/verify",
+    tags=["audit"],
+)
+def verify_audit_events(tenant_id: str = Depends(require_control_reader)) -> dict[str, object]:
+    return {"tenant_id": tenant_id, "valid": repository.verify_audit_chain(tenant_id)}
+
+
 @app.get(
     "/api/v1/audit-events",
     response_model=list[AuditEventRecord],
