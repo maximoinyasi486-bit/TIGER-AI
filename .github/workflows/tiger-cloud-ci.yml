@@ -80,3 +80,15 @@ jobs:
       - name: Build independent Docker image
         working-directory: .
         run: docker build --file tiger-cloud/Dockerfile --tag tiger-cloud:ci .
+      - name: Validate isolated model-runtime Compose configuration
+        env:
+          TIGER_CLOUD_DATABASE_URL: postgresql+psycopg://tiger_cloud_app:ci-test-password@postgres:5432/tiger_cloud
+          TIGER_CLOUD_TENANT_TOKENS: '{"ci-tenant":"ci-only-token"}'
+          TIGER_CLOUD_MODEL_HOST_RAM_MB: "8192"
+          TIGER_CLOUD_MODEL_HOST_VRAM_MB: "0"
+          TIGER_CLOUD_MODEL_CACHE_MAX_BYTES: "21474836480"
+          TIGER_CLOUD_MODEL_CACHE_TENANT_MAX_BYTES: "10737418240"
+          OLLAMA_IMAGE: ollama/ollama:0.5.7@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          OLLAMA_MEMORY_LIMIT: 7g
+          OLLAMA_CPU_LIMIT: "4"
+        run: docker compose --file compose.isolated-model-runtime.yaml config --quiet
