@@ -35,6 +35,7 @@ services:
     restart: unless-stopped
     volumes:
       - tiger_cloud_ollama_models:/root/.ollama
+      - tiger_cloud_model_artifacts:/var/lib/tiger-cloud/models:ro
     expose:
       - "11434"
     mem_limit: ${OLLAMA_MEMORY_LIMIT:?Set a measured model-server memory limit}
