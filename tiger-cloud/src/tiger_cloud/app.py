@@ -9,8 +9,9 @@ from tiger_cloud import __version__
 from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, ServiceRecord
 from tiger_cloud.registry import InvalidTransition, registry
 from tiger_cloud.repository import CloudRepository
-from tiger_cloud.sql_repository import SqlAlchemyRepository
 from tiger_cloud.security import require_control_token
+from tiger_cloud.sql_repository import SqlAlchemyRepository
+
 
 database_url = os.getenv("TIGER_CLOUD_DATABASE_URL")
 repository: CloudRepository = SqlAlchemyRepository(database_url) if database_url else registry
@@ -97,4 +98,13 @@ def transition_deployment(deployment_id: str, payload: DeploymentTransition) -> 
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except InvalidTransition as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-\n\n@app.get(\n    "/api/v1/audit-events",\n    response_model=list[AuditEventRecord],\n    dependencies=[Depends(require_control_token)],\n    tags=["audit"],\n)\ndef list_audit_events(limit: int = Query(default=100, ge=1, le=500)) -> list[AuditEventRecord]:\n    return repository.list_audit_events(limit=limit)\n
+
+
+@app.get(
+    "/api/v1/audit-events",
+    response_model=list[AuditEventRecord],
+    dependencies=[Depends(require_control_token)],
+    tags=["audit"],
+)
+def list_audit_events(limit: int = Query(default=100, ge=1, le=500)) -> list[AuditEventRecord]:
+    return repository.list_audit_events(limit=limit)
