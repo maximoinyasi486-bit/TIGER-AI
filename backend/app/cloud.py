@@ -12,6 +12,7 @@ from pathlib import Path
 from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, Field
+from sqlalchemy import create_engine, text as sql_text
 from .auth import UserRecord, require_user
 from .openai_compatible import OpenAICompatibleProvider
 
@@ -56,6 +57,23 @@ def _init():
 def _database_url() -> str:
     return (os.getenv("TIGER_CLOUD_DATABASE_URL") or os.getenv("DATABASE_URL") or "").strip()
 
+def _postgres_connectivity() -> str:
+    """Probe the configured PostgreSQL target without implying the app uses it."""
+    url = _database_url()
+    if not url:
+        return "not_configured"
+    try:
+        engine = create_engine(url, pool_pre_ping=True, connect_args={"connect_timeout": 3})
+        try:
+            with engine.connect() as connection:
+                connection.execute(sql_text("SELECT 1"))
+            return "reachable"
+        finally:
+            engine.dispose()
+    except Exception:
+        # Never expose credentials, hostnames, or driver exception details.
+        return "unreachable"
+
 def _object_storage_settings() -> dict[str, str]:
     return {
         "endpoint": (os.getenv("TIGER_CLOUD_OBJECT_ENDPOINT_URL") or os.getenv("TIGER_CLOUD_S3_ENDPOINT_URL") or os.getenv("TIGER_CLOUD_S3_ENDPOINT") or "").strip(),
@@ -97,13 +115,14 @@ async def cloud_status(request: Request, user: UserRecord = Depends(require_acti
         deployments = db.execute("SELECT status FROM model_deployments WHERE workspace_id=?", (_workspace(user),)).fetchall()
     model_configured = bool(os.getenv("TIGER_AI_MODEL_BASE_URL","").strip() and os.getenv("TIGER_AI_MODEL_NAME","").strip())
     postgres = bool(_database_url())
+    postgres_connectivity = _postgres_connectivity()
     s3 = _object_storage_configured()
     active_workers = sum(1 for w in workers if w["status"]=="online" and w["last_seen"] and datetime.fromisoformat(w["last_seen"]) > datetime.now(timezone.utc)-timedelta(seconds=90))
     return {
       "control_plane":{"status":"online","version":"0.2.0"},
       "compute":{"status":"online" if active_workers else "not_connected","registered_workers":len(workers),"online_workers":active_workers,"gpu_inventory":[]},
       "models":{"status":"configured" if model_configured else "not_configured","runtime":"openai_compatible" if model_configured else None,"model_id":os.getenv("TIGER_AI_MODEL_NAME") if model_configured else None,"deployments":len(deployments),"running_deployments":sum(x["status"]=="running" for x in deployments)},
-      "database":{"status":"configured" if postgres else "sqlite","engine":"postgresql" if postgres else "sqlite","note":"PostgreSQL credentials configured; migration/connection validation is still required." if postgres else "SQLite control-plane metadata; shared production PostgreSQL migration remains pending."},
+      "database":{"status":"sqlite_runtime","engine":"sqlite","runtime_engine":"sqlite","postgres_target_configured":postgres,"postgres_connectivity":postgres_connectivity,"note":"The application control plane still runs on SQLite; a reachable PostgreSQL target is not a runtime cutover." if postgres else "SQLite control-plane metadata; PostgreSQL target is not configured."},
       "storage":{"status":"configured" if s3 else "local_only","provider":"s3_compatible" if s3 else "local_workspace"},
       "services":{"api":"online","gpu_registry":"online","gpu_scheduler":"not_implemented","model_deployer":"registry_only","database_manager":"not_implemented","storage_manager":"not_implemented"},
     }
@@ -158,8 +177,8 @@ async def create_model_deployment(payload: ModelDeploymentCreate,user: UserRecor
 @router.get("/database/status")
 async def database_status(user: UserRecord = Depends(require_active_user)):
     _init()
-    postgres=_database_url()
-    return {"engine":"postgresql" if postgres else "sqlite","configured":bool(postgres),"connectivity":"not_checked","production_ready":False,"note":"PostgreSQL adapter, migrations and backup verification remain required." if not postgres else "Configured only; verify connectivity and migrations before production use."}
+    postgres=bool(_database_url())
+    return {"engine":"sqlite","runtime_engine":"sqlite","postgres_target_configured":postgres,"postgres_connectivity":_postgres_connectivity(),"configured":postgres,"production_ready":False,"note":"SQLiteTaskStore and cloud control-plane remain the active runtime stores. PostgreSQL native stores, migration/cutover and restore verification are still required."}
 @router.get("/storage/status")
 async def storage_status(user: UserRecord = Depends(require_active_user)):
     _init()
