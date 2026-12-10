@@ -154,3 +154,37 @@ def test_invalid_token_rotation_configuration_fails_closed(client, monkeypatch):
     monkeypatch.setenv("TIGER_CLOUD_API_PREVIOUS_TOKENS", "not-json")
     response = client.get("/api/v1/services", headers=headers())
     assert response.status_code == 503
+
+
+def test_tenant_tokens_isolate_services_deployments_and_audit(client, monkeypatch):
+    import json
+    monkeypatch.setenv("TIGER_CLOUD_TENANT_TOKENS", json.dumps({
+        "tenant-a": "secret-a",
+        "tenant-b": "secret-b",
+    }))
+    headers_a = {"Authorization": "Bearer secret-a"}
+    headers_b = {"Authorization": "Bearer secret-b"}
+    created_a = client.post("/api/v1/services", json={"service_id": "svc-a", "name": "Tenant A"}, headers=headers_a)
+    created_b = client.post("/api/v1/services", json={"service_id": "svc-b", "name": "Tenant B"}, headers=headers_b)
+    assert created_a.status_code == 201
+    assert created_a.json()["tenant_id"] == "tenant-a"
+    assert created_b.status_code == 201
+    assert created_b.json()["tenant_id"] == "tenant-b"
+    assert [x["service_id"] for x in client.get("/api/v1/services", headers=headers_a).json()] == ["svc-a"]
+    assert [x["service_id"] for x in client.get("/api/v1/services", headers=headers_b).json()] == ["svc-b"]
+    assert client.post("/api/v1/deployments", json={"deployment_id": "d-a", "service_id": "svc-a"}, headers=headers_b).status_code == 404
+    created_deploy = client.post("/api/v1/deployments", json={"deployment_id": "d-a", "service_id": "svc-a"}, headers=headers_a)
+    assert created_deploy.status_code == 201
+    assert created_deploy.json()["tenant_id"] == "tenant-a"
+    assert client.post("/api/v1/deployments/d-a/transitions", json={"state": "validating"}, headers=headers_b).status_code == 404
+    assert all(event["tenant_id"] == "tenant-a" for event in client.get("/api/v1/audit-events", headers=headers_a).json())
+    assert all(event["tenant_id"] == "tenant-b" for event in client.get("/api/v1/audit-events", headers=headers_b).json())
+
+
+def test_tenant_token_configuration_rejects_duplicate_token(client, monkeypatch):
+    import json
+    monkeypatch.setenv("TIGER_CLOUD_TENANT_TOKENS", json.dumps({
+        "tenant-a": "same-secret", "tenant-b": "same-secret"
+    }))
+    response = client.get("/api/v1/services", headers={"Authorization": "Bearer same-secret"})
+    assert response.status_code == 503
