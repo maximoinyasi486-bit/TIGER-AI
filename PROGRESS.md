@@ -467,3 +467,14 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [ ] Existing PR #3 (Codex tools) and PR #4 (Hugging Face Docker preparation) remain separate, open draft PRs; neither is merged by this work.
 - [ ] Next implementation gate: inspect existing backend/database abstractions and tests, then add a portable PostgreSQL repository adapter only if it fits the current architecture. Do not switch production storage or provision external resources before integration tests and explicit approval.
 - [ ] Validation for this documentation increment: pending GitHub Actions run after the branch PR is opened.
+
+
+## Independent TIGER CLOUD project scaffold — 2026-12-10
+- [x] Created `tiger-cloud/` as an independently buildable project inside the TIGER-AI monorepo.
+- [x] Added its own Python package metadata, source package, tests, Dockerfile, environment example and README.
+- [x] Added initial FastAPI liveness and versioned API endpoints.
+- [x] Added typed service/deployment domain contracts.
+- [x] Documented API-only integration boundary between TIGER AI and TIGER CLOUD.
+- [ ] Runtime tests and Docker build have not yet been executed in CI; do not call scaffold validated until CI evidence exists.
+- [ ] Persistent registry, authentication, PostgreSQL, deployment state machine, resource monitoring and model-serving orchestration remain unimplemented.
+- [ ] No cloud resource was provisioned and no model was deployed.
