@@ -477,3 +477,6 @@ Local development:
 - [x] The request/response contract matches TIGER AI's existing `OpenAICompatibleProvider` and `ModelBackedPlanner`; configuration is documented in `tiger-cloud/OPENAI_COMPATIBLE_INTEGRATION.md`.
 - [x] GitHub Actions run [48504349925](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48504349925) passed **96 tests**, PostgreSQL migrations, least-privilege role provisioning, backup/restore and Docker build.
 - [ ] Live end-to-end planning is not verified because no suitable model host or activated production model is available.
+
+
+- [x] Re-ran the complete CI after checkpoint/roadmap integration: [48504665132](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48504665132) passed **96 tests**, migrations, role provisioning, backup/restore and Docker build.
