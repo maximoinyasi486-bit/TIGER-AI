@@ -28,3 +28,17 @@ class DeploymentRecord(BaseModel):
     state: DeploymentState = DeploymentState.REQUESTED
     revision: str | None = None
     message: str | None = None
+
+
+
+from datetime import datetime, timezone
+from uuid import uuid4
+
+
+class AuditEventRecord(BaseModel):
+    event_id: str = Field(default_factory=lambda: str(uuid4()), min_length=1, max_length=64)
+    event_type: str = Field(min_length=1, max_length=128)
+    aggregate_type: str = Field(min_length=1, max_length=64)
+    aggregate_id: str = Field(min_length=1, max_length=128)
+    occurred_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    details: dict[str, str] = Field(default_factory=dict)
