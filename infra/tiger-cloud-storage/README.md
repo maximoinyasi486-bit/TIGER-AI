@@ -7,7 +7,7 @@ This compose stack is a deployment template for a VPS or dedicated Linux host. I
 - PostgreSQL 17 with a named persistent volume and two separate databases: `tiger_ai` and `tiger_cloud`.
 - An optional off-site backup runner that executes `pg_dump` daily and verifies the uploaded S3 bytes.
 - MinIO S3-compatible object storage with a separate named persistent volume.
-- A one-shot initializer that creates a private bucket.
+- A one-shot initializer that creates a private bucket, a workspace-prefix-only policy and a least-privilege MinIO application user.
 
 PostgreSQL and MinIO data survive ordinary container recreation because they live in Docker named volumes. They do **not** survive loss of the host or deletion of those volumes. Off-host encrypted backups are still mandatory for production.
 
@@ -31,9 +31,9 @@ docker compose --env-file .env -f compose.yaml --profile offsite-backup up -d --
 docker compose --env-file .env -f compose.yaml logs -f postgres-backup
 ```
 
-The runner creates and verifies one archive for each database every 24 hours. A failed run is logged and retried at the next interval. The backup bucket must not be this host's MinIO instance.
+The runner creates and verifies one archive for each database every 24 hours. The PostgreSQL initializer creates both databases on first volume initialization. The backup service is optional and requires an external S3 bucket and its credentials; it is deliberately not pointed at this stack's MinIO. A failed run is logged and retried at the next interval. The backup bucket must not be this host's MinIO instance.
 
-6. Configure the TIGER AI backend with the private network endpoint and the MinIO bucket credentials. Do not use MinIO root credentials for the application; create a separate least-privilege application user/policy before connecting production workloads.
+6. Configure the backend with `TIGER_CLOUD_OBJECT_ENDPOINT_URL=http://minio:9000`, bucket `tiger-cloud-data`, and the `MINIO_APP_ACCESS_KEY` / `MINIO_APP_SECRET_KEY` values. The initializer creates this app user with access limited to `workspaces/*`; never use MinIO root credentials in the API. Keep the backend on this private Docker network or provide a secured private route to MinIO.
 
 ## Important deployment gates
 
