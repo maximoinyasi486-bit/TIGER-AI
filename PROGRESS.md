@@ -541,3 +541,20 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [ ] Next engineering work must validate each component against source/tests, implement the next unmet component in dependency order, run CI, and attach exact evidence before changing its status.
 
 Audit artifact commit: `82da99247ea7f160f2b510fe5a22e291082ec37d`.
+
+
+## TIGER CLOUD C1/C2 hardening increment — 2026-12-10
+
+Branch: `implementation/c1-c2-control-plane-storage` (based on `architecture/tiger-cloud-independent-project`; no changes to `main`).
+
+- [x] Added `GET /ready`; it fails closed when the control-plane token is absent and checks the configured repository connectivity when supported.
+- [x] Added SQL and in-memory repository readiness checks.
+- [x] Added authenticated service update and retirement endpoints, audit events, and a guard preventing new deployments against retired services.
+- [x] Added API regression tests for update, retirement, reactivation refusal and retired-service deployment rejection.
+- [x] Added an S3-compatible object-storage adapter with tenant-prefixed immutable revision keys, SHA-256 checksum metadata/read verification, explicit deletion and path-traversal validation.
+- [x] Added object-storage tests and the boto3 runtime dependency.
+- [x] Documented object-storage configuration and explicitly listed remaining production acceptance gates.
+- [ ] GitHub Actions validation for the newest branch head is pending; earlier runs failed on malformed newline insertion in the readiness route/repository code. Those syntax defects were corrected in later commits; only a green run on the final head can close validation.
+- [ ] C1 is not 100%: tenant-bound identity/authorization, node registration/heartbeat, capacity reservations/quotas/scheduler, rate limiting, audit tamper controls and recovery tests remain.
+- [ ] C2 is not 100%: object-store deployment/IAM policy, tenant authorization (prefixes alone are not authorization), encryption policy verification, multipart/resumable transfer, quotas/lifecycle, automated backups, restore drills and destructive restart/redeploy evidence remain.
+- [ ] No production PostgreSQL/object-store service or paid cloud resource was provisioned. CI mocks do not establish live durability.
