@@ -81,3 +81,20 @@ def test_sql_model_registry_rejects_duplicate_id_within_same_tenant(repository):
     repository.register_model(record)
     with pytest.raises(ValueError, match="already registered"):
         repository.register_model(record)
+
+
+def test_sql_model_activation_state_update_is_tenant_scoped(repository):
+    tenant_a = ModelRegistryRecord(
+        model_id="coder", tenant_id="tenant-a", model_name="pending-name",
+        provider="ollama", revision="rev-a", license="Apache-2.0",
+        model_format="gguf", checksum_sha256="a" * 64,
+        required_ram_mb=2048, required_vram_mb=0, capabilities=["code"],
+    )
+    tenant_b = tenant_a.model_copy(update={"tenant_id": "tenant-b", "model_name": "other-name"})
+    repository.register_model(tenant_a)
+    repository.register_model(tenant_b)
+    activated = tenant_a.model_copy(update={"model_name": "tiger-abc123", "status": "ready"})
+    repository.update_model(activated)
+    assert repository.get_model("coder", "tenant-a").status == "ready"
+    assert repository.get_model("coder", "tenant-a").model_name == "tiger-abc123"
+    assert repository.get_model("coder", "tenant-b").model_name == "other-name"
