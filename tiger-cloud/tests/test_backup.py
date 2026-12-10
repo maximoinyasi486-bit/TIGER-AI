@@ -97,3 +97,22 @@ def test_backup_uploads_custom_dump_with_checksum_and_server_side_encryption(tmp
     assert stored["encryption"] == "AES256"
     assert stored["metadata"]["sha256"] == hashlib.sha256(b"postgres custom dump").hexdigest()
     assert result["sha256"] == stored["metadata"]["sha256"]
+
+
+def test_restore_invokes_pg_restore_only_after_checksum_verification():
+    body = b"verified custom dump"
+    digest = hashlib.sha256(body).hexdigest()
+    called = []
+    restore_postgres_backup(
+        database_url="postgresql://restore:secret@db.example/tiger",
+        s3_client=FakeS3(body, digest), bucket="tiger-backups",
+        key="database-backups/tenant-a/backup.dump", expected_sha256=digest,
+        confirm_destructive_restore=True,
+        runner=lambda args, **kwargs: called.append((args, kwargs)),
+    )
+    assert len(called) == 1
+    args, kwargs = called[0]
+    assert args[0] == "pg_restore"
+    assert "--clean" in args
+    assert kwargs["env"]["PGPASSWORD"] == "secret"
+    assert "secret" not in " ".join(args)
