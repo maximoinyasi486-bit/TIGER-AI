@@ -117,3 +117,25 @@ def test_retired_service_cannot_receive_new_deployments(client):
         headers=headers(),
     )
     assert response.status_code == 404
+
+
+def test_service_heartbeat_is_recorded_and_audited(client):
+    created = client.post(
+        "/api/v1/services",
+        json={"service_id": "heartbeat-api", "name": "Heartbeat API"},
+        headers=headers(),
+    )
+    assert created.status_code == 201
+    response = client.post("/api/v1/services/heartbeat-api/heartbeat", headers=headers())
+    assert response.status_code == 200
+    assert response.json()["last_heartbeat"] is not None
+    audit = client.get("/api/v1/audit-events", headers=headers())
+    assert audit.status_code == 200
+    assert audit.json()[0]["event_type"] == "service.heartbeat"
+
+
+def test_retired_service_cannot_send_heartbeat(client):
+    client.post("/api/v1/services", json={"service_id": "retired-api", "name": "Retired"}, headers=headers())
+    client.delete("/api/v1/services/retired-api", headers=headers())
+    response = client.post("/api/v1/services/retired-api/heartbeat", headers=headers())
+    assert response.status_code == 404
