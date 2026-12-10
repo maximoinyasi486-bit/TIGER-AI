@@ -15,6 +15,7 @@ from tiger_cloud.object_storage import ObjectAlreadyExistsError, ObjectNotFoundE
 
 @pytest.fixture(autouse=True)
 def reset_registry(monkeypatch):
+    registry._objects.clear()
     registry._nodes.clear()
     registry._services.clear()
     registry._deployments.clear()
@@ -370,3 +371,29 @@ def test_audit_hash_chain_detects_in_memory_tampering(client):
     registry._audit_events[0] = original.model_copy(update={"details": {"name": "tampered"}})
     verified = client.get("/api/v1/audit-events/verify", headers=headers())
     assert verified.json()["valid"] is False
+
+
+def test_object_storage_api_enforces_tenant_byte_quota_and_cleans_up(client, monkeypatch):
+    import json
+    store = MemoryObjectStore()
+    monkeypatch.setattr(app_module, "object_store", store)
+    monkeypatch.setenv("TIGER_CLOUD_TENANT_TOKENS", json.dumps({"tenant-storage-q": "storage-quota-secret"}))
+    monkeypatch.setenv("TIGER_CLOUD_TENANT_QUOTAS", json.dumps({"tenant-storage-q": {"max_storage_bytes": 8}}))
+    auth = {"Authorization": "Bearer storage-quota-secret"}
+    first = client.put(
+        "/api/v1/objects/data/one?revision=v1", content=b"12345", headers=auth
+    )
+    assert first.status_code == 200
+    second = client.put(
+        "/api/v1/objects/data/two?revision=v1", content=b"123456", headers=auth
+    )
+    assert second.status_code == 429
+    assert ("tenant-storage-q", "data/two", "v1") not in store.items
+    assert repository_objects_for_test("tenant-storage-q") == 5
+
+
+def repository_objects_for_test(tenant_id):
+    return sum(
+        item.size_bytes for item in registry._objects.values()
+        if item.tenant_id == tenant_id
+    )
