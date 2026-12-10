@@ -6,8 +6,8 @@
   "branch": "architecture/tiger-cloud-independent-project",
   "base_branch": "feature/backend-ollama-deployment",
   "main_protected": true,
-  "status": "c1_ci_passed_c2_postgres_next",
-  "current_phase": "C1_complete_C2_next",
+  "status": "c2_repository_implemented_ci_pending",
+  "current_phase": "C2_durable_repository_implemented_validation_pending",
   "completed_in_this_branch": [
     "Created isolated roadmap/tiger-cloud-foundation branch",
     "Added self-hosted TIGER CLOUD architecture and phases C0-C8 to DEVELOPMENT_ROADMAP.md",
@@ -19,7 +19,14 @@
     "Added dedicated TIGER CLOUD GitHub Actions workflow for pytest and Docker image build",
     "Added authenticated service registry API with fail-closed bearer-token configuration",
     "Added deployment lifecycle state machine and API transition validation",
-    "Added tests for authorization, registry behavior, and lifecycle transitions"
+    "Added tests for authorization, registry behavior, and lifecycle transitions",
+    "Defined a runtime-checkable repository protocol for storage portability",
+    "Implemented SQLAlchemy durable repository for SQLite and PostgreSQL",
+    "Added Alembic initial migration for service and deployment registry",
+    "Added service referential integrity and transaction-safe deployment transitions",
+    "Added SQLite persistence/restart and API integration tests",
+    "Added PostgreSQL integration test and CI PostgreSQL service with migration step",
+    "Included migration assets and PostgreSQL driver in the deployable container"
   ],
   "not_claimed_complete": [
     "Cloud control plane implementation",
@@ -32,7 +39,11 @@
     "Live TIGER CLOUD deployment or self-hosted model inference",
     "Durable PostgreSQL service/deployment registry",
     "Tenant isolation and audit event persistence",
-    "Real cloud deployment executor and resource quota enforcement"
+    "Real cloud deployment executor and resource quota enforcement",
+    "PostgreSQL migration and integration CI have not yet been observed passing",
+    "Production PostgreSQL database provisioning and backup/restore validation",
+    "Tenant-scoped ownership and immutable audit event persistence",
+    "Resource inventory, quotas, and deployment scheduling"
   ],
   "blockers": [
     "No verified free cloud host with sufficient RAM/VRAM for a large model",
@@ -41,11 +52,10 @@
     "Persistent production database migration and backup/restore tests are still required"
   ],
   "next_actions": [
-    "Introduce a repository protocol and PostgreSQL-backed service/deployment persistence without changing the API contract",
-    "Add schema migrations and SQLite-backed adapter tests plus PostgreSQL integration tests",
-    "Add tenant-scoped service ownership and immutable audit event persistence",
-    "Add resource inventory and bounded deployment scheduling",
-    "Integrate model runtime registry and inference service health probes"
+    "Validate the C2 CI run including Alembic migration and PostgreSQL integration tests; fix failures before proceeding",
+    "Add tenant-scoped service ownership and immutable audit events with database migrations and tests",
+    "Add resource inventory, bounded quotas, and concurrency-safe deployment scheduling",
+    "Integrate model runtime registry and inference health probes"
   ],
   "safety_policy": {
     "no_direct_main_push": true,
@@ -59,7 +69,7 @@
   "evidence": {
     "roadmap_commit": "e2baf8fa0002a6f1749f421ac9469c31c4912f81",
     "progress_commit": "78e928d30ca041d8390594d19487f5feacad901d",
-    "tests": "CI_pending_for_latest_commit",
+    "tests": "CI_not_yet_observed_for_latest_C2_commit",
     "deployment": "not_performed",
     "latest_scaffold_commit": "a0b66e16bf0afebcd447e8aa71719e7c1f3246b2",
     "latest_progress_commit": "16422dd9f0dd269abb4b1ea11620e8ce0d8dc466",
@@ -68,6 +78,8 @@
     "dependency_install": "passed",
     "pytest": "passed",
     "docker_build": "passed",
-    "full_ci": "success"
+    "full_ci": "success",
+    "latest_c2_commit": "6be2fd21833a0a95397fbcce8574b9dbd156cc13",
+    "postgresql_migrations": "added_not_yet_CI_verified"
   }
 }
