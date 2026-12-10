@@ -122,8 +122,11 @@ class S3ObjectStore:
                 raise ObjectNotFoundError(key) from exc
             raise
         body = response["Body"].read()
-        expected = response.get("Metadata", {}).get("sha256")
+        metadata = response.get("Metadata", {})
+        expected = metadata.get("sha256")
         actual = hashlib.sha256(body).hexdigest()
+        if metadata.get("tenant-id") != tenant_id or metadata.get("revision") != revision:
+            raise ObjectIntegrityError("stored object tenant/revision metadata does not match requested identity")
         if not expected or not hmac.compare_digest(expected, actual):
             raise ObjectIntegrityError("stored object SHA-256 verification failed")
         return body
