@@ -4,6 +4,12 @@ on:
   push:
     paths:
       - "tiger-cloud/**"
+      - "TIGER_MASTER_CAPABILITY_REGISTER.md"
+      - "DEVELOPMENT_ROADMAP.md"
+      - "AUTONOMOUS_CHECKPOINT.json"
+      - "PROGRESS.md"
+      - "README.md"
+      - "scripts/validate_capability_register.py"
       - ".github/workflows/tiger-cloud-ci.yml"
   pull_request:
     paths:
@@ -50,6 +56,9 @@ jobs:
           python-version: "3.11"
           cache: pip
           cache-dependency-path: tiger-cloud/pyproject.toml
+      - name: Validate complete master capability inventory
+        working-directory: .
+        run: python scripts/validate_capability_register.py
       - name: Install project and test dependencies
         run: pip install -e ".[dev]"
       - name: Apply PostgreSQL migrations
