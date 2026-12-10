@@ -1,7 +1,8 @@
 """Thread-safe tenant-scoped in-memory development repository."""
 from threading import RLock
+from datetime import datetime
 
-from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, ModelRegistryRecord, ServiceRecord
+from tiger_cloud.domain import AuditEventRecord, DeploymentJobRecord, DeploymentJobState, DeploymentRecord, DeploymentState, ModelRegistryRecord, ServiceRecord
 from tiger_cloud.repository import CloudRepository
 
 
@@ -23,6 +24,7 @@ class InMemoryRegistry(CloudRepository):
     def __init__(self) -> None:
         self._services: dict[str, ServiceRecord] = {}
         self._deployments: dict[str, DeploymentRecord] = {}
+        self._deployment_jobs: dict[str, DeploymentJobRecord] = {}
         self._audit_events: list[AuditEventRecord] = []
         self._models: dict[tuple[str, str], ModelRegistryRecord] = {}
         self._lock = RLock()
@@ -65,6 +67,37 @@ class InMemoryRegistry(CloudRepository):
                 (item for item in self._deployments.values() if item.tenant_id == tenant_id),
                 key=lambda item: item.deployment_id,
             )
+
+    def enqueue_deployment_job(
+        self, *, tenant_id: str, deployment_id: str, job_id: str, now: datetime,
+        payload: dict | None = None, max_attempts: int = 3,
+    ) -> DeploymentJobRecord:
+        with self._lock:
+            deployment = self._deployments.get(deployment_id)
+            if deployment is None or deployment.tenant_id != tenant_id:
+                raise KeyError("deployment not found")
+            if job_id in self._deployment_jobs:
+                raise ValueError("deployment job already exists")
+            job = DeploymentJobRecord(
+                job_id=job_id, tenant_id=tenant_id, deployment_id=deployment_id,
+                state=DeploymentJobState.QUEUED, attempt_count=0, max_attempts=max_attempts,
+                payload=payload or {}, created_at=now, updated_at=now,
+            )
+            self._deployment_jobs[job_id] = job
+            self._audit_events.append(AuditEventRecord(
+                tenant_id=tenant_id, event_type="deployment.job_queued",
+                aggregate_type="deployment", aggregate_id=deployment_id, details={"job_id": job_id},
+            ))
+            return job
+
+    def list_deployment_jobs(self, *, tenant_id: str, limit: int = 100) -> list[DeploymentJobRecord]:
+        if not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500")
+        with self._lock:
+            return sorted(
+                (job for job in self._deployment_jobs.values() if job.tenant_id == tenant_id),
+                key=lambda job: (job.created_at, job.job_id), reverse=True,
+            )[:limit]
 
     def get_deployment(self, deployment_id: str, tenant_id: str = "default") -> DeploymentRecord | None:
         with self._lock:
