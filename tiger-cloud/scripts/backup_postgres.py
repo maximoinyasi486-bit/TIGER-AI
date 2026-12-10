@@ -19,6 +19,7 @@ from postgres_client_env import postgres_client_environment
 def create_backup(directory: Path, retention_days: int) -> Path:
     if retention_days < 1:
         raise ValueError("retention-days must be at least 1")
+    os.umask(0o077)
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
     directory.chmod(0o700)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
