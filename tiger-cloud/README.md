@@ -139,3 +139,12 @@ Example request body:
 ```
 
 Model manifests require a pinned revision, explicit license, format, SHA-256 checksum, context length, runtime and estimated RAM/VRAM. These are declarations, not proof that the model artifact was downloaded or verified. Before enabling a model, independently verify its upstream license and checksum, then measure peak RAM, VRAM, disk use, cold-start and tokens/second on the actual host. Start with a small quantized model; do not assume a free CPU web host can run a large model. The inference adapter is CI-tested with a deterministic mock transport; no live Ollama host or live inference is claimed.
+
+### Model artifact cache
+
+Set `TIGER_CLOUD_MODEL_CACHE_DIR` to a private persistent directory and `TIGER_CLOUD_MODEL_CACHE_MAX_BYTES` to the total cache quota. If unset, artifact endpoints return 503. The authenticated tenant-scoped API accepts raw artifact bytes with a JSON `X-Model-Manifest` header:
+
+- `PUT /api/v1/models/artifacts/{model_id}/{revision}` — streams bytes into a temporary file, enforces the total disk quota, verifies the manifest SHA-256 and atomically installs the artifact with private file permissions.
+- `DELETE /api/v1/models/artifacts/{model_id}/{revision}` — explicitly deletes only the authenticated tenant's artifact.
+
+The cache does not fetch URLs or follow redirects. A trusted acquisition layer must provide the byte stream; this keeps arbitrary URL fetching and SSRF out of the public control plane. Cache files are tenant-namespaced. The cache is local-volume storage, not S3; persistence and quota sizing must be configured on the host.
