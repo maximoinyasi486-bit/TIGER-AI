@@ -35,6 +35,29 @@ class DeploymentRecord(BaseModel):
     message: str | None = None
 
 
+class DeploymentJobState(StrEnum):
+    QUEUED = "queued"
+    RUNNING = "running"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+
+
+class DeploymentJobRecord(BaseModel):
+    job_id: str = Field(min_length=1, max_length=128)
+    tenant_id: str = Field(min_length=1, max_length=128)
+    deployment_id: str = Field(min_length=1, max_length=128)
+    state: DeploymentJobState = DeploymentJobState.QUEUED
+    attempt_count: int = Field(default=0, ge=0)
+    max_attempts: int = Field(default=3, ge=1, le=10)
+    lease_owner: str | None = Field(default=None, max_length=128)
+    lease_expires_at: datetime | None = None
+    payload: dict = Field(default_factory=dict)
+    result: dict | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
 class AuditEventRecord(BaseModel):
     event_id: str = Field(default_factory=lambda: str(uuid4()), min_length=1, max_length=64)
     tenant_id: str = Field(default="default", min_length=1, max_length=128)
