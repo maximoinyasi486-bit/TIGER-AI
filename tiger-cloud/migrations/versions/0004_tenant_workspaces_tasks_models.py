@@ -8,6 +8,7 @@ branch_labels = None
 depends_on = None
 
 _TABLES = (
+    "cloud_users",
     "cloud_workspaces",
     "cloud_tasks",
     "cloud_task_events",
@@ -31,6 +32,22 @@ def upgrade():
                 "version_num", existing_type=sa.String(length=32),
                 type_=sa.String(length=128), existing_nullable=False,
             )
+    op.create_table(
+        "cloud_users",
+        sa.Column("user_id", sa.String(128), primary_key=True),
+        sa.Column("tenant_id", sa.String(128), nullable=False),
+        sa.Column("external_subject", sa.String(256), nullable=False),
+        sa.Column("email", sa.String(320)),
+        sa.Column("display_name", sa.String(128)),
+        sa.Column("role", sa.String(32), nullable=False, server_default="member"),
+        sa.Column("status", sa.String(32), nullable=False, server_default="active"),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.UniqueConstraint("user_id", "tenant_id", name="uq_cloud_users_id_tenant"),
+        sa.UniqueConstraint("tenant_id", "external_subject", name="uq_cloud_users_tenant_subject"),
+        sa.UniqueConstraint("tenant_id", "email", name="uq_cloud_users_tenant_email"),
+    )
+    op.create_index("ix_cloud_users_tenant_id", "cloud_users", ["tenant_id"])
+
     op.create_table(
         "cloud_workspaces",
         sa.Column("workspace_id", sa.String(128), primary_key=True),
@@ -189,3 +206,5 @@ def downgrade():
     op.drop_table("cloud_tasks")
     op.drop_index("ix_cloud_workspaces_tenant_id", table_name="cloud_workspaces")
     op.drop_table("cloud_workspaces")
+    op.drop_index("ix_cloud_users_tenant_id", table_name="cloud_users")
+    op.drop_table("cloud_users")
