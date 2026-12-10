@@ -42,10 +42,14 @@ export OLLAMA_HOST="http://127.0.0.1:11434"
 python backend/app/cloud_worker_agent.py
 ```
 
-The agent sends a heartbeat, claims jobs assigned to its worker, runs
-`ollama pull MODEL_ID` through the Ollama HTTP API, and reports deployment
-status. Set `TIGER_CLOUD_GPU_NAME` and `TIGER_CLOUD_GPU_MEMORY_MB` explicitly
-when auto-detection through `nvidia-smi` is unavailable. The agent currently
+The agent sends a heartbeat, claims jobs assigned to its worker, pulls the model
+through the Ollama HTTP API, and runs a real non-streaming chat request before
+marking the deployment as running. A download alone is not treated as proof that
+inference works. Set `TIGER_CLOUD_GPU_NAME` and `TIGER_CLOUD_GPU_MEMORY_MB`
+explicitly when auto-detection through `nvidia-smi` is unavailable. The control-
+plane URL must use HTTPS. If a separately secured HTTPS inference gateway is
+available, set `TIGER_CLOUD_WORKER_PUBLIC_ENDPOINT`; the private loopback Ollama
+URL is never published as a client endpoint. The agent currently
 supports **Ollama only**. vLLM scheduling is rejected by this agent and must not
 be marked as running.
 
@@ -56,9 +60,9 @@ be marked as running.
   unauthenticated API to the public internet.
 - The agent only performs a fixed Ollama model-pull operation; it does not execute
   arbitrary shell commands from the cloud.
-- A deployment is reported as running after the model is downloaded and the
-  Ollama service accepts the request. This is not yet an end-to-end inference
-  quality test or a production SLA.
+- A deployment is reported as running only after a real Ollama chat inference
+  request returns non-empty output. This smoke test does not establish inference
+  quality, throughput, availability or a production SLA.
 - Worker registry metadata currently uses SQLite on the API service. On Render's
   ephemeral filesystem, this data can be lost on instance replacement. Attach a
   persistent disk or migrate the control plane to PostgreSQL before production.
