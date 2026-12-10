@@ -3,16 +3,19 @@
   "project": "TIGER-AI",
   "initiative": "TIGER CLOUD",
   "updated_at": "2026-12-10",
-  "branch": "roadmap/tiger-cloud-foundation",
+  "branch": "architecture/tiger-cloud-independent-project",
   "base_branch": "feature/backend-ollama-deployment",
   "main_protected": true,
-  "status": "roadmap_initialized",
+  "status": "independent_tiger_cloud_scaffold_created",
   "current_phase": "C0",
   "completed_in_this_branch": [
     "Created isolated roadmap/tiger-cloud-foundation branch",
     "Added self-hosted TIGER CLOUD architecture and phases C0-C8 to DEVELOPMENT_ROADMAP.md",
     "Recorded free-tier-first and no-unapproved-billing policy",
-    "Recorded PostgreSQL portability and optional Supabase integration"
+    "Recorded PostgreSQL portability and optional Supabase integration",
+    "Created independent tiger-cloud project directory with own pyproject, package, tests, Dockerfile and configuration",
+    "Added initial FastAPI health/version endpoints and typed service/deployment contracts",
+    "Documented independent build/deploy boundary and API-only integration with TIGER AI"
   ],
   "not_claimed_complete": [
     "Cloud control plane implementation",
@@ -20,7 +23,10 @@
     "Self-hosted model runtime deployment",
     "Live model inference",
     "Production cloud deployment",
-    "Sandboxed Codex execution in a live cloud environment"
+    "Sandboxed Codex execution in a live cloud environment",
+    "TIGER CLOUD runtime CI validation",
+    "Persistent service registry, authentication and deployment engine",
+    "Live TIGER CLOUD deployment or self-hosted model inference"
   ],
   "blockers": [
     "No verified free cloud host with sufficient RAM/VRAM for a large model",
@@ -29,11 +35,12 @@
     "Persistent production database migration and backup/restore tests are still required"
   ],
   "next_actions": [
-    "Add and synchronize machine-readable TIGER CLOUD capability inventory",
-    "Inspect current SQLite store and backend repository boundaries",
-    "Design PostgreSQL adapter and migrations with integration tests",
-    "Open draft PR and inspect CI evidence",
-    "Only after database foundations, implement self-hosted model runtime and measure actual hardware"
+    "Run TIGER CLOUD pytest suite and Docker image build in CI",
+    "Add CI workflow scoped to tiger-cloud changes",
+    "Implement authenticated service registry with persistence abstraction and transition validation",
+    "Add PostgreSQL adapter and migrations after interface review",
+    "Add resource monitoring and bounded deployment lifecycle",
+    "Implement isolated model runtime adapter and measure real host resources"
   ],
   "safety_policy": {
     "no_direct_main_push": true,
@@ -47,7 +54,8 @@
   "evidence": {
     "roadmap_commit": "e2baf8fa0002a6f1749f421ac9469c31c4912f81",
     "progress_commit": "78e928d30ca041d8390594d19487f5feacad901d",
-    "tests": "not_run_documentation_only",
-    "deployment": "not_performed"
+    "tests": "pending_CI",
+    "deployment": "not_performed",
+    "latest_scaffold_commit": "a8e4e3f6b762e6d1b9ec764c0e120c9e3c086222"
   }
 }
