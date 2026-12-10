@@ -2,11 +2,12 @@
 
 import os
 
-from fastapi import Depends, FastAPI, HTTPException, Query, status
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from tiger_cloud.model_runtime import GenerationRequest, GenerationResult, ModelRuntimeError, OllamaRuntime
+from tiger_cloud.model_runtime import GenerationRequest, GenerationResult, ModelManifest, ModelRuntimeError, OllamaRuntime
+from tiger_cloud.model_artifacts import ModelArtifactCache, ModelArtifactError
 
 from tiger_cloud import __version__
 from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, ServiceRecord
@@ -18,6 +19,11 @@ from tiger_cloud.sql_repository import SqlAlchemyRepository
 
 database_url = os.getenv("TIGER_CLOUD_DATABASE_URL")
 repository: CloudRepository = SqlAlchemyRepository(database_url) if database_url else registry
+model_cache = (
+    ModelArtifactCache(os.environ["TIGER_CLOUD_MODEL_CACHE_DIR"], max_bytes=int(os.getenv("TIGER_CLOUD_MODEL_CACHE_MAX_BYTES", str(20 * 1024**3))))
+    if os.getenv("TIGER_CLOUD_MODEL_CACHE_DIR")
+    else None
+)
 model_runtime = (
     OllamaRuntime(os.environ["TIGER_CLOUD_OLLAMA_URL"], timeout_seconds=float(os.getenv("TIGER_CLOUD_MODEL_TIMEOUT_SECONDS", "90")))
     if os.getenv("TIGER_CLOUD_OLLAMA_URL")
@@ -76,6 +82,54 @@ async def stream_with_model(
         except ModelRuntimeError:
             yield "event: error\ndata: {\"detail\":\"model runtime stream failed\"}\n\n"
     return StreamingResponse(events(), media_type="text/event-stream")
+
+class ArtifactInstallResult(BaseModel):
+    model_id: str
+    revision: str
+    size_bytes: int
+    status: str = "verified_cached"
+
+
+def require_model_cache() -> ModelArtifactCache:
+    if model_cache is None:
+        raise HTTPException(status_code=503, detail="model artifact cache is not configured")
+    return model_cache
+
+
+@app.put("/api/v1/models/artifacts/{model_id}/{revision}", response_model=ArtifactInstallResult, tags=["models"])
+async def install_model_artifact(
+    model_id: str,
+    revision: str,
+    request: Request,
+    tenant_id: str = Depends(require_tenant_id),
+    cache: ModelArtifactCache = Depends(require_model_cache),
+) -> ArtifactInstallResult:
+    manifest_header = request.headers.get("x-model-manifest", "")
+    if not manifest_header or len(manifest_header) > 8192:
+        raise HTTPException(status_code=400, detail="a bounded X-Model-Manifest header is required")
+    try:
+        manifest = ModelManifest.model_validate_json(manifest_header)
+        if manifest.model_id != model_id or manifest.revision != revision:
+            raise HTTPException(status_code=400, detail="artifact identity does not match manifest")
+        path = await cache.install(manifest, request.stream(), tenant_id=tenant_id)
+        return ArtifactInstallResult(model_id=model_id, revision=revision, size_bytes=path.stat().st_size)
+    except ModelArtifactError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="invalid model manifest") from exc
+
+
+@app.delete("/api/v1/models/artifacts/{model_id}/{revision}", tags=["models"])
+async def delete_model_artifact(
+    model_id: str,
+    revision: str,
+    tenant_id: str = Depends(require_tenant_id),
+    cache: ModelArtifactCache = Depends(require_model_cache),
+) -> dict[str, bool]:
+    try:
+        return {"deleted": await cache.delete(model_id, revision, tenant_id=tenant_id)}
+    except ModelArtifactError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 @app.get("/health", tags=["operations"])
 def health() -> dict[str, str]:
