@@ -81,7 +81,7 @@ def test_backup_uploads_custom_dump_with_checksum_and_server_side_encryption(tmp
 
         def head_object(self, *, Bucket, Key):
             stored = self.objects[(Bucket, Key)]
-        return {"Metadata": stored["metadata"], "ServerSideEncryption": stored["encryption"]}
+            return {"Metadata": stored["metadata"], "ServerSideEncryption": stored["encryption"]}
 
     def fake_pg_dump(args, *, check, env, capture_output, text):
         output = args[args.index("--file") + 1]
