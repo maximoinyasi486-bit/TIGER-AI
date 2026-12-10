@@ -1,7 +1,7 @@
 import tiger_cloud.app as app_module
 from fastapi.testclient import TestClient
 
-from tiger_cloud.domain import NodeRecord, ServiceRecord
+from tiger_cloud.domain import NodeRecord, ObjectRecord, ServiceRecord
 from tiger_cloud.sql_repository import SqlAlchemyRepository
 
 
@@ -93,7 +93,7 @@ def test_postgres_row_level_security_blocks_cross_tenant_rows():
             "THEN CREATE ROLE tiger_rls_test NOLOGIN; END IF; END $$"
         ))
         connection.execute(text(
-            "GRANT SELECT, INSERT ON cloud_services, cloud_deployments, cloud_audit_events, cloud_nodes TO tiger_rls_test"
+            "GRANT SELECT, INSERT ON cloud_services, cloud_deployments, cloud_audit_events, cloud_nodes, cloud_objects TO tiger_rls_test"
         ))
     repository = SqlAlchemyRepository(database_url)
     try:
@@ -259,3 +259,34 @@ def test_postgres_audit_table_rejects_update_and_delete():
     finally:
         repository.close()
         engine.dispose()
+
+
+def test_sql_object_storage_quota_is_enforced_and_metadata_is_tenant_scoped(monkeypatch, tmp_path):
+    import json
+    repository = SqlAlchemyRepository(f"sqlite:///{tmp_path / 'object-quota.db'}", create_schema=True)
+    monkeypatch.setattr(app_module, "repository", repository)
+    monkeypatch.setenv("TIGER_CLOUD_TENANT_TOKENS", json.dumps({
+        "tenant-obj-a": "obj-a-secret", "tenant-obj-b": "obj-b-secret",
+    }))
+    monkeypatch.setenv("TIGER_CLOUD_TENANT_QUOTAS", json.dumps({
+        "tenant-obj-a": {"max_storage_bytes": 10}
+    }))
+    client = TestClient(app_module.app)
+    auth_a = {"Authorization": "Bearer obj-a-secret"}
+    auth_b = {"Authorization": "Bearer obj-b-secret"}
+    try:
+        first = ObjectRecord(
+            tenant_id="tenant-obj-a", object_name="models/a", revision="v1",
+            sha256="a" * 64, size_bytes=7, content_type="application/octet-stream",
+        )
+        repository.register_object(first, "tenant-obj-a")
+        with pytest.raises(ValueError, match="storage quota"):
+            repository.register_object(first.model_copy(update={
+                "object_name": "models/b", "size_bytes": 5,
+            }), "tenant-obj-a")
+        assert repository.get_object_record("models/a", "v1", "tenant-obj-a") is not None
+        assert repository.get_object_record("models/a", "v1", "tenant-obj-b") is None
+        repository.delete_object_record("models/a", "v1", "tenant-obj-a")
+        assert repository.get_object_record("models/a", "v1", "tenant-obj-a") is None
+    finally:
+        repository.close()
