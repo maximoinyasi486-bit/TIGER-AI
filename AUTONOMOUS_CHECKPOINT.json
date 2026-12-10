@@ -6,8 +6,8 @@
   "branch": "security/tiger-cloud-tenant-isolation",
   "base_branch": "feature/backend-ollama-deployment",
   "main_protected": true,
-  "status": "c2_tenant_isolation_audit_guard_ci_running",
-  "current_phase": "C2_tenant_scoped_access_and_append_only_audit_validation",
+  "status": "c2_tenant_isolation_and_append_only_audit_ci_passed",
+  "current_phase": "C2_security_verified_backup_restore_and_db_role_hardening",
   "completed_in_this_branch": [
     "Created isolated roadmap/tiger-cloud-foundation branch",
     "Added self-hosted TIGER CLOUD architecture and phases C0-C8 to DEVELOPMENT_ROADMAP.md",
@@ -36,7 +36,8 @@
     "Scoped in-memory and SQL service, deployment, transition, and audit operations by authenticated tenant",
     "Added Alembic tenant ownership columns and indexes",
     "Added PostgreSQL append-only audit trigger blocking UPDATE and DELETE",
-    "Added cross-tenant access regression tests and PostgreSQL audit tamper tests"
+    "Added cross-tenant access regression tests and PostgreSQL audit tamper tests",
+    "Verified tenant isolation, PostgreSQL tenant migration, append-only audit trigger, full tests and Docker build in GitHub Actions runs 48484829951 and 48484826851"
   ],
   "not_claimed_complete": [
     "Cloud control plane implementation",
@@ -53,7 +54,6 @@
     "Tenant-scoped ownership and immutable audit event persistence",
     "Resource inventory, quotas, and deployment scheduling",
     "Tenant-scoped audit visibility and database-level audit tamper protection",
-    "Tenant isolation CI validation for PR #7",
     "PostgreSQL row-level security and separate restricted application/migration database roles",
     "Production backup/restore drill and operational recovery validation"
   ],
@@ -64,10 +64,9 @@
     "Persistent production database migration and backup/restore tests are still required"
   ],
   "next_actions": [
-    "Inspect run 48484678530 and repair any tenant isolation, PostgreSQL migration, audit trigger, test, or Docker build failures",
-    "Add PostgreSQL row-level security and split migration-owner/application roles before production exposure",
-    "Implement and test automated PostgreSQL backup and restore validation",
-    "Continue resource inventory, quota enforcement, deployment scheduling and model runtime orchestration"
+    "Add PostgreSQL row-level security and separate migration-owner/application roles",
+    "Implement automated PostgreSQL backup and restore verification without exposing credentials",
+    "Continue resource inventory, quotas, deployment scheduling and model runtime orchestration"
   ],
   "safety_policy": {
     "no_direct_main_push": true,
@@ -103,11 +102,21 @@
       "https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48483203465"
     ],
     "live_inference": "not_verified",
-    "tenant_isolation": "implemented_ci_running",
-    "append_only_audit": "postgresql_trigger_and_integration_test_added",
+    "tenant_isolation": "passed",
+    "append_only_audit": "passed",
     "tenant_isolation_pr": "https://github.com/maximoinyasi486-bit/TIGER-AI/pull/7",
     "latest_tenant_commit": "ced51b8cfdf223c35a343272cf13add0367563d4",
     "tenant_ci_run_id": 48484678530,
-    "tenant_ci_url": "https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48484678530"
+    "tenant_ci_url": "https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48484678530",
+    "tenant_ci_run_ids": [
+      48484829951,
+      48484826851
+    ],
+    "tenant_ci_urls": [
+      "https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48484829951",
+      "https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48484826851"
+    ],
+    "tenant_ci_conclusion": "success",
+    "latest_tenant_code_commit": "f90fe7c858028bddba2b5e64c9ccb8f662273f43"
   }
 }
