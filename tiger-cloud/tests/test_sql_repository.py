@@ -43,4 +43,4 @@ def test_sql_repository_enforces_lifecycle(repository):
     with pytest.raises(InvalidTransition):
         repository.transition("d-1", DeploymentState.HEALTHY)
     for state in [DeploymentState.VALIDATING, DeploymentState.BUILDING, DeploymentState.DEPLOYING, DeploymentState.HEALTHY]:
-        assert repository.transition("d-1", state).state is state
+        assert repository.transition("d-1", state).state is state\n    events = repository.list_audit_events()\n    assert len(events) == 6\n    assert events[0].event_type == "deployment.transitioned"\n    assert events[0].details == {"from": "deploying", "to": "healthy"}
