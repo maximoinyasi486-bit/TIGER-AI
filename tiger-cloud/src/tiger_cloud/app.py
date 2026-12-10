@@ -12,7 +12,7 @@ from tiger_cloud.registry import InvalidTransition, registry
 from tiger_cloud.repository import CloudRepository
 from tiger_cloud.security import _role_for_tenant, _tenant_tokens, require_control_admin, require_control_operator, require_control_reader, require_control_token
 from tiger_cloud.sql_repository import SqlAlchemyRepository
-from tiger_cloud.quotas import QuotaExceededError
+from tiger_cloud.quotas import QuotaExceededError, validate_quota_configuration
 
 
 database_url = os.getenv("TIGER_CLOUD_DATABASE_URL")
@@ -55,6 +55,7 @@ def readiness() -> dict[str, str]:
         raise HTTPException(status_code=503, detail="control-plane authentication is not configured")
     for tenant_id in tenants:
         _role_for_tenant(tenant_id)
+    validate_quota_configuration(list(tenants))
     checker = getattr(repository, "check_ready", None)
     if checker is not None and not checker():
         raise HTTPException(status_code=503, detail="control-plane repository is not ready")
