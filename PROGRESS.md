@@ -689,3 +689,11 @@ Branch: `implementation/c1-c2-control-plane-storage` (based on `architecture/tig
 - [x] Added `max_storage_bytes` tenant quota, PostgreSQL serialized admission, and cleanup when an upload is rejected.
 - [x] Added in-memory/SQL quota tests and PostgreSQL RLS coverage for object metadata.
 - [ ] Live bucket IAM/bucket policy, lifecycle rules, storage usage reconciliation and low-space alerting remain external/operational acceptance gates.
+
+
+### Branch-head CI verification — 2026-12-10
+
+- [x] Verified branch head `6878839d748bc6f5a0501f912a8a2a41f0ee6d43` matches successful GitHub Actions run [48591448288](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48591448288).
+- [x] Workflow job `test-and-build` completed with conclusion `success`.
+- [x] The seven other most recent branch runs checked on this date also completed successfully.
+- [ ] This is CI evidence only. It does not establish live production PostgreSQL, persistent volumes, a configured S3/MinIO bucket, scheduled backups, clean-target restore, or production durability. C1/C2/C11 remain incomplete until those operational gates are evidenced.
