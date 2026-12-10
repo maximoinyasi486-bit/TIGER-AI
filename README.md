@@ -83,3 +83,10 @@ The objective is **zero mandatory paid AI API usage**, not a false promise of ze
 The production target is to host TIGER AI's frontend, backend, database, workers, storage and model runtime on TIGER CLOUD, with no permanent Render runtime dependency. Do not disable an existing deployment until the corresponding TIGER CLOUD service has passed live health checks, persistence/restart tests, backup restoration, authenticated end-to-end task execution and real self-hosted inference. A migration overlap is a safety gate, not a permanent dependency.
 
 See [TIGER CLOUD's project guide](tiger-cloud/README.md) and [the development roadmap](DEVELOPMENT_ROADMAP.md) for phased acceptance criteria.
+
+
+## TIGER CLOUD completion rule: every C1–C14 phase must reach 100%
+
+C1 through C14 are mandatory delivery phases, not optional suggestions. Each phase remains **in progress** until every checklist item and its exit gate are implemented, tested, documented and supported by reviewable evidence. A percentage is an evidence-based measure of completed acceptance criteria—not a measure of how much code or documentation exists. See the phase-by-phase scoring and release rules in [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md#c1-c14-100-percent-completion-policy).
+
+**100% means verified, not merely written:** passing automated tests, live deployment evidence where required, measured resource use, security and recovery checks, and an updated PROGRESS.md. No phase may be marked complete by inference or by a green mocked test alone. No paid infrastructure may be provisioned without explicit approval; main and existing production services remain protected until their respective gates and approvals are satisfied.
