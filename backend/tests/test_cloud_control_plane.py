@@ -154,6 +154,8 @@ def test_c11_database_and_object_storage_environment_names_are_recognized(tmp_pa
     assert storage["configured"] is True
     assert storage["bucket_configured"] is True
     assert storage["provider"] == "s3_compatible"
+    assert storage["persistent_volume_configured"] is False
+    assert storage["persistent_volume_verification"] == "not_confirmed"
     assert "never-return-this" not in str(status) + str(database) + str(storage)
 
 
