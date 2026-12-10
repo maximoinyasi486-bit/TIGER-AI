@@ -52,8 +52,6 @@ services:
     depends_on:
       tiger-db:
         condition: service_healthy
-      model-runtime:
-        condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3)"]
       interval: 30s
@@ -67,6 +65,7 @@ services:
       - /tmp:size=64m,mode=1777
 
   model-runtime:
+    profiles: [gpu-node]
     image: ${OLLAMA_IMAGE:?Set OLLAMA_IMAGE to a verified version and immutable sha256 digest}
     restart: unless-stopped
     environment:
@@ -97,6 +96,7 @@ services:
       start_period: 60s
 
   host-agent:
+    profiles: [gpu-node]
     image: tiger-cloud-api:local
     restart: unless-stopped
     entrypoint: ["python", "-m", "tiger_cloud.host_agent"]
@@ -104,11 +104,11 @@ services:
       NVIDIA_VISIBLE_DEVICES: all
       NVIDIA_DRIVER_CAPABILITIES: utility
       
-      TIGER_CLOUD_NODE_ID: ${TIGER_CLOUD_NODE_ID:?Set a unique model host node ID}
+      TIGER_CLOUD_NODE_ID: ${TIGER_CLOUD_NODE_ID:-unconfigured}
       TIGER_CLOUD_API_URL: http://api:8001
       TIGER_CLOUD_OLLAMA_URL: http://model-runtime:11434
-      TIGER_CLOUD_TENANT_TOKEN: ${TIGER_CLOUD_TENANT_TOKEN:?Set the tenant API token for this host}
-      TIGER_CLOUD_HOST_TOKEN: ${TIGER_CLOUD_HOST_TOKEN:?Enroll this host and set its one-time credential}
+      TIGER_CLOUD_TENANT_TOKEN: ${TIGER_CLOUD_TENANT_TOKEN:-}
+      TIGER_CLOUD_HOST_TOKEN: ${TIGER_CLOUD_HOST_TOKEN:-}
       TIGER_CLOUD_MODEL_STORAGE: /var/lib/tiger-cloud/models
       TIGER_CLOUD_HEARTBEAT_INTERVAL_SECONDS: ${TIGER_CLOUD_HEARTBEAT_INTERVAL_SECONDS:-30}
     deploy:
