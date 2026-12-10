@@ -1,5 +1,7 @@
 """Thread-safe in-memory development repository."""
 from threading import RLock
+import hashlib
+import json
 from datetime import datetime, timezone
 
 from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, NodeRecord, ServiceRecord
@@ -29,6 +31,42 @@ class InMemoryRegistry(CloudRepository):
         self._audit_events: list[AuditEventRecord] = []
         self._lock = RLock()
 
+    @staticmethod
+    def _audit_hash(event: AuditEventRecord, previous_hash: str | None) -> str:
+        payload = {
+            "tenant_id": event.tenant_id,
+            "event_id": event.event_id,
+            "event_type": event.event_type,
+            "aggregate_type": event.aggregate_type,
+            "aggregate_id": event.aggregate_id,
+            "occurred_at": event.occurred_at.isoformat(),
+            "details": event.details,
+            "previous_hash": previous_hash,
+        }
+        canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+    def _append_audit(self, event: AuditEventRecord) -> None:
+        previous = next(
+            (item.event_hash for item in reversed(self._audit_events) if item.tenant_id == event.tenant_id),
+            None,
+        )
+        self._audit_events.append(event.model_copy(update={
+            "previous_hash": previous,
+            "event_hash": self._audit_hash(event, previous),
+        }))
+
+    def verify_audit_chain(self, tenant_id: str = "default") -> bool:
+        with self._lock:
+            previous = None
+            for event in (item for item in self._audit_events if item.tenant_id == tenant_id):
+                if event.previous_hash != previous or not event.event_hash:
+                    return False
+                if event.event_hash != self._audit_hash(event, previous):
+                    return False
+                previous = event.event_hash
+            return True
+
     def check_ready(self) -> bool:
         return True
 
@@ -42,7 +80,7 @@ class InMemoryRegistry(CloudRepository):
                 "last_heartbeat": node.last_heartbeat or datetime.now(timezone.utc),
             })
             self._nodes[node.node_id] = node
-            self._audit_events.append(AuditEventRecord(
+            self._append_audit(AuditEventRecord(
                 event_type="node.registered", aggregate_type="node",
                 aggregate_id=node.node_id, tenant_id=tenant_id,
                 details={"hostname": node.hostname},
