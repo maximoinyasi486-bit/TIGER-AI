@@ -28,6 +28,20 @@ def _sha256_file(path: Path) -> tuple[str, str]:
     raw=digest.digest()
     return digest.hexdigest(), base64.b64encode(raw).decode("ascii")
 
+def _verify_remote_object(client, bucket: str, key: str, expected_size: int, expected_digest: str) -> None:
+    response=client.get_object(Bucket=bucket,Key=key)
+    digest=hashlib.sha256()
+    size=0
+    body=response["Body"]
+    try:
+        for chunk in iter(lambda: body.read(8 * 1024 * 1024), b""):
+            digest.update(chunk)
+            size += len(chunk)
+    finally:
+        body.close()
+    if size != expected_size or digest.hexdigest() != expected_digest:
+        raise RuntimeError("off-site backup remote read-back SHA-256 verification failed")
+
 def upload_backup_to_s3(path: Path, *, bucket: str, client=None) -> str:
     if not path.is_file() or path.stat().st_size<1: raise ValueError("backup file must exist and be non-empty")
     if not bucket or len(bucket)>255: raise ValueError("a valid off-site bucket is required")
