@@ -13,7 +13,7 @@ from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
 from tiger_cloud import __version__
-from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, NodeRecord, ServiceRecord
+from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, NodeRecord, ObjectRecord, ServiceRecord
 from tiger_cloud.registry import InvalidTransition, registry
 from tiger_cloud.repository import CloudRepository
 from tiger_cloud.security import _role_for_tenant, _tenant_tokens, require_control_admin, require_control_operator, require_control_reader, require_control_token
@@ -240,6 +240,21 @@ async def put_object(
             )
         except ObjectAlreadyExistsError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
+        metadata = ObjectRecord(
+            tenant_id=tenant_id, object_name=record.object_name, revision=record.revision,
+            sha256=record.sha256, size_bytes=record.size_bytes, content_type=record.content_type,
+        )
+        try:
+            repository.register_object(metadata, tenant_id)
+        except QuotaExceededError as exc:
+            await run_in_threadpool(object_store.delete, tenant_id=tenant_id, object_name=object_name, revision=revision)
+            raise HTTPException(status_code=429, detail=str(exc)) from exc
+        except ValueError as exc:
+            await run_in_threadpool(object_store.delete, tenant_id=tenant_id, object_name=object_name, revision=revision)
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except Exception:
+            await run_in_threadpool(object_store.delete, tenant_id=tenant_id, object_name=object_name, revision=revision)
+            raise
         return StoredObjectResponse(**record.__dict__)
     finally:
         Path(path).unlink(missing_ok=True)
@@ -256,6 +271,9 @@ async def get_object(
 ):
     if object_store is None:
         raise HTTPException(status_code=503, detail="Object storage is not configured")
+    metadata = repository.get_object_record(object_name, revision, tenant_id)
+    if metadata is None:
+        raise HTTPException(status_code=404, detail="Object not found")
     descriptor, path = tempfile.mkstemp(prefix="tiger-cloud-download-")
     os.close(descriptor)
     try:
@@ -264,6 +282,9 @@ async def get_object(
             tenant_id=tenant_id, object_name=object_name, revision=revision,
             destination_path=path,
         )
+        if record.sha256 != metadata.sha256 or record.size_bytes != metadata.size_bytes:
+            Path(path).unlink(missing_ok=True)
+            raise HTTPException(status_code=502, detail="Object metadata does not match stored bytes")
     except ObjectNotFoundError as exc:
         Path(path).unlink(missing_ok=True)
         raise HTTPException(status_code=404, detail="Object not found") from exc
@@ -296,8 +317,12 @@ def delete_object(
 ):
     if object_store is None:
         raise HTTPException(status_code=503, detail="Object storage is not configured")
+    metadata = repository.get_object_record(object_name, revision, tenant_id)
+    if metadata is None:
+        raise HTTPException(status_code=404, detail="Object not found")
     try:
         object_store.delete(tenant_id=tenant_id, object_name=object_name, revision=revision)
+        repository.delete_object_record(object_name, revision, tenant_id)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return None
