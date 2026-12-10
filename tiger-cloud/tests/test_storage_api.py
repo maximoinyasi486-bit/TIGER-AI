@@ -106,3 +106,31 @@ def test_storage_quota_is_tenant_scoped_and_tracks_overwrite_and_delete(client):
     delete = client.delete("/api/v1/storage/objects/a.bin", headers=auth())
     assert delete.status_code == 200
     assert client.get("/api/v1/storage/usage", headers=auth()).json()["used_bytes"] == 0
+
+ 
+
+def test_object_inventory_is_tenant_scoped_and_paginated(client):
+    assert client.put("/api/v1/storage/objects/docs/a.txt", content=b"a", headers=auth()).status_code == 200
+    assert client.put("/api/v1/storage/objects/docs/b.txt", content=b"bb", headers=auth()).status_code == 200
+    assert client.put("/api/v1/storage/objects/docs/private.txt", content=b"x", headers=auth("tenant-b-token")).status_code == 200
+
+    first = client.get("/api/v1/storage/objects?prefix=docs/&limit=1", headers=auth())
+    assert first.status_code == 200
+    assert len(first.json()["items"]) == 1
+    assert first.json()["items"][0]["key"] == "docs/a.txt"
+    cursor = first.json()["next_cursor"]
+    assert cursor
+
+    second = client.get("/api/v1/storage/objects?prefix=docs/&limit=1&cursor=" + cursor, headers=auth())
+    assert second.status_code == 200
+    assert [item["key"] for item in second.json()["items"]] == ["docs/b.txt"]
+    assert second.json()["next_cursor"] is None
+
+    tenant_b = client.get("/api/v1/storage/objects", headers=auth("tenant-b-token"))
+    assert [item["key"] for item in tenant_b.json()["items"]] == ["docs/private.txt"]
+
+
+def test_object_inventory_requires_auth_and_rejects_unsafe_prefix(client):
+    assert client.get("/api/v1/storage/objects").status_code == 401
+    invalid = client.get("/api/v1/storage/objects?prefix=..%2Fother", headers=auth())
+    assert invalid.status_code == 400
