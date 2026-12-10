@@ -273,3 +273,28 @@ This is tamper-evidence and database-level append-only protection, not protectio
 against a PostgreSQL superuser or a compromised database host. Production hardening
 should periodically anchor chain heads outside the database and protect signing/
 verification material independently.
+
+
+### Scheduled backup operations
+
+The repository includes an operator CLI that a protected scheduler can invoke:
+
+```bash
+# Create a PostgreSQL custom-format dump, upload to S3, and verify SHA-256 metadata.
+python -m tiger_cloud.backup_ops backup
+
+# Dry-run retention report (safe default).
+python -m tiger_cloud.backup_ops prune --retention-days 30
+
+# Destructive retention requires an explicit operator flag.
+python -m tiger_cloud.backup_ops prune --retention-days 30 --delete-expired
+```
+
+Required secret/environment values are `TIGER_CLOUD_DATABASE_URL`,
+`TIGER_CLOUD_BACKUP_BUCKET`, and `TIGER_CLOUD_BACKUP_TENANT_ID`.
+S3 credentials and endpoint configuration use the existing
+`TIGER_CLOUD_OBJECT_*` settings or the runtime's standard AWS credential chain.
+The CLI does not create a schedule or provision a bucket. Configure a protected
+cron/Render job only after setting secrets, least-privilege IAM, backup retention
+approval, alerts, and an isolated restore target. Keep prune in dry-run mode until
+the retention policy and recovery obligations have been reviewed.
