@@ -21,6 +21,6 @@ def test_api_uses_configured_durable_repository(monkeypatch, tmp_path):
         assert heartbeat.json()["last_heartbeat"] is not None
         audit = client.get("/api/v1/audit-events", headers=headers)
         assert audit.status_code == 200
-        assert audit.json()[0]["event_type"] == "service.registered"
+        assert [event["event_type"] for event in audit.json()] == ["service.heartbeat", "service.registered"]
     finally:
         repository.close()
