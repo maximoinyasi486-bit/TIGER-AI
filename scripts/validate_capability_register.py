@@ -39,7 +39,7 @@ def main() -> int:
     if duplicates:
         errors.append("duplicate capability IDs: " + ", ".join(duplicates))
     for section in "ABCDEFGHI":
-        if not re.search(rf"^## {section}\\.", content, re.MULTILINE):
+        if not re.search(rf"^## {section}\.", content, re.MULTILINE):
             errors.append(f"missing register section {section}")
     if rows < 40:
         errors.append(f"register unexpectedly contains only {rows} capability rows")
