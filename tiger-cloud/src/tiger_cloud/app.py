@@ -6,7 +6,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from tiger_cloud.model_runtime import GenerationRequest, GenerationResult, ModelManifest, ModelRuntimeError, OllamaRuntime
+from tiger_cloud.model_runtime import GenerationRequest, GenerationResult, ModelManifest, ModelRuntimeError, OllamaRuntime, RuntimeProbeResult
 from tiger_cloud.model_artifacts import ModelArtifactCache, ModelArtifactError
 from tiger_cloud.model_download import AllowlistedModelDownloader, ModelDownloadError
 
@@ -67,6 +67,19 @@ def require_model_runtime() -> OllamaRuntime:
     if model_runtime is None:
         raise HTTPException(status_code=503, detail="self-hosted model runtime is not configured")
     return model_runtime
+
+
+@app.get("/api/v1/models/probe", response_model=RuntimeProbeResult, tags=["models", "operations"])
+async def probe_model_runtime(
+    tenant_id: str = Depends(require_tenant_id),
+    runtime: OllamaRuntime = Depends(require_model_runtime),
+) -> RuntimeProbeResult:
+    """Authenticated readiness/capability probe; never exposes the runtime URL."""
+    del tenant_id
+    try:
+        return await runtime.probe()
+    except ModelRuntimeError as exc:
+        raise HTTPException(status_code=503, detail="model runtime is unavailable") from exc
 
 
 @app.post("/api/v1/models/generate", response_model=GenerationResult, tags=["models"])
