@@ -158,3 +158,14 @@ enforcing non-null tenant ownership. Tenant scoping is currently enforced in the
 application/repository layer; before high-assurance multi-tenant production, add and
 validate database-level composite foreign-key/row-level security policies and conduct
 an independent authorization review.
+
+
+### PostgreSQL row-level tenant isolation
+
+Migration `0004_tenant_rls` enables and forces PostgreSQL row-level security on
+services, deployments and audit events. The SQL repository sets transaction-local
+`app.tenant_id` from the authenticated token identity before each tenant-scoped
+transaction/read. Missing tenant context matches no rows. Use a dedicated, non-superuser
+application database role; PostgreSQL superusers and roles with `BYPASSRLS` can bypass
+row-level security. The API must never connect as a superuser. The RLS policy is
+defense-in-depth alongside explicit tenant filters in repository queries.
