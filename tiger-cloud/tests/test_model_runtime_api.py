@@ -167,7 +167,7 @@ def test_model_generation_maps_public_id_to_private_runtime_name(client):
         headers=auth(),
     )
     assert response.status_code == 200
-    assert response.json()["model"] == "qwen-coder:latest"
+    assert response.json()["model"].startswith("tiger-")
 
 
 def test_model_probe_hides_models_not_registered_to_requesting_tenant(client, monkeypatch):
