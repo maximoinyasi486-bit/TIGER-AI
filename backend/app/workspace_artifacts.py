@@ -187,6 +187,8 @@ class WorkspaceArtifactStore:
                 metadata = json.loads(self.object_storage.get(workspace_id, f"{prefix}.json").decode("utf-8"))
                 content = self.object_storage.get(workspace_id, f"{prefix}.blob")
             except (OSError, ValueError, KeyError, json.JSONDecodeError, UnicodeDecodeError) as error:
+                if isinstance(error, OSError) and not isinstance(error, FileNotFoundError):
+                    raise
                 raise FileNotFoundError("Artifact was not found") from error
             if metadata.get("artifact_id") != str(artifact_id):
                 raise FileNotFoundError("Artifact was not found")
