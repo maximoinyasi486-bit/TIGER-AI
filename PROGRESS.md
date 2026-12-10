@@ -621,3 +621,13 @@ Branch: `implementation/c1-c2-control-plane-storage` (based on `architecture/tig
 - [x] Quota exhaustion returns HTTP 429; malformed limits fail closed and readiness validates configured tenant quotas.
 - [x] Added in-memory and SQL API quota tests.
 - [ ] This does not yet reserve measured CPU/GPU/RAM resources or schedule work to eligible nodes; hardware-aware admission and scheduling remain outstanding.
+
+
+### C1/C9 compute-node inventory increment
+
+- [x] Added tenant-owned node inventory records with hostname, CPU cores, RAM, GPU count and GPU memory fields.
+- [x] Added authenticated node registration, inventory listing and heartbeat API endpoints.
+- [x] Added stale-heartbeat status derivation and heartbeat recovery.
+- [x] Added PostgreSQL persistence migration and FORCE RLS policy for `cloud_nodes`.
+- [x] Added in-memory and SQL tests for node inventory, tenant isolation and heartbeat.
+- [ ] Production node agents still require per-node mTLS/credentials, signed hardware attestation, replay protection, alerting and automated drain/eviction. Reported resource values are not verified live hardware.
