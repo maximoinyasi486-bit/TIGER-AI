@@ -102,3 +102,23 @@ Production acceptance still requires bucket policy/IAM isolation, encryption at 
 quota enforcement, lifecycle/retention policy, multipart/resumable transfer for large
 artifacts, and a real restart/redeploy plus backup/restore drill. Tenant prefixes are
 not a substitute for authenticated tenant authorization at the API boundary.
+
+
+## PostgreSQL backup and restore primitives
+
+`tiger_cloud.backup` provides opt-in PostgreSQL custom-format backups to an S3-compatible
+bucket and a checksum-verified restore path. The backup command uses `pg_dump`, stores
+the artifact under `database-backups/{tenant}/`, requests S3 server-side AES-256
+encryption, records SHA-256 metadata and verifies the uploaded metadata. Credentials
+are read through libpq environment variables and are not placed in command arguments.
+
+Restore verifies the declared checksum metadata and the downloaded file before invoking
+`pg_restore`. Because `pg_restore --clean --if-exists` replaces objects in the target
+database, the caller must explicitly pass `confirm_destructive_restore=True` after
+checking the target. Do not expose this operation to ordinary tenant API credentials.
+
+These are tested operational primitives, not an automated production backup service.
+Production readiness still requires a scheduler, retention policy, separate backup
+credentials, bucket versioning/object lock where required, encryption-key management,
+restore drills against an isolated PostgreSQL instance, RPO/RTO measurements, alerting,
+and proof of backups surviving infrastructure loss.
