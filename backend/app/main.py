@@ -91,7 +91,7 @@ def verify_active_user(user,store):
 async def dashboard():
  return FileResponse(Path(__file__).with_name("static")/"dashboard.html",media_type="text/html")
 @app.get("/health")
-async def health():return {"status":"ok","service":"tiger-ai-api","version":"0.5.0"}
+async def health():return {"status":"ok","service":"tiger-ai-api","version":"0.6.0"}
 @app.get("/system/providers/status",tags=["system"])
 async def provider_status(request:Request,user:UserRecord=Depends(require_user)):
  store=get_store(request);verify_active_user(user,store)
