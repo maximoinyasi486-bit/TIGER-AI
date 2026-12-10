@@ -18,6 +18,19 @@ _TABLES = (
 
 
 def upgrade():
+    # Revision IDs have grown beyond Alembic's default VARCHAR(32).
+    if op.get_bind().dialect.name == "postgresql":
+        op.alter_column(
+            "alembic_version", "version_num",
+            existing_type=sa.String(length=32), type_=sa.String(length=128),
+            existing_nullable=False,
+        )
+    else:
+        with op.batch_alter_table("alembic_version") as batch_op:
+            batch_op.alter_column(
+                "version_num", existing_type=sa.String(length=32),
+                type_=sa.String(length=128), existing_nullable=False,
+            )
     op.create_table(
         "cloud_workspaces",
         sa.Column("workspace_id", sa.String(128), primary_key=True),
