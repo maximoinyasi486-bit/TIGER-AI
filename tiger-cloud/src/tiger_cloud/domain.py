@@ -62,5 +62,6 @@ class NodeRecord(BaseModel):
     gpu_count: int = Field(default=0, ge=0, le=4096)
     gpu_memory_mb: int = Field(default=0, ge=0, le=1048576)
     labels: dict[str, str] = Field(default_factory=dict)
+    agent_token_hash: str | None = None
     registered_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     last_heartbeat: datetime | None = None
