@@ -562,3 +562,13 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] CI now provisions both roles, verifies tenant isolation and audit restrictions, performs a real PostgreSQL backup/restore, and builds the independent Docker image.
 - [x] Final push run [48486772582](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48486772582) and PR run [48486780390](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48486780390) passed **24 tests, 1 warning**, migrations, role provisioning, backup/restore verification and Docker build.
 - [ ] Broader workspace/task/event/checkpoint/approval/model metadata schema and object-storage interface remain outstanding. No production deployment or live inference is claimed.
+
+
+### TIGER CLOUD C2 persistence and object-storage phase complete — 2026-12-10
+- [x] Added tenant-scoped external user, workspace, task, task-event, checkpoint, approval and model-registry records, with migrations, RLS and least-privilege grants.
+- [x] Added composite tenant foreign keys so a task cannot reference another tenant's workspace.
+- [x] Task events and checkpoints are append-only at PostgreSQL trigger level.
+- [x] Added an object-store protocol, private local filesystem adapter, S3-compatible adapter, environment factory and optional boto3 extra.
+- [x] Added object-store tests for round-trip, metadata collision prevention, traversal rejection, private permissions, delete behavior and S3 client contract.
+- [x] Final PR run [48488589574](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48488589574) and push run [48488581883](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48488581883) both passed **36 tests, 1 warning**, PostgreSQL migrations, role provisioning, backup/restore and Docker build.
+- [ ] Object storage is not yet connected to task/model HTTP upload workflows; no live S3 bucket or model inference deployment is claimed.
