@@ -279,3 +279,46 @@ def test_model_artifact_store_rejects_malformed_port(tmp_path):
             model_id="bad-port", url="https://models.example.org:invalid/file",
             expected_sha256="a" * 64,
         )
+
+
+def test_resource_telemetry_respects_container_cpu_ram_and_disk_limits(tmp_path, monkeypatch):
+    from collections import namedtuple
+    from tiger_cloud.model_engine import collect_host_resources
+
+    cgroup = tmp_path / "cgroup"
+    cgroup.mkdir()
+    (cgroup / "memory.max").write_text(str(2 * 1024 * 1024 * 1024))
+    (cgroup / "memory.current").write_text(str(1536 * 1024 * 1024))
+    (cgroup / "cpu.max").write_text("150000 100000")
+    meminfo = tmp_path / "meminfo"
+    meminfo.write_text("MemTotal:       8192000 kB\nMemAvailable:   4096000 kB\n")
+    Usage = namedtuple("Usage", "total used free")
+    monkeypatch.setattr("tiger_cloud.model_engine.shutil.disk_usage", lambda _: Usage(10**9, 0, 512 * 1024 * 1024))
+    monkeypatch.setattr("tiger_cloud.model_engine.os.cpu_count", lambda: 8)
+
+    resources = collect_host_resources(
+        str(tmp_path), proc_meminfo=str(meminfo), cgroup_root=str(cgroup),
+    )
+    assert resources.cpu_count == 2
+    assert resources.ram_total_mb == 2048
+    assert resources.ram_available_mb == 512
+    assert resources.disk_free_mb == 512
+    assert resources.gpu_detected is False
+    assert resources.vram_total_mb is None
+
+
+def test_resource_telemetry_does_not_invent_gpu_or_memory_values(tmp_path, monkeypatch):
+    from collections import namedtuple
+    from tiger_cloud.model_engine import collect_host_resources
+
+    meminfo = tmp_path / "empty-meminfo"
+    meminfo.write_text("")
+    Usage = namedtuple("Usage", "total used free")
+    monkeypatch.setattr("tiger_cloud.model_engine.shutil.disk_usage", lambda _: Usage(100, 0, 50))
+    resources = collect_host_resources(
+        str(tmp_path), proc_meminfo=str(meminfo), cgroup_root=str(tmp_path / "missing"),
+    )
+    assert resources.ram_total_mb >= 1
+    assert resources.ram_available_mb >= 0
+    assert resources.gpu_detected is False
+    assert resources.vram_available_mb is None
