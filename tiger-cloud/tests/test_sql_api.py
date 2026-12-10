@@ -42,3 +42,28 @@ def test_readiness_checks_configured_sql_repository(monkeypatch, tmp_path):
         assert response.json()["status"] == "ready"
     finally:
         repository.close()
+
+
+def test_sql_repository_enforces_tenant_scoping(monkeypatch, tmp_path):
+    import json
+    repository = SqlAlchemyRepository(f"sqlite:///{tmp_path / 'tenant.db'}", create_schema=True)
+    monkeypatch.setattr(app_module, "repository", repository)
+    monkeypatch.setenv("TIGER_CLOUD_TENANT_TOKENS", json.dumps({
+        "tenant-a": "sql-secret-a", "tenant-b": "sql-secret-b",
+    }))
+    client = TestClient(app_module.app)
+    headers_a = {"Authorization": "Bearer sql-secret-a"}
+    headers_b = {"Authorization": "Bearer sql-secret-b"}
+    try:
+        a = client.post("/api/v1/services", json={"service_id": "sql-a", "name": "A"}, headers=headers_a)
+        b = client.post("/api/v1/services", json={"service_id": "sql-b", "name": "B"}, headers=headers_b)
+        assert a.status_code == 201 and a.json()["tenant_id"] == "tenant-a"
+        assert b.status_code == 201 and b.json()["tenant_id"] == "tenant-b"
+        assert [row["service_id"] for row in client.get("/api/v1/services", headers=headers_a).json()] == ["sql-a"]
+        assert [row["service_id"] for row in client.get("/api/v1/services", headers=headers_b).json()] == ["sql-b"]
+        assert client.post("/api/v1/deployments", json={"deployment_id": "sql-d", "service_id": "sql-a"}, headers=headers_b).status_code == 404
+        assert client.post("/api/v1/deployments", json={"deployment_id": "sql-d", "service_id": "sql-a"}, headers=headers_a).status_code == 201
+        assert all(event["tenant_id"] == "tenant-a" for event in client.get("/api/v1/audit-events", headers=headers_a).json())
+        assert all(event["tenant_id"] == "tenant-b" for event in client.get("/api/v1/audit-events", headers=headers_b).json())
+    finally:
+        repository.close()
