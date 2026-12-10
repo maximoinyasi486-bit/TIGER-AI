@@ -15,6 +15,6 @@ def test_api_uses_configured_durable_repository(monkeypatch, tmp_path):
         assert created.status_code == 201
         listed = client.get("/api/v1/services", headers=headers)
         assert listed.status_code == 200
-        assert listed.json()[0]["service_id"] == "worker"
+        assert listed.json()[0]["service_id"] == "worker"\n        audit = client.get("/api/v1/audit-events", headers=headers)\n        assert audit.status_code == 200\n        assert audit.json()[0]["event_type"] == "service.registered"
     finally:
         repository.close()
