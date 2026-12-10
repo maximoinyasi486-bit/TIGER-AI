@@ -45,8 +45,11 @@ services:
       TIGER_CLOUD_MODEL_CACHE_DIR: /var/lib/tiger-cloud/models
       TIGER_CLOUD_MODEL_CACHE_MAX_BYTES: ${TIGER_CLOUD_MODEL_CACHE_MAX_BYTES:-21474836480}
       TIGER_CLOUD_MODEL_CACHE_TENANT_MAX_BYTES: ${TIGER_CLOUD_MODEL_CACHE_TENANT_MAX_BYTES:-10737418240}
+      TIGER_CLOUD_OBJECT_ROOT: /var/lib/tiger-cloud/objects
+      TIGER_CLOUD_OBJECT_MAX_BYTES: ${TIGER_CLOUD_OBJECT_MAX_BYTES:-26214400}
     volumes:
       - tiger_cloud_model_artifacts:/var/lib/tiger-cloud/models
+      - tiger_cloud_objects:/var/lib/tiger-cloud/objects
     ports:
       - "127.0.0.1:8001:8001"
     depends_on:
@@ -135,4 +138,5 @@ volumes:
   tiger_cloud_postgres_data:
   tiger_cloud_postgres_backups:
   tiger_cloud_model_artifacts:
+  tiger_cloud_objects:
   tiger_cloud_ollama_models:
