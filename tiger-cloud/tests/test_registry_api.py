@@ -35,6 +35,12 @@ def test_control_routes_fail_closed_without_tenant_token_map(client, monkeypatch
     assert client.get("/api/v1/services").status_code == 503
 
 
+def test_invalid_tenant_identity_configuration_fails_closed(client, monkeypatch):
+    monkeypatch.setenv("TIGER_CLOUD_TENANT_TOKENS", json.dumps({"bad-token": "tenant with spaces"}))
+    response = client.get("/api/v1/services", headers=headers("bad-token"))
+    assert response.status_code == 503
+
+
 def test_register_service_and_create_deployment(client):
     response = client.post("/api/v1/services", json={
         "service_id": "model-runtime", "name": "Model Runtime", "tenant_id": "spoofed"
