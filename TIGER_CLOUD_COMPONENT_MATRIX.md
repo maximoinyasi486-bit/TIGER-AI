@@ -18,12 +18,12 @@ Percentages are calculated from verified atomic acceptance criteria, not from th
 | Component | Required behavior / acceptance evidence | Initial audit |
 |---|---|---|
 | C1.1 API service and versioning | Stable versioned API, schema validation, liveness/readiness and compatibility tests | PARTIAL — FastAPI liveness/versioned routes plus fail-closed readiness/configuration and repository connectivity probe exist; platform dependency checks remain |
-| C1.2 Control-plane authentication | Strong secret handling, fail-closed behavior, rotation, expiry and abuse protection | PARTIAL — bearer-token protection, fail-closed configuration validation and overlap-safe previous-token rotation exist; expiry, tenant-scoped credentials, rate limits and security review remain |
-| C1.3 Service registry | Register, list, update, retire services; validate unique identity and lifecycle | PARTIAL — register/list/update/retire, duplicate handling and retired-service deployment guard exist with API tests; node/service heartbeat remains |
-| C1.4 Node/service heartbeat | Authenticated periodic heartbeat, freshness, missed-heartbeat detection and stale-node handling | PARTIAL — authenticated service heartbeat persisted and audited; node-agent registration, heartbeat expiry, stale-node handling and alerting remain |
+| C1.2 Control-plane authentication | Strong secret handling, fail-closed behavior, rotation, expiry and abuse protection | PARTIAL — tenant-bound token mapping, reader/operator/admin RBAC, fail-closed configuration and overlap-safe token rotation; token expiry, distributed rate limits and security review remain |
+| C1.3 Service registry | Register, list, update, retire services; validate unique identity and lifecycle | PARTIAL — register/list/update/retire, duplicate handling, retired-service deployment guard and tenant-scoped node inventory endpoints exist; full node-agent lifecycle remains |
+| C1.4 Node/service heartbeat | Authenticated periodic heartbeat, freshness, missed-heartbeat detection and stale-node handling | PARTIAL — persisted service/node heartbeat, one-time node token verification and stale-node status derivation; alerting, mTLS and automated drain/eviction remain |
 | C1.5 Deployment state machine | Validated transitions, idempotency, concurrency control, terminal-state protection and recovery | PARTIAL — lifecycle transitions and invalid/terminal transition tests exist; execution/recovery integration remains |
 | C1.6 Tenant and ownership boundary | Every record/action scoped to tenant/workspace; cross-tenant denial tests | VERIFIED-CI for control-plane SQL records — tenant identity derives from matched credentials, repository queries are tenant-filtered, PostgreSQL RLS is forced on services/deployments/audit events, and cross-tenant denial tests run in PostgreSQL CI; independent authorization review and production-role verification remain |
-| C1.7 Quotas, admission and scheduler | CPU/RAM/GPU/disk/job/time limits; capacity admission; fair bounded scheduling; overload rejection | NOT-STARTED |
+| C1.7 Quotas, admission and scheduler | CPU/RAM/GPU/disk/job/time limits; capacity admission; fair bounded scheduling; overload rejection | PARTIAL — tenant service/deployment/active-deployment quotas and PostgreSQL-serialized admission with HTTP 429; measured resource reservations and scheduler remain |
 | C1.8 Audit and config validation | Actor/action/resource audit, safe config schema, secret redaction, tamper controls and negative tests | PARTIAL — tenant-scoped mutation audit, monotonic SHA-256 hash chain, verification API and PostgreSQL append-only trigger; external chain anchoring and privileged-host tamper resistance remain |
 
 **C1 exit evidence:** authenticated node/service registration and heartbeat, lifecycle integration tests, tenant isolation, quota/scheduler enforcement, audit/config tests and recovery tests.
@@ -39,7 +39,7 @@ Percentages are calculated from verified atomic acceptance criteria, not from th
 | C2.5 Tenant data isolation | Tenant-scoped database queries, object prefixes/buckets and cross-tenant denial tests | PARTIAL — PostgreSQL RLS, tenant-bound object keys, token-derived API authorization and cross-tenant object denial tests; live bucket IAM/bucket policy verification remains |
 | C2.6 Backup and restore | Automated encrypted backups, retention, point-in-time strategy where supported and clean-target restore drill | PARTIAL — opt-in pg_dump to S3-compatible storage, AES-256 server-side encryption request, SHA-256 verification, explicitly authorized pg_restore and tenant-scoped dry-run-first retention primitive; scheduler activation/alerts, isolated restore drills and RPO/RTO evidence remain |
 | C2.7 Persistence/redeploy safety | Data survives process/container replacement, deployment rollback and node restart | PARTIAL — SQL persistence tests exist; production volume/object durability and destructive live tests do not |
-| C2.8 Storage governance | Quotas, lifecycle/retention, encryption, integrity checks and low-space alerts | NOT-STARTED |
+| C2.8 Storage governance | Quotas, lifecycle/retention, encryption, integrity checks and low-space alerts | PARTIAL — upload size cap, immutable revisions, SHA-256 checks, server-side encryption request and dry-run-first backup retention; object byte quotas, bucket lifecycle policies and low-space alerts remain |
 
 **C2 exit evidence:** PostgreSQL and object storage persist across restart/redeploy; tenant tests pass; a backup restores into a clean target with integrity verified.
 
@@ -136,13 +136,13 @@ Percentages are calculated from verified atomic acceptance criteria, not from th
 
 | Component | Required behavior / acceptance evidence | Initial audit |
 |---|---|---|
-| C9.1 Supported node targets | Document supported user-controlled and approved remote server profiles | NOT-STARTED |
+| C9.1 Supported node targets | Document supported user-controlled and approved remote server profiles | PARTIAL — tenant-scoped node registration/API and CPU/RAM/GPU inventory contract; validated supported-node profiles and live targets remain |
 | C9.2 Secure node agent | Authenticated registration, short-lived credentials, mutual trust and revocation | PARTIAL — one-time random per-node token, SHA-256 hash at rest and token-verified heartbeat; mTLS, expiry/rotation/revocation, signed agent package and attestation remain |
 | C9.3 Hardware inventory | Verified CPU architecture/cores, RAM, disk/free space, GPU/VRAM, drivers and network | PARTIAL — node API persists reported CPU/RAM/GPU/VRAM fields; agent-side measured disk/driver/network data and cryptographic hardware attestation remain |
 | C9.4 Resource admission | Reject deployment/model requests that exceed measured capacity | NOT-STARTED |
 | C9.5 Quotas and hard limits | CPU/RAM/disk/GPU/job/time caps, disk watermarks and safe shutdown | NOT-STARTED |
-| C9.6 Node lifecycle | Online/offline/maintenance/draining/decommissioning states and recovery | NOT-STARTED |
-| C9.7 Security/telemetry | Node identity, heartbeat, audit, metrics and credential rotation | NOT-STARTED |
+| C9.6 Node lifecycle | Online/offline/maintenance/draining/decommissioning states and recovery | PARTIAL — online registration, heartbeat recovery and stale status derivation; maintenance/draining/decommissioning workflows remain |
+| C9.7 Security/telemetry | Node identity, heartbeat, audit, metrics and credential rotation | PARTIAL — one-time per-node token hash, tenant-scoped heartbeat and audit; mTLS, credential rotation/revocation, metrics and alerting remain |
 | C9.8 Real node proof | A real approved node registers and reports measured resources | BLOCKED-EXTERNAL — no remote server has been provisioned/authorized |
 
 **C9 exit evidence:** a real approved node is securely enrolled and resource admission/limits are exercised against its measured hardware.
