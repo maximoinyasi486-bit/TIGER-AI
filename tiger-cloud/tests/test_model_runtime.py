@@ -105,3 +105,34 @@ async def test_runtime_redacts_http_error_details():
     with pytest.raises(ModelRuntimeError) as error:
         await runtime.generate(GenerationRequest(model="qwen", prompt="hello"))
     assert "do-not-leak" not in str(error.value)
+
+
+
+@pytest.mark.asyncio
+async def test_runtime_probe_reports_models_and_supported_api_capabilities():
+    def handler(request):
+        assert request.method == "GET"
+        assert request.url.path == "/api/tags"
+        return httpx.Response(200, json={"models": [
+            {"name": "qwen-coder:latest"},
+            {"model": "llama-small:latest"},
+            {"name": "qwen-coder:latest"},
+            {"size": 123},
+        ]})
+
+    runtime = OllamaRuntime("http://127.0.0.1:11434", transport=httpx.MockTransport(handler))
+    result = await runtime.probe()
+    assert result.status == "ready"
+    assert result.runtime == "ollama"
+    assert result.models == ["llama-small:latest", "qwen-coder:latest"]
+    assert result.capabilities == ["generate", "stream"]
+
+
+@pytest.mark.asyncio
+async def test_runtime_probe_sanitizes_unavailable_runtime_errors():
+    def handler(request):
+        return httpx.Response(503, text="private internal detail")
+
+    runtime = OllamaRuntime("http://127.0.0.1:11434", transport=httpx.MockTransport(handler))
+    with pytest.raises(ModelRuntimeError, match="model runtime probe failed"):
+        await runtime.probe()
