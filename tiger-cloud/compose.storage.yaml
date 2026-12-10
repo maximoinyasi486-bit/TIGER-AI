@@ -1,0 +1,112 @@
+# Self-hosted TIGER CLOUD data plane. This file provisions containers only when explicitly run.
+# Copy .env.example to .env and set strong unique secrets before starting.
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-tiger_cloud}
+      POSTGRES_USER: ${POSTGRES_USER:-tiger_cloud}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in tiger-cloud/.env}
+    volumes:
+      - tiger_cloud_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tiger_cloud} -d ${POSTGRES_DB:-tiger_cloud}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [tiger_private]
+    security_opt: [no-new-privileges:true]
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in tiger-cloud/.env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in tiger-cloud/.env}
+    volumes:
+      - tiger_cloud_objects:/data
+    expose: ["9000", "9001"]
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+    networks: [tiger_private]
+    security_opt: [no-new-privileges:true]
+
+  minio-init:
+    image: minio/mc:latest
+    depends_on:
+      minio:
+        condition: service_started
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        until mc alias set tiger http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"; do sleep 2; done
+        mc mb --ignore-existing "tiger/$$TIGER_CLOUD_OBJECT_BUCKET"
+        mc version enable "tiger/$$TIGER_CLOUD_OBJECT_BUCKET"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD}
+      TIGER_CLOUD_OBJECT_BUCKET: ${TIGER_CLOUD_OBJECT_BUCKET:-tiger-cloud}
+    networks: [tiger_private]
+    restart: "no"
+
+  api:
+    build:
+      context: ..
+      dockerfile: tiger-cloud/Dockerfile
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      TIGER_CLOUD_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-tiger_cloud}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-tiger_cloud}
+      TIGER_CLOUD_OBJECT_ENDPOINT_URL: http://minio:9000
+      TIGER_CLOUD_OBJECT_REGION: us-east-1
+      TIGER_CLOUD_OBJECT_BUCKET: ${TIGER_CLOUD_OBJECT_BUCKET:-tiger-cloud}
+      TIGER_CLOUD_BACKUP_BUCKET: ${TIGER_CLOUD_OBJECT_BUCKET:-tiger-cloud}
+      TIGER_CLOUD_OBJECT_ADDRESSING_STYLE: path
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:8001:8001"
+    networks: [tiger_private]
+    security_opt: [no-new-privileges:true]
+
+  backup-scheduler:
+    build:
+      context: ..
+      dockerfile: tiger-cloud/Dockerfile.backup
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      TIGER_CLOUD_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-tiger_cloud}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-tiger_cloud}
+      TIGER_CLOUD_OBJECT_ENDPOINT_URL: http://minio:9000
+      TIGER_CLOUD_OBJECT_REGION: us-east-1
+      TIGER_CLOUD_OBJECT_BUCKET: ${TIGER_CLOUD_OBJECT_BUCKET:-tiger-cloud}
+      TIGER_CLOUD_BACKUP_BUCKET: ${TIGER_CLOUD_OBJECT_BUCKET:-tiger-cloud}
+      TIGER_CLOUD_OBJECT_ADDRESSING_STYLE: path
+      TIGER_CLOUD_BACKUP_TENANT_ID: ${TIGER_CLOUD_BACKUP_TENANT_ID:?Set TIGER_CLOUD_BACKUP_TENANT_ID}
+      TIGER_CLOUD_BACKUP_RETENTION_DAYS: ${TIGER_CLOUD_BACKUP_RETENTION_DAYS:-30}
+      TIGER_CLOUD_BACKUP_HOUR_UTC: ${TIGER_CLOUD_BACKUP_HOUR_UTC:-2}
+      TIGER_CLOUD_BACKUP_MINUTE_UTC: ${TIGER_CLOUD_BACKUP_MINUTE_UTC:-0}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    command: ["tiger-cloud-backup-scheduler"]
+    networks: [tiger_private]
+    security_opt: [no-new-privileges:true]
+
+volumes:
+  tiger_cloud_postgres:
+  tiger_cloud_objects:
+
+networks:
+  tiger_private:
+    internal: true
