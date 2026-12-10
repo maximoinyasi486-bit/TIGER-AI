@@ -126,5 +126,21 @@ class S3ObjectStorage:
             raise IOError("Stored object integrity verification failed")
         return content
 
+    def list(self, workspace_id: str | UUID, prefix: str = "") -> list[str]:
+        if prefix:
+            # Reuse the same strict path validation as object operations.
+            prefix_key = self._key(workspace_id, prefix)
+        else:
+            prefix_key = f"workspaces/{UUID(str(workspace_id))}/"
+        client = self._get_client()
+        paginator = client.get_paginator("list_objects_v2")
+        names: list[str] = []
+        for page in paginator.paginate(Bucket=self.settings.bucket, Prefix=prefix_key):
+            for item in page.get("Contents", []):
+                key = item.get("Key", "")
+                if key.startswith(f"workspaces/{UUID(str(workspace_id))}/"):
+                    names.append(key.removeprefix(f"workspaces/{UUID(str(workspace_id))}/"))
+        return sorted(names)
+
     def delete(self, workspace_id: str | UUID, object_name: str) -> None:
         self._get_client().delete_object(Bucket=self.settings.bucket, Key=self._key(workspace_id, object_name))
