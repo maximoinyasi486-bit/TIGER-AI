@@ -69,7 +69,10 @@
     "Added isolated model-runtime Compose template with unpublished Ollama port, immutable image digest requirement and explicit CPU/RAM limits",
     "Added non-root API model-cache volume permissions and documented runtime isolation/deployment gates",
     "Verified 77 TIGER CLOUD tests, PostgreSQL migrations, least-privilege role provisioning, backup/restore and Docker build in GitHub Actions run 48501203413",
-    "Added independent global and per-tenant model artifact cache quotas with regression tests proving one tenant cannot consume another tenant's reserved quota"
+    "Added independent global and per-tenant model artifact cache quotas with regression tests proving one tenant cannot consume another tenant's reserved quota",
+    "Added verified tenant GGUF activation endpoint: re-hashes the tenant artifact, imports it through the private Ollama create API using a deterministic tenant-specific runtime alias, and marks registry ready only after confirmation",
+    "Mounted tenant artifact volume read-only in the isolated model-runtime container; added symlink traversal checks for verification and deletion",
+    "Enforced explicit activation status before inference; unactivated tenant models cannot generate or stream"
   ],
   "not_claimed_complete": [
     "Cloud control plane implementation",
@@ -96,8 +99,8 @@
     "Live Ollama runtime configuration and live model inference",
     "Measured model performance and coding-task evaluation on controlled host",
     "Production deployment of model runtime",
-    "Live model artifact acquisition from a real approved upstream source and verified activation into the isolated model runtime",
-    "Production model-host deployment, hardware measurements and live inference"
+    "Production model-host deployment, hardware measurements and live inference",
+    "Live model artifact acquisition from a real approved upstream source, activation on a provisioned host, and real inference evaluation"
   ],
   "blockers": [
     "No verified free cloud host with sufficient RAM/VRAM for the target coding model",
@@ -214,6 +217,13 @@
     "latest_c3_tenant_quota_ci_url": "https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48502058399",
     "latest_c3_tenant_quota_ci_conclusion": "success",
     "latest_c3_tenant_quota_test_count": 79,
-    "pr_body_updated": "2026-12-10"
+    "pr_body_updated": "2026-12-10",
+    "model_activation_api": "implemented_ci_passed",
+    "read_only_artifact_mount": "implemented_in_compose_template_ci_passed",
+    "latest_c3_model_activation_commit": "54ca025a5c89ae7000c7d20efb5eb04b511b788a",
+    "latest_c3_model_activation_ci_run_id": 48503205253,
+    "latest_c3_model_activation_ci_url": "https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48503205253",
+    "latest_c3_model_activation_ci_conclusion": "success",
+    "latest_c3_model_activation_test_count": 88
   }
 }
