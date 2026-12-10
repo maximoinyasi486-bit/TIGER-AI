@@ -104,7 +104,7 @@ def test_scheduler_enforces_ram_vram_cpu_and_disk_budgets():
 
 def test_scheduler_reserves_capacity_and_prevents_overcommit():
     scheduler = HostCapacityScheduler(ram_safety_margin=0)
-    scheduler.report(node(ram_available_mb=16000, gpus=[{
+    scheduler.report(node(ram_available_mb=15000, gpus=[{
         "name": "GPU", "vram_total_mb": 12000, "vram_free_mb": 12000
     }], cpu_count=8, disk_free_gb=200))
     first = scheduler.place(request("model-a", required_ram_mb=8000, required_vram_mb=6000), tenant_id="tenant-a")
