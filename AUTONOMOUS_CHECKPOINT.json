@@ -6,8 +6,8 @@
   "branch": "security/tiger-cloud-tenant-isolation",
   "base_branch": "architecture/tiger-cloud-independent-project",
   "main_protected": true,
-  "status": "c3_ci_passed_host_preflight_ci_pending_live_host_blocked",
-  "current_phase": "C3_self_hosted_model_runtime",
+  "status": "c1_c2_c9_foundations_ci_verified_c3_live_host_blocked_c5_c10_c13_c14_incomplete",
+  "current_phase": "C3_live_model_host_blocked; C11_storage_reliability; C10_deployment_worker_next",
   "completed_in_this_branch": [
     "Created isolated roadmap/tiger-cloud-foundation branch",
     "Added self-hosted TIGER CLOUD architecture and phases C0-C8 to DEVELOPMENT_ROADMAP.md",
@@ -79,7 +79,14 @@
     "Added measured RAM/VRAM activation gates; latest validation includes the tenant-authenticated OpenAI-compatible bridge",
     "Validated isolated model-runtime Docker Compose configuration in both push and pull-request CI runs 48512736281 and 48512745937",
     "Added fail-closed rendered Compose security policy validation and regression tests for immutable runtime image digest, private-only Ollama networking, loopback API binding, read-only artifact mount, persistent model volume, resource limits and no-new-privileges",
-    "Added read-only model-host hardware preflight with measured available RAM, cgroup memory ceiling, CPU count, model-storage free space, optional NVIDIA VRAM detection, fail-closed requirements, and regression tests"
+    "Added read-only model-host hardware preflight with measured available RAM, cgroup memory ceiling, CPU count, model-storage free space, optional NVIDIA VRAM detection, fail-closed requirements, and regression tests",
+    "Added tenant-authenticated host enrollment and heartbeat APIs with hashed host credentials and durable tenant-owned node registry",
+    "Added durable host capacity reservations with PostgreSQL locking, expiring leases, renewal and measured RAM/VRAM/CPU/disk gates",
+    "Added tenant object storage upload/download/delete/list APIs, durable quotas, tenant/object mutation locks and usage reconciliation endpoint",
+    "Added dashboard storage reconciliation action and object inventory pagination",
+    "Added C1-C14 evidence-based status register and explicit C9-C14 acceptance gates in DEVELOPMENT_ROADMAP.md",
+    "Recorded verified full CI run 48550318187 and storage reconciliation CI run 48550943300",
+    "Corrected isolated model-runtime Compose configuration to require persistent model artifact storage"
   ],
   "not_claimed_complete": [
     "Cloud control plane implementation",
@@ -110,9 +117,11 @@
     "Live model artifact acquisition from a real approved upstream source, activation on a provisioned host, and real inference evaluation"
   ],
   "blockers": [
-    "No suitable model host is provisioned in connected infrastructure: Render workspace has only tiger-ai-api-free (free web service) and no model runtime or PostgreSQL; Railway has no projects.",
-    "The connected Render free web service is not a suitable host for a coding model runtime; no verified RAM/VRAM or persistent model volume is available for model serving.",
-    "No approved local/remote machine with measured RAM/VRAM and persistent disk is connected; therefore live model download, activation, inference and performance evaluation cannot be truthfully completed yet."
+    "No suitable controlled model host is provisioned; connected Render workspace has only tiger-ai-api-free and Railway has no projects.",
+    "No verified live GPU/VRAM or persistent production model volume is available; live model inference and performance remain unverified.",
+    "No production database or external S3-compatible object-store target is configured.",
+    "Deployment worker, isolated Codex sandbox, Render migration and production observability/recovery are not complete.",
+    "No paid compute or paid inference API is authorized without explicit user approval."
   ],
   "next_actions": [
     "Keep C3 active; do not declare C3 complete or advance to live model bridge until real inference is verified.",
@@ -246,7 +255,7 @@
     "production_model_host": "not_provisioned",
     "openai_compatible_endpoints": "GET /v1/models, POST /v1/chat/completions, SSE streaming; tenant-authenticated; ready-model-only",
     "latest_verified_head": "fecd18089568273276f4dc64d9cd6440235755d4",
-    "latest_full_ci_run_id": 48513219531,
+    "latest_full_ci_run_id": 48550318187,
     "latest_full_ci_url": "https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48513219531",
     "latest_full_ci_conclusion": "success",
     "latest_full_ci_checks": [
@@ -286,6 +295,41 @@
     "compose_security_tests": "passed",
     "latest_model_host_preflight_ci_run_id": 48521583659,
     "latest_model_host_preflight_ci_url": "https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48521583659",
-    "latest_model_host_preflight_ci_status": "pending"
+    "latest_model_host_preflight_ci_status": "pending",
+    "latest_storage_reconciliation_ci_run_id": 48550943300,
+    "latest_storage_reconciliation_ci_conclusion": "success",
+    "latest_persistent_storage_policy_fix_commit": "3994518efe7fe9f307e682d4c46baf6553b7343c",
+    "latest_persistent_storage_policy_failed_run_id": 48551637329,
+    "latest_persistent_storage_policy_failed_reason": "isolated model-runtime API service omitted TIGER_CLOUD_REQUIRE_PERSISTENT_MODEL_STORAGE=true; fail-closed policy correctly rejected the rendered config",
+    "latest_persistent_storage_policy_rerun_id": 48552032512,
+    "latest_persistent_storage_policy_rerun_status": "in_progress",
+    "c1_c14_register": "added_to_DEVELOPMENT_ROADMAP.md"
+  },
+  "pending": [
+    "Do not mark any C1-C14 phase 100% without implementation, tests, live evidence where required, and synchronized documentation.",
+    "Verify rerun 48552032512 after the isolated Compose persistent-storage policy fix; do not treat the failed run 48551637329 as a pass.",
+    "Finish C11 crash-injection and automated scheduled reconciliation; confirm object usage remains exact after simulated failures.",
+    "Continue C9 real-node enrollment, heartbeat freshness, stale-node handling and lease recovery tests; do not provision paid compute.",
+    "Implement C10 durable isolated build/launch/health-check/rollback worker; deployment metadata APIs alone are not a hosting engine.",
+    "Implement C5 isolated Codex workspace and bounded test execution without exposing a public Docker socket.",
+    "Complete C14 centralized logs/metrics/alerts, security scanning/review and disaster recovery drills.",
+    "Keep C3 and C4 live gates blocked until a controlled host with measured RAM/VRAM and persistent storage is available; then activate a license-verified model and run live inference/coding tests.",
+    "Keep C13 Render migration deferred until staging, data integrity, rollback and explicit user approval."
+  ],
+  "stage_status": {
+    "C1": "foundation_implemented_live_node_and_full_recovery_open",
+    "C2": "postgres_object_storage_quota_inventory_reconciliation_ci_verified_live_external_storage_and_crash_recovery_open",
+    "C3": "runtime_registry_download_activation_ci_verified_live_host_and_inference_blocked",
+    "C4": "openai_compatible_bridge_contract_ci_verified_live_end_to_end_task_blocked_by_C3",
+    "C5": "sandbox_and_repository_edit_test_pr_workflow_incomplete",
+    "C6": "docker_compose_and_deployment_metadata_foundation_verified_real_build_launch_rollback_incomplete",
+    "C7": "dashboard_core_views_implemented_full_controls_and_device_acceptance_open",
+    "C8": "tenant_and_container_security_controls_ci_verified_independent_review_and_scanning_open",
+    "C9": "host_enrollment_heartbeat_capacity_reservations_and_leases_implemented_live_node_recovery_open",
+    "C10": "deployment_lifecycle_metadata_only_isolated_hosting_worker_incomplete",
+    "C11": "persistent_database_object_store_quota_and_reconcile_foundation_ci_verified_live_targets_and_crash_recovery_open",
+    "C12": "model_registry_download_activation_and_bridge_ci_verified_live_model_fleet_blocked",
+    "C13": "render_migration_not_started",
+    "C14": "audit_and_basic_dashboard_visibility_implemented_central_monitoring_security_review_and_DR_incomplete"
   }
 }
