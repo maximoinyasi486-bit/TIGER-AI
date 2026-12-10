@@ -4,12 +4,17 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1
 
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends postgresql-client \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 COPY tiger-cloud/pyproject.toml /app/pyproject.toml
 COPY tiger-cloud/src /app/src
 COPY tiger-cloud/migrations /app/migrations
 COPY tiger-cloud/alembic.ini /app/alembic.ini
-RUN pip install --no-cache-dir .
+COPY tiger-cloud/scripts /app/scripts
+RUN pip install --no-cache-dir '.[s3]'
 RUN useradd --system --uid 10001 --create-home tiger \
     && mkdir -p /var/lib/tiger-cloud/models \
     && chown -R tiger:tiger /var/lib/tiger-cloud

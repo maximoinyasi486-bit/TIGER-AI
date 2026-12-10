@@ -48,3 +48,12 @@ Use `scripts/backup_postgres.py` with the dedicated backup account and a protect
 ## Current status and limitations
 
 This file and Compose stack define the self-hosted deployment path in code. They do not provision a physical GPU server, create disk capacity, start containers, configure secrets, migrate a live production database, or prove a live backup/restore. Those gates require an actual host and measured storage. No paid resource is provisioned by this change. The existing CI PostgreSQL service is ephemeral test infrastructure, not the production TIGER CLOUD database. CI checks Compose syntax and policy; it does not prove a live NVIDIA GPU, real persistent disk, model download or inference.
+
+
+## Automated off-host backup worker
+
+The self-hosted Compose stack includes a dedicated scheduled backup worker. It uses a separate least-privilege PostgreSQL backup account, creates and validates custom-format dumps, uploads each dump to an independent S3-compatible bucket, verifies remote object size and SHA-256 metadata, applies server-side encryption (SSE-S3 by default or SSE-KMS when configured), and prunes expired remote backups after a successful upload. It runs immediately on startup and then at the configured interval (default 24 hours). The worker fails rather than treating a local-only copy as a successful production backup.
+
+Configure the bucket outside the database host, enable bucket versioning and lifecycle/retention protections, restrict the worker identity to the dedicated prefix, require TLS and deny public access. For SSE-KMS, provide a KMS key ID and grant only the worker role required encrypt/decrypt permissions. Credentials should come from the host workload identity/secret provider chain, never source control. The local named volume is staging only; it is not the disaster-recovery copy.
+
+Code and CI validate pipeline logic and configuration, but cannot prove a real bucket, IAM policy, KMS key, network path or schedule is operational until deployed and exercised against the chosen provider.

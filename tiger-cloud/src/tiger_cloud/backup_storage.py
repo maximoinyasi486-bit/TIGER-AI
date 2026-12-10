@@ -1,0 +1,52 @@
+"""Off-host encrypted PostgreSQL backup storage for S3-compatible providers."""
+from __future__ import annotations
+import hashlib, os
+from datetime import datetime, timedelta, timezone
+from pathlib import Path, PurePosixPath
+
+def _client():
+    try: import boto3
+    except ImportError as exc: raise RuntimeError("install tiger-cloud[s3] to upload off-site backups") from exc
+    return boto3.client("s3", endpoint_url=os.getenv("TIGER_CLOUD_BACKUP_S3_ENDPOINT") or None,
+                        region_name=os.getenv("TIGER_CLOUD_BACKUP_S3_REGION") or None)
+
+def _prefix() -> str:
+    raw=os.getenv("TIGER_CLOUD_BACKUP_S3_PREFIX","tiger-cloud/postgres").strip("/")
+    path=PurePosixPath(raw)
+    if not raw or path.is_absolute() or any(p in ("",".","..") for p in path.parts): raise ValueError("invalid off-site backup prefix")
+    return str(path)
+
+def upload_backup_to_s3(path: Path, *, bucket: str, client=None) -> str:
+    if not path.is_file() or path.stat().st_size<1: raise ValueError("backup file must exist and be non-empty")
+    if not bucket or len(bucket)>255: raise ValueError("a valid off-site bucket is required")
+    encryption=os.getenv("TIGER_CLOUD_BACKUP_SSE","AES256").lower()
+    if encryption not in {"aes256","aws:kms","aws_kms"}: raise ValueError("backup encryption must be AES256 or aws:kms")
+    kms=os.getenv("TIGER_CLOUD_BACKUP_KMS_KEY_ID")
+    if encryption!="aes256" and not kms: raise ValueError("KMS key ID is required for SSE-KMS backups")
+    digest=hashlib.sha256(path.read_bytes()).hexdigest()
+    key=f"{_prefix()}/{path.name}"
+    extra={"ServerSideEncryption":"AES256" if encryption=="aes256" else "aws:kms",
+           "Metadata":{"sha256":digest,"size_bytes":str(path.stat().st_size)}}
+    if encryption!="aes256": extra["SSEKMSKeyId"]=kms
+    client=client or _client()
+    client.upload_file(str(path),bucket,key,ExtraArgs=extra)
+    head=client.head_object(Bucket=bucket,Key=key); metadata=head.get("Metadata",{})
+    if int(head.get("ContentLength",-1))!=path.stat().st_size: raise RuntimeError("off-site backup size verification failed")
+    if metadata.get("sha256")!=digest or metadata.get("size_bytes")!=str(path.stat().st_size): raise RuntimeError("off-site backup checksum metadata verification failed")
+    if head.get("ServerSideEncryption") not in {"AES256","aws:kms"}: raise RuntimeError("off-site backup is not server-side encrypted")
+    return key
+
+def prune_s3_backups(*, bucket: str, retention_days: int, client=None, now=None) -> int:
+    if retention_days<1: raise ValueError("retention must be at least one day")
+    client=client or _client(); cutoff=(now or datetime.now(timezone.utc))-timedelta(days=retention_days)
+    token=None; deleted=0
+    while True:
+        kwargs={"Bucket":bucket,"Prefix":_prefix()}
+        if token: kwargs["ContinuationToken"]=token
+        page=client.list_objects_v2(**kwargs)
+        expired=[{"Key":x["Key"]} for x in page.get("Contents",[]) if x.get("LastModified") and x["LastModified"]<cutoff and x["Key"].endswith(".dump")]
+        if expired: client.delete_objects(Bucket=bucket,Delete={"Objects":expired,"Quiet":True}); deleted+=len(expired)
+        if not page.get("IsTruncated"): break
+        token=page.get("NextContinuationToken")
+        if not token: raise RuntimeError("off-site backup listing omitted its continuation token")
+    return deleted

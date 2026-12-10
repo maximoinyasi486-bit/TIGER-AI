@@ -68,6 +68,37 @@ services:
     tmpfs:
       - /tmp:size=64m,mode=1777
 
+  backup-worker:
+    image: tiger-cloud-api:local
+    build:
+      context: ..
+      dockerfile: tiger-cloud/Dockerfile
+    restart: unless-stopped
+    command: ["python", "-m", "tiger_cloud.backup_worker"]
+    environment:
+      TIGER_CLOUD_BACKUP_DATABASE_URL: ${TIGER_CLOUD_POSTGRES_BACKUP_URL:?Set separate backup-role PostgreSQL URL}
+      TIGER_CLOUD_BACKUP_DIR: /var/backups/tiger-cloud
+      TIGER_CLOUD_BACKUP_S3_BUCKET: ${TIGER_CLOUD_BACKUP_S3_BUCKET:?Set independent off-host S3-compatible backup bucket}
+      TIGER_CLOUD_BACKUP_S3_PREFIX: ${TIGER_CLOUD_BACKUP_S3_PREFIX:-tiger-cloud/postgres}
+      TIGER_CLOUD_BACKUP_S3_REGION: ${TIGER_CLOUD_BACKUP_S3_REGION:-}
+      TIGER_CLOUD_BACKUP_S3_ENDPOINT: ${TIGER_CLOUD_BACKUP_S3_ENDPOINT:-}
+      TIGER_CLOUD_BACKUP_SSE: ${TIGER_CLOUD_BACKUP_SSE:-AES256}
+      TIGER_CLOUD_BACKUP_KMS_KEY_ID: ${TIGER_CLOUD_BACKUP_KMS_KEY_ID:-}
+      TIGER_CLOUD_BACKUP_RETENTION_DAYS: ${TIGER_CLOUD_BACKUP_RETENTION_DAYS:-14}
+      TIGER_CLOUD_BACKUP_INTERVAL_SECONDS: ${TIGER_CLOUD_BACKUP_INTERVAL_SECONDS:-86400}
+      TIGER_CLOUD_BACKUP_REQUIRE_OFFSITE: "true"
+      AWS_DEFAULT_REGION: ${TIGER_CLOUD_BACKUP_S3_REGION:-us-east-1}
+    volumes:
+      - tiger_cloud_postgres_backups:/var/backups/tiger-cloud
+    depends_on:
+      tiger-db:
+        condition: service_healthy
+    mem_limit: 512m
+    cpus: "1"
+    pids_limit: 64
+    security_opt:
+      - no-new-privileges:true
+
   model-runtime:
     profiles: [gpu-node]
     image: ${OLLAMA_IMAGE:?Set OLLAMA_IMAGE to a verified version and immutable sha256 digest}

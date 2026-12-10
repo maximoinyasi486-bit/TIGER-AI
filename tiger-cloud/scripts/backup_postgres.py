@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from postgres_client_env import postgres_client_environment
+from tiger_cloud.backup_storage import upload_backup_to_s3, prune_s3_backups
 
 
 def create_backup(directory: Path, retention_days: int) -> Path:
@@ -40,6 +41,14 @@ def create_backup(directory: Path, retention_days: int) -> Path:
         )
         os.chmod(temporary_path, 0o600)
         os.replace(temporary_path, final_path)
+        bucket = os.getenv("TIGER_CLOUD_BACKUP_S3_BUCKET")
+        require_offsite = os.getenv("TIGER_CLOUD_BACKUP_REQUIRE_OFFSITE", "false").lower() == "true"
+        if require_offsite and not bucket:
+            raise RuntimeError("off-site backup is required but TIGER_CLOUD_BACKUP_S3_BUCKET is not configured")
+        if bucket:
+            remote_key = upload_backup_to_s3(final_path, bucket=bucket)
+            prune_s3_backups(bucket=bucket, retention_days=retention_days)
+            print(f"off-site backup verified: s3://{bucket}/{remote_key}", file=sys.stderr)
         cutoff = datetime.now(timezone.utc) - timedelta(days=retention_days)
         for old_backup in directory.glob("tiger-cloud-*.dump"):
             if old_backup == final_path or not old_backup.is_file():
