@@ -86,3 +86,14 @@ def test_deployment_state_machine_rejects_skipped_transition(client):
         response = client.post("/api/v1/deployments/d-1/transitions", json={"state": state}, headers=headers())
         assert response.status_code == 200
         assert response.json()["state"] == state
+
+
+def test_tenant_can_list_only_own_deployments(client):
+    client.post("/api/v1/services", json={"service_id": "svc-a", "name": "Service A"}, headers=headers())
+    client.post("/api/v1/deployments", json={"deployment_id": "dep-a", "service_id": "svc-a"}, headers=headers())
+    own = client.get("/api/v1/deployments", headers=headers())
+    other = client.get("/api/v1/deployments", headers=headers("tenant-b-token"))
+    assert own.status_code == 200
+    assert [item["deployment_id"] for item in own.json()] == ["dep-a"]
+    assert other.status_code == 200
+    assert other.json() == []
