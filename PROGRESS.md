@@ -706,7 +706,7 @@ The C1–C14 register has been added to `DEVELOPMENT_ROADMAP.md`. Stages are not
 ### CI evidence and current correction
 - [x] Full CI run [48550318187](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48550318187) passed: PostgreSQL migrations, least-privilege role, TIGER CLOUD tests, backup/restore, Docker build and both Compose validations.
 - [x] Storage inventory/reconciliation work passed run [48550943300](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48550943300).
-- [ ] Run [48551637329](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48551637329) exposed a real configuration regression: the isolated Compose API omitted `TIGER_CLOUD_REQUIRE_PERSISTENT_MODEL_STORAGE=true`, so the fail-closed policy correctly rejected it. The environment flag has been added in commit `3994518efe7fe9f307e682d4c46baf6553b7343c`; rerun [48552032512](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48552032512) is in progress and is not yet counted as passed.
+- [x] Run [48551637329](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48551637329) exposed a real configuration regression: the isolated Compose API omitted `TIGER_CLOUD_REQUIRE_PERSISTENT_MODEL_STORAGE=true`. The environment flag was added in commit `3994518efe7fe9f307e682d4c46baf6553b7343c`; rerun [48552032512](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48552032512) completed successfully, validating migrations, role provisioning, tests, backup/restore, Docker build and both Compose configurations.
 - [ ] Live host, GPU/VRAM, real model inference, external persistent storage, deployment worker, Codex sandbox, Render migration and production operations remain unverified.
 
 ### Next work order
