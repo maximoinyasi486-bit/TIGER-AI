@@ -70,3 +70,6 @@ The API supports a persistent local filesystem volume for a single-host installa
 
 
 The container image pre-creates and assigns the API object-data directory, model-artifact directory and backup staging directory to the non-root service account before Docker named volumes are initialized. The database container does not mount the backup staging volume; only the dedicated backup worker can access that staging area.
+
+
+S3-compatible tenant object writes use server-side encryption by default (SSE-S3/AES256). Set TIGER_CLOUD_S3_SSE=aws:kms and TIGER_CLOUD_S3_KMS_KEY_ID to require a provider-managed KMS key. The API fails closed when an unsupported mode is selected or a KMS key is missing. Configure TLS endpoints and bucket policy to deny unencrypted transport and public access; provider policy and key permissions still require live deployment validation.

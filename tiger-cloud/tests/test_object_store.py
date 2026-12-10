@@ -164,3 +164,31 @@ def test_local_object_store_fsyncs_directory_entries_after_atomic_write_and_dele
     before = len(calls)
     store.delete("tenant-a/file.bin")
     assert len(calls) >= before + 2
+
+
+def test_s3_object_upload_enforces_server_side_encryption(monkeypatch):
+    client = FakeS3Client()
+    store = S3ObjectStore("tiger-artifacts", client=client)
+    monkeypatch.setenv("TIGER_CLOUD_S3_SSE", "AES256")
+    store.put("tenant-a/private.bin", b"secret")
+    assert client.objects["tenant-a/private.bin"]["ServerSideEncryption"] == "AES256"
+
+
+def test_s3_object_upload_supports_kms_and_requires_key(monkeypatch):
+    client = FakeS3Client()
+    store = S3ObjectStore("tiger-artifacts", client=client)
+    monkeypatch.setenv("TIGER_CLOUD_S3_SSE", "aws:kms")
+    monkeypatch.delenv("TIGER_CLOUD_S3_KMS_KEY_ID", raising=False)
+    with pytest.raises(ValueError, match="KMS_KEY_ID"):
+        store.put("tenant-a/private.bin", b"secret")
+    monkeypatch.setenv("TIGER_CLOUD_S3_KMS_KEY_ID", "alias/tiger-object-key")
+    store.put("tenant-a/private.bin", b"secret")
+    assert client.objects["tenant-a/private.bin"]["ServerSideEncryption"] == "aws:kms"
+    assert client.objects["tenant-a/private.bin"]["SSEKMSKeyId"] == "alias/tiger-object-key"
+
+
+def test_s3_object_upload_rejects_unknown_encryption_mode(monkeypatch):
+    store = S3ObjectStore("tiger-artifacts", client=FakeS3Client())
+    monkeypatch.setenv("TIGER_CLOUD_S3_SSE", "none")
+    with pytest.raises(ValueError, match="TIGER_CLOUD_S3_SSE"):
+        store.put("tenant-a/private.bin", b"secret")

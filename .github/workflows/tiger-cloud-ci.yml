@@ -144,6 +144,7 @@ jobs:
               "backup worker has bounded retry": services.get("backup-worker", {}).get("environment", {}).get("TIGER_CLOUD_BACKUP_RETRY_SECONDS") == "900",
               "backup worker off-site-only success": services.get("backup-worker", {}).get("environment", {}).get("TIGER_CLOUD_BACKUP_REQUIRE_OFFSITE") == "true",
               "backup worker non-root and read-only": services.get("backup-worker", {}).get("user") == "10001:10001" and services.get("backup-worker", {}).get("read_only") is True,
+              "S3 object encryption defaults to AES256": services.get("api", {}).get("environment", {}).get("TIGER_CLOUD_S3_SSE") == "AES256",
           }
           for name, passed in checks.items():
               print(f"{'PASS' if passed else 'FAIL'}: {name}")

@@ -216,9 +216,20 @@ class S3ObjectStore:
         if not content_type or len(content_type) > 256:
             raise ValueError("content_type must be a non-empty string of at most 256 characters")
         clean_metadata = _validate_metadata(metadata)
-        response = self.client.put_object(
-            Bucket=self.bucket, Key=key, Body=body, ContentType=content_type, Metadata=clean_metadata,
-        )
+        encryption = os.getenv("TIGER_CLOUD_S3_SSE", "AES256").strip().lower()
+        if encryption not in {"aes256", "aws:kms", "aws_kms"}:
+            raise ValueError("TIGER_CLOUD_S3_SSE must be AES256 or aws:kms")
+        request = {
+            "Bucket": self.bucket, "Key": key, "Body": body,
+            "ContentType": content_type, "Metadata": clean_metadata,
+            "ServerSideEncryption": "AES256" if encryption == "aes256" else "aws:kms",
+        }
+        if encryption != "aes256":
+            kms_key = os.getenv("TIGER_CLOUD_S3_KMS_KEY_ID")
+            if not kms_key:
+                raise ValueError("TIGER_CLOUD_S3_KMS_KEY_ID is required for SSE-KMS")
+            request["SSEKMSKeyId"] = kms_key
+        response = self.client.put_object(**request)
         return StoredObject(key=key, body=body, content_type=content_type,
                             metadata=clean_metadata, etag=response.get("ETag"))
 
