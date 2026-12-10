@@ -24,7 +24,7 @@ It is being built in verifiable stages. The current repository is a foundation, 
 TIGER AI follows a **hybrid, no-paid-API-first** approach. Model providers are replaceable adapters. Open models, self-hosted inference, and free-tier services may be used when available, but free quotas and availability can change. The Android phone with 4GB RAM is intended to run the mobile dashboard/control experience—not large language models or untrusted code execution.
 
 ## Development status
-See [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md), [ARCHITECTURE.md](ARCHITECTURE.md), [AGENTS.md](AGENTS.md), and [PROGRESS.md](PROGRESS.md).
+See [TIGER_MASTER_CAPABILITY_REGISTER.md](TIGER_MASTER_CAPABILITY_REGISTER.md) for the complete feature inventory and acceptance gates, plus [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md), [ARCHITECTURE.md](ARCHITECTURE.md), [AGENTS.md](AGENTS.md), and [PROGRESS.md](PROGRESS.md).
 
 ## Current stage
 Foundation branch: `development/tiger-ai-foundation`.
