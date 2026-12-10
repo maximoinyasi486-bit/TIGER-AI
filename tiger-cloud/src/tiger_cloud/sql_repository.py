@@ -73,6 +73,14 @@ class SqlAlchemyRepository:
         if create_schema:
             Base.metadata.create_all(self.engine)
 
+    def check_ready(self) -> bool:
+        try:
+            with self.engine.connect() as connection:
+                connection.execute(text("SELECT 1"))
+            return True
+        except Exception:
+            return False
+
     @staticmethod
     def _service(row: ServiceRow) -> ServiceRecord:
         return ServiceRecord(
