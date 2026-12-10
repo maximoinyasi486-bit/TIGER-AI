@@ -119,7 +119,10 @@ async def probe_model_runtime(
     """Authenticated readiness/capability probe; never exposes the runtime URL."""
     del tenant_id
     try:
-        return await runtime.probe()
+        probe = await runtime.probe()
+        tenant_models = repository.list_models(tenant_id=tenant_id)
+        allowed_names = {item.model_name for item in tenant_models}
+        return probe.model_copy(update={"models": [name for name in probe.models if name in allowed_names]})
     except ModelRuntimeError as exc:
         raise HTTPException(status_code=503, detail="model runtime is unavailable") from exc
 
