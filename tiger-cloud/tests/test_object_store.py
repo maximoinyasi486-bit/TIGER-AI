@@ -19,7 +19,7 @@ def test_local_object_store_round_trip_and_distinct_metadata_keys(tmp_path):
     assert (tmp_path / "objects" / "objects" / "models" / "model.bin").stat().st_mode & 0o777 == 0o600
 
 
-@pytest.mark.parametrize("key", ["", "../outside", "/absolute/path", "a/../../b"])
+@pytest.mark.parametrize("key", ["", ".", "../outside", "/absolute/path", "a/../../b"])
 def test_local_object_store_rejects_unsafe_keys(tmp_path, key):
     store = LocalObjectStore(tmp_path / "objects")
     with pytest.raises(ValueError):
