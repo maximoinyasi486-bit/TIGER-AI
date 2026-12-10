@@ -31,7 +31,7 @@ def _validate_key(key: str) -> PurePosixPath:
     if not isinstance(key, str) or not key or len(key) > 1024 or "\x00" in key:
         raise ValueError("object key must be a non-empty string of at most 1024 characters")
     path = PurePosixPath(key)
-    if path.is_absolute() or any(part in ("", ".", "..") for part in path.parts):
+    if path.is_absolute() or not path.parts or str(path) == "." or any(part in ("", ".", "..") for part in path.parts):
         raise ValueError("object key must be a safe relative path")
     return path
 
@@ -89,7 +89,7 @@ class LocalObjectStore:
             metadata: dict[str, str] | None = None) -> StoredObject:
         if not isinstance(body, bytes):
             raise TypeError("object body must be bytes")
-        if not content_type or len(content_type) > 256:
+        if not isinstance(content_type, str) or not content_type or len(content_type) > 256:
             raise ValueError("content_type must be a non-empty string of at most 256 characters")
         clean_metadata = _validate_metadata(metadata)
         object_path, metadata_path = self._paths(key)
