@@ -5,6 +5,7 @@ import json
 import os
 import tempfile
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import Protocol, runtime_checkable
 
@@ -18,8 +19,16 @@ class StoredObject:
     etag: str | None = None
 
 
+@dataclass(frozen=True)
+class ObjectInfo:
+    key: str
+    size_bytes: int
+    last_modified: str
+
+
 @runtime_checkable
 class ObjectStore(Protocol):
+    def list_objects(self, prefix: str = "", *, limit: int = 100, continuation_token: str | None = None) -> tuple[list[ObjectInfo], str | None]: ...
     def put(self, key: str, body: bytes, *, content_type: str = "application/octet-stream",
             metadata: dict[str, str] | None = None) -> StoredObject: ...
     def get(self, key: str) -> StoredObject: ...
@@ -85,6 +94,33 @@ class LocalObjectStore:
         finally:
             temporary_path.unlink(missing_ok=True)
 
+    def list_objects(self, prefix: str = "", *, limit: int = 100,
+                     continuation_token: str | None = None) -> tuple[list[ObjectInfo], str | None]:
+        if not 1 <= limit <= 500:
+            raise ValueError("list limit must be between 1 and 500")
+        clean_prefix = str(_validate_key(prefix.rstrip("/"))) if prefix else ""
+        if prefix.endswith("/"):
+            clean_prefix += "/"
+        if continuation_token is not None and (not isinstance(continuation_token, str) or len(continuation_token) > 1024):
+            raise ValueError("invalid continuation token")
+        entries: list[ObjectInfo] = []
+        for path in self.objects_root.rglob("*"):
+            if not path.is_file() or path.is_symlink():
+                continue
+            try:
+                relative = path.relative_to(self.objects_root).as_posix()
+                _validate_key(relative)
+            except ValueError:
+                continue
+            if not relative.startswith(clean_prefix) or (continuation_token and relative <= continuation_token):
+                continue
+            stat = path.stat()
+            entries.append(ObjectInfo(relative, stat.st_size, datetime.fromtimestamp(stat.st_mtime, timezone.utc).isoformat()))
+        entries.sort(key=lambda item: item.key)
+        page = entries[:limit]
+        next_token = page[-1].key if len(entries) > limit and page else None
+        return page, next_token
+
     def put(self, key: str, body: bytes, *, content_type: str = "application/octet-stream",
             metadata: dict[str, str] | None = None) -> StoredObject:
         if not isinstance(body, bytes):
@@ -139,6 +175,26 @@ class S3ObjectStore:
             client = boto3.client("s3", endpoint_url=endpoint_url, region_name=region_name)
         self.bucket = bucket
         self.client = client
+
+    def list_objects(self, prefix: str = "", *, limit: int = 100,
+                     continuation_token: str | None = None) -> tuple[list[ObjectInfo], str | None]:
+        if not 1 <= limit <= 500:
+            raise ValueError("list limit must be between 1 and 500")
+        clean_prefix = str(_validate_key(prefix.rstrip("/"))) if prefix else ""
+        if prefix.endswith("/"):
+            clean_prefix += "/"
+        kwargs = {"Bucket": self.bucket, "Prefix": clean_prefix, "MaxKeys": limit}
+        if continuation_token:
+            if len(continuation_token) > 2048:
+                raise ValueError("invalid continuation token")
+            kwargs["ContinuationToken"] = continuation_token
+        response = self.client.list_objects_v2(**kwargs)
+        objects = [
+            ObjectInfo(item["Key"], int(item.get("Size", 0)),
+                       item.get("LastModified", datetime.now(timezone.utc)).isoformat())
+            for item in response.get("Contents", [])
+        ]
+        return objects, response.get("NextContinuationToken") if response.get("IsTruncated") else None
 
     def put(self, key: str, body: bytes, *, content_type: str = "application/octet-stream",
             metadata: dict[str, str] | None = None) -> StoredObject:
