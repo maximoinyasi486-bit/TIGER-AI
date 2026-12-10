@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
 import re
 from dataclasses import dataclass
 from typing import Protocol
@@ -115,7 +116,7 @@ class S3ObjectStore:
         body = response["Body"].read()
         expected = response.get("Metadata", {}).get("sha256")
         actual = hashlib.sha256(body).hexdigest()
-        if not expected or not hashlib.compare_digest(expected, actual):
+        if not expected or not hmac.compare_digest(expected, actual):
             raise ObjectIntegrityError("stored object SHA-256 verification failed")
         return body
 
