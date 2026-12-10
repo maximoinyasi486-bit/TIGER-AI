@@ -64,3 +64,10 @@ This file is a deployment template, not evidence of a running host. Validate
 the chosen image digest, hardware compatibility, limits, database reachability,
 and an inference smoke test on the target host before declaring production
 readiness. Do not expose the model-runtime port through a load balancer.
+
+The artifact cache enforces both a global disk ceiling and a separate per-tenant
+ceiling. Configure `TIGER_CLOUD_MODEL_CACHE_MAX_BYTES` for the whole cache and
+`TIGER_CLOUD_MODEL_CACHE_TENANT_MAX_BYTES` for each tenant; the tenant limit
+cannot exceed the global limit. The Compose template defaults these to 20 GiB
+globally and 10 GiB per tenant, and deployments should size them to the actual
+persistent volume.
