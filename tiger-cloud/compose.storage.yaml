@@ -40,10 +40,10 @@ services:
     entrypoint: ["/bin/sh", "-ec"]
     command:
       - |
-        until mc alias set tiger http://minio:9000 "$$$MINIO_ROOT_USER" "$$$MINIO_ROOT_PASSWORD"; do sleep 2; done
+        until mc alias set tiger http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"; do sleep 2; done
         mc mb --ignore-existing "tiger/tiger-cloud"
-        mc version enable "tiger/$TIGER_CLOUD_OBJECT_BUCKET"
-        mc encrypt set sse-s3 "tiger/$TIGER_CLOUD_OBJECT_BUCKET"
+        mc version enable "tiger/tiger-cloud"
+        mc encrypt set sse-s3 "tiger/tiger-cloud"
         mc admin user add tiger "$$TIGER_CLOUD_OBJECT_ACCESS_KEY_ID" "$$TIGER_CLOUD_OBJECT_SECRET_ACCESS_KEY"
         mc admin policy create tiger tiger-cloud-app /policies/tiger-cloud-policy.json
         mc admin policy attach tiger tiger-cloud-app --user "$$TIGER_CLOUD_OBJECT_ACCESS_KEY_ID"
