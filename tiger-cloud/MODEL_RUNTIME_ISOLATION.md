@@ -48,3 +48,19 @@ The code provides the authenticated probe and a provider-neutral runtime
 boundary. A production-isolated model host, enforced resource limits, service
 authentication across hosts, and a real model smoke test remain deployment
 gates. No model host is provisioned by this change.
+
+## Compose deployment template
+
+A resource-bounded, private-network Compose topology is provided in
+`compose.isolated-model-runtime.yaml`. It keeps port 11434 unpublished,
+binds the API to loopback for a host reverse proxy, runs the API as its
+non-root image user, and gives the model server explicit CPU/RAM limits.
+The model image must be supplied as a verified immutable digest through
+`OLLAMA_IMAGE`; CPU and memory limits must be measured and supplied through
+`OLLAMA_CPU_LIMIT` and `OLLAMA_MEMORY_LIMIT`. PostgreSQL and tenant tokens
+are external prerequisites and must be supplied through secret management.
+
+This file is a deployment template, not evidence of a running host. Validate
+the chosen image digest, hardware compatibility, limits, database reachability,
+and an inference smoke test on the target host before declaring production
+readiness. Do not expose the model-runtime port through a load balancer.
