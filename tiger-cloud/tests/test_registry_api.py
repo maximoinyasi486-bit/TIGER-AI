@@ -222,3 +222,29 @@ def test_invalid_tenant_role_configuration_fails_closed(client, monkeypatch):
     monkeypatch.setenv("TIGER_CLOUD_TENANT_ROLES", json.dumps({"tenant-x": "superuser"}))
     response = client.get("/api/v1/services", headers={"Authorization": "Bearer secret-x"})
     assert response.status_code == 503
+
+
+def test_tenant_service_and_deployment_quotas_return_429(client, monkeypatch):
+    import json
+    monkeypatch.setenv("TIGER_CLOUD_TENANT_TOKENS", json.dumps({"tenant-q": "quota-secret"}))
+    monkeypatch.setenv("TIGER_CLOUD_TENANT_QUOTAS", json.dumps({
+        "tenant-q": {"max_services": 1, "max_deployments": 1, "max_active_deployments": 1}
+    }))
+    auth = {"Authorization": "Bearer quota-secret"}
+    assert client.post("/api/v1/services", json={"service_id": "quota-svc", "name": "Quota"}, headers=auth).status_code == 201
+    denied_service = client.post("/api/v1/services", json={"service_id": "quota-svc-2", "name": "Over quota"}, headers=auth)
+    assert denied_service.status_code == 429
+    assert client.post("/api/v1/deployments", json={"deployment_id": "quota-d1", "service_id": "quota-svc"}, headers=auth).status_code == 201
+    denied_deploy = client.post("/api/v1/deployments", json={"deployment_id": "quota-d2", "service_id": "quota-svc"}, headers=auth)
+    assert denied_deploy.status_code == 429
+
+
+def test_invalid_tenant_quota_configuration_fails_closed(client, monkeypatch):
+    import json
+    monkeypatch.setenv("TIGER_CLOUD_TENANT_TOKENS", json.dumps({"tenant-q": "quota-secret"}))
+    monkeypatch.setenv("TIGER_CLOUD_TENANT_QUOTAS", '{"tenant-q":{"max_services":-1}}')
+    response = client.post(
+        "/api/v1/services", json={"service_id": "invalid-quota", "name": "Invalid"},
+        headers={"Authorization": "Bearer quota-secret"},
+    )
+    assert response.status_code == 503
