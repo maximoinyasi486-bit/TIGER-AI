@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import json
 import logging
+import re
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Literal
@@ -64,7 +65,12 @@ async def _reservation_reaper_loop() -> None:
             continue
         try:
             token_map = json.loads(os.getenv("TIGER_CLOUD_TENANT_TOKENS", "{}"))
-            tenant_ids = sorted({value for value in token_map.values() if isinstance(value, str) and value})
+            if not isinstance(token_map, dict):
+                raise ValueError("tenant token mapping must be an object")
+            tenant_ids = sorted({
+                value for value in token_map.values()
+                if isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", value)
+            })
         except (TypeError, ValueError):
             logger.error("reservation reaper skipped: tenant token mapping is invalid")
             continue
