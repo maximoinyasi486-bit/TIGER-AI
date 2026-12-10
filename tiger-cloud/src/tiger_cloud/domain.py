@@ -116,7 +116,7 @@ class ModelRegistryRecord(BaseModel):
     context_length: int | None = Field(default=None, ge=1)
     checksum_sha256: str | None = Field(default=None, min_length=64, max_length=64)
     required_ram_mb: int | None = Field(default=None, ge=1)
-    required_vram_mb: int | None = Field(default=None, ge=1)
+    required_vram_mb: int | None = Field(default=None, ge=0)
     capabilities: list[str] = Field(default_factory=list)
     status: str = Field(default="registered", max_length=32)
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
