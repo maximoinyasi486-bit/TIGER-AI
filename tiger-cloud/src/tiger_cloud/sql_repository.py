@@ -1,7 +1,7 @@
 """SQLAlchemy-backed tenant-scoped durable repository."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import hashlib
 
 from sqlalchemy import JSON, DateTime, ForeignKey, ForeignKeyConstraint, Index, Integer, String, Text, UniqueConstraint, create_engine, select, text
@@ -225,6 +225,7 @@ class ModelReservationRow(Base):
     required_disk_gb: Mapped[float] = mapped_column(nullable=False)
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="active")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     released_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
@@ -497,6 +498,7 @@ class SqlAlchemyRepository:
         self, *, reservation_id: str, tenant_id: str, node_id: str,
         request: ModelPlacementRequest, now: datetime,
         heartbeat_ttl_seconds: int = 90, ram_safety_margin: float = 0.15,
+        lease_ttl_seconds: int = 300,
     ) -> PlacementDecision:
         """Atomically reserve measured capacity while holding the host row lock.
 
@@ -506,6 +508,8 @@ class SqlAlchemyRepository:
         """
         if not 0 <= ram_safety_margin < 1 or heartbeat_ttl_seconds < 1:
             raise ValueError("invalid reservation safety settings")
+        if not 30 <= lease_ttl_seconds <= 3600:
+            raise ValueError("reservation lease must be between 30 and 3600 seconds")
         with self.sessions.begin() as session:
             self._set_tenant(session, tenant_id)
             if session.get_bind().dialect.name == "postgresql":
@@ -521,9 +525,15 @@ class SqlAlchemyRepository:
                 ModelReservationRow.tenant_id == tenant_id,
                 ModelReservationRow.model_id == request.model_id,
                 ModelReservationRow.status == "active",
-            ))
+            ).with_for_update())
             if existing is not None:
-                return PlacementDecision(accepted=False, reasons=["model already has an active capacity reservation"])
+                expiry = existing.expires_at
+                if expiry is not None and expiry <= now:
+                    existing.status = "expired"
+                    existing.released_at = now
+                    session.flush()
+                else:
+                    return PlacementDecision(accepted=False, reasons=["model already has an active capacity reservation"])
             host = session.scalar(select(ModelHostRow).where(
                 ModelHostRow.tenant_id == tenant_id,
                 ModelHostRow.node_id == node_id,
@@ -548,11 +558,18 @@ class SqlAlchemyRepository:
                 ModelReservationRow.node_id == node_id,
                 ModelReservationRow.tenant_id == tenant_id,
                 ModelReservationRow.status == "active",
-            )).all()
-            used_ram = sum(row.required_ram_mb for row in reservations)
-            used_vram = sum(row.required_vram_mb for row in reservations)
-            used_cpu = sum(row.required_cpu_count for row in reservations)
-            used_disk = sum(row.required_disk_gb for row in reservations)
+            ).with_for_update()).all()
+            active_reservations = []
+            for row in reservations:
+                if row.expires_at is not None and row.expires_at <= now:
+                    row.status = "expired"
+                    row.released_at = now
+                else:
+                    active_reservations.append(row)
+            used_ram = sum(row.required_ram_mb for row in active_reservations)
+            used_vram = sum(row.required_vram_mb for row in active_reservations)
+            used_cpu = sum(row.required_cpu_count for row in active_reservations)
+            used_disk = sum(row.required_disk_gb for row in active_reservations)
             safe_ram = int(int(report["ram_available_mb"]) * (1 - ram_safety_margin))
             free_vram = max((int(gpu["vram_free_mb"]) for gpu in gpus), default=0)
             checks = [
@@ -572,10 +589,13 @@ class SqlAlchemyRepository:
                 required_cpu_count=request.required_cpu_count,
                 required_disk_gb=request.required_disk_gb,
                 status="active", created_at=now,
+                expires_at=now + timedelta(seconds=lease_ttl_seconds),
             ))
             session.flush()
             return PlacementDecision(
-                accepted=True, node_id=node_id, reserved_ram_mb=request.required_ram_mb,
+                accepted=True, node_id=node_id,
+                expires_at=now + timedelta(seconds=lease_ttl_seconds),
+                reserved_ram_mb=request.required_ram_mb,
                 reserved_vram_mb=request.required_vram_mb,
                 reserved_cpu_count=request.required_cpu_count,
                 reserved_disk_gb=request.required_disk_gb,
@@ -597,6 +617,31 @@ class SqlAlchemyRepository:
             session.flush()
             return True
 
+    def renew_model_capacity(
+        self, *, tenant_id: str, reservation_id: str, now: datetime,
+        lease_ttl_seconds: int = 300,
+    ) -> datetime | None:
+        """Renew an unexpired tenant reservation; expired leases cannot be revived."""
+        if not 30 <= lease_ttl_seconds <= 3600:
+            raise ValueError("reservation lease must be between 30 and 3600 seconds")
+        with self.sessions.begin() as session:
+            self._set_tenant(session, tenant_id)
+            row = session.scalar(select(ModelReservationRow).where(
+                ModelReservationRow.tenant_id == tenant_id,
+                ModelReservationRow.reservation_id == reservation_id,
+                ModelReservationRow.status == "active",
+            ).with_for_update())
+            if row is None:
+                return None
+            if row.expires_at is not None and row.expires_at <= now:
+                row.status = "expired"
+                row.released_at = now
+                session.flush()
+                return None
+            row.expires_at = now + timedelta(seconds=lease_ttl_seconds)
+            session.flush()
+            return row.expires_at
+
     def list_model_reservations(self, *, tenant_id: str) -> list[dict]:
         with self.sessions() as session:
             self._set_tenant(session, tenant_id)
@@ -606,6 +651,7 @@ class SqlAlchemyRepository:
             return [{
                 "reservation_id": row.reservation_id, "model_id": row.model_id,
                 "node_id": row.node_id, "status": row.status,
+                "expires_at": row.expires_at,
                 "required_ram_mb": row.required_ram_mb,
                 "required_vram_mb": row.required_vram_mb,
                 "required_cpu_count": row.required_cpu_count,
