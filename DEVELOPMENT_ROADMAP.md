@@ -341,14 +341,16 @@ This roadmap extends the existing TIGER AI Manus/Codex plan. It does not mark ex
 **C2 complete — verified 2026-12-10:** CI passed PostgreSQL migrations for external users/workspaces/tasks/events/checkpoints/approvals/model registry, forced tenant RLS under the non-owner runtime role, append-only audit/event/checkpoint guards, composite cross-tenant foreign keys, local/S3 object-store contract tests, PostgreSQL backup and disposable restore verification, and Docker build. Latest runs: [48488589574](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48488589574) and [48488581883](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48488581883), **36 tests passed, 1 warning**. Exit gate satisfied for the C2 persistence/object-storage scope; no live S3 service, production deployment, or live model inference is claimed.
 
 ### Cloud Phase C3 — Model Engine and self-hosted inference
-- [ ] Define a provider/runtime contract independent of a single inference server.
-- [ ] Add a model manifest: model ID, revision, license, format, quantization, context length, checksum, minimum RAM/VRAM, runtime compatibility and provenance.
-- [ ] Implement a first local runtime adapter (llama.cpp or Ollama) with streaming, bounded timeouts, cancellation and safe error redaction.
-- [ ] Add model download/cache controls, disk quota checks, checksum verification and explicit model deletion.
-- [ ] Add model selection based on available CPU/RAM/VRAM and declared task capabilities.
-- [ ] Add deterministic smoke tests and a small coding-task evaluation set.
-- [ ] Test a small quantized open-weight coding/instruct model first; select larger models only after measuring actual available memory and throughput.
-- [ ] Do not embed model weights in the API container or assume a free CPU web service can host a large model.
+- [x] Define a provider/runtime protocol independent of a single inference server.
+- [x] Add strict model manifest validation for model ID, pinned revision, license, format, quantization, context length, SHA-256 checksum, RAM/VRAM estimates, runtime and capabilities.
+- [x] Implement the first Ollama HTTP runtime adapter with normalized responses, streaming, bounded timeouts, cancellation on stream close and sanitized errors.
+- [x] Add authenticated generate and Server-Sent Events endpoints; endpoints stay disabled until a private runtime URL is configured.
+- [x] Add deterministic mock-transport tests for generation, streaming, usage metadata and error redaction.
+- [x] Add resource-aware model selection with configurable memory headroom and task-capability matching.
+- [ ] Add model download/cache controls, disk quota checks, checksum verification against downloaded artifacts and explicit model deletion.
+- [ ] Run a small quantized open-weight coding/instruct model on a controlled host and measure actual RAM/VRAM, disk, cold-start and throughput.
+- [ ] Add a reproducible coding-task evaluation set against a live model.
+- [x] Keep model weights outside the API container; never assume a free CPU web service can host a large model.
 **Exit gate:** a model is loaded on a controlled server and completes a real prompt plus a coding smoke test through TIGER's own endpoint; logs record model identity, latency and resource use without exposing secrets.
 
 ### Cloud Phase C4 — Agent runtime integration
