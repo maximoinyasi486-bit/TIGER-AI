@@ -80,7 +80,7 @@ alembic upgrade head
 pytest
 ```
 
-CI provisions an ephemeral PostgreSQL 16 service, applies Alembic migrations, runs the SQLite and PostgreSQL test suites, and builds the independent Docker image.
+CI provisions an ephemeral PostgreSQL 16 service, applies Alembic migrations, creates the restricted runtime and separate backup roles, runs SQLite/PostgreSQL security tests, creates a custom-format backup, restores it into a disposable database, validates the restored schema, and builds the independent Docker image. Latest verified run: 24 tests passed; backup/restore and Docker build passed.
 
 ## PostgreSQL backup and restore verification
 
