@@ -617,3 +617,10 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Added SQLite persistence/API tests and a PostgreSQL least-privilege RLS integration test for model registration and lookup.
 - [x] First CI exposed a test-isolation issue: the PostgreSQL integration database retained a model from an earlier test, so an exact-list assertion was invalid. The test now checks the new unique IDs and cross-tenant invisibility without assuming an empty tenant catalog.
 - [ ] Revalidation after the test correction is running in [48492343698](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48492343698). The earlier run [48492188630](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48492188630) failed only this over-strict assertion (**69 passed, 1 failed**); do not count it as green.
+
+
+### C3 persistent model registry validation — 2026-12-10
+- [x] Corrected the PostgreSQL RLS test to isolate its unique model IDs rather than assume the tenant registry starts empty.
+- [x] Full GitHub Actions run [48492343698](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48492343698) passed: **70 tests passed, 1 warning**, PostgreSQL migrations, least-privilege role provisioning, backup/restore verification and Docker image build.
+- [x] The persistent model registry is now verified through SQLite/API tests and the PostgreSQL least-privilege RLS integration test.
+- [ ] No model weights are installed and no live inference is claimed; target-host deployment and coding smoke tests remain the C3 exit gate.
