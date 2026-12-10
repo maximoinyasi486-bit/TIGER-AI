@@ -90,3 +90,6 @@ See [TIGER CLOUD's project guide](tiger-cloud/README.md) and [the development ro
 C1 through C14 are mandatory delivery phases, not optional suggestions. Each phase remains **in progress** until every checklist item and its exit gate are implemented, tested, documented and supported by reviewable evidence. A percentage is an evidence-based measure of completed acceptance criteria—not a measure of how much code or documentation exists. See the phase-by-phase scoring and release rules in [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md#c1-c14-100-percent-completion-policy).
 
 **100% means verified, not merely written:** passing automated tests, live deployment evidence where required, measured resource use, security and recovery checks, and an updated PROGRESS.md. No phase may be marked complete by inference or by a green mocked test alone. No paid infrastructure may be provisioned without explicit approval; main and existing production services remain protected until their respective gates and approvals are satisfied.
+
+
+**Component-level audit:** [TIGER_CLOUD_COMPONENT_MATRIX.md](TIGER_CLOUD_COMPONENT_MATRIX.md) inventories each independently verifiable component in C1–C14, records its initial implementation/evidence status, and defines each phase's acceptance proof. Update this matrix together with PROGRESS.md whenever a component changes.
