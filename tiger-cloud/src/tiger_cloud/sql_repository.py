@@ -500,14 +500,30 @@ class SqlAlchemyRepository:
     ) -> PlacementDecision:
         """Atomically reserve measured capacity while holding the host row lock.
 
-        PostgreSQL serializes competing reservations for the same host through
-        SELECT FOR UPDATE. Tenant/model uniqueness prevents duplicate placements.
-        SQLite is for functional tests, not production concurrency guarantees.
+        PostgreSQL advisory locks serialize the same tenant/model across nodes;
+        a host row lock serializes capacity accounting on one node. SQLite is
+        for functional tests, not production concurrency guarantees.
         """
         if not 0 <= ram_safety_margin < 1 or heartbeat_ttl_seconds < 1:
             raise ValueError("invalid reservation safety settings")
         with self.sessions.begin() as session:
             self._set_tenant(session, tenant_id)
+            if session.get_bind().dialect.name == "postgresql":
+                lock_key = int.from_bytes(
+                    hashlib.sha256((tenant_id + chr(0) + request.model_id).encode("utf-8")).digest()[:8],
+                    "big", signed=True,
+                )
+                session.execute(
+                    text("SELECT pg_advisory_xact_lock(:lock_key)"),
+                    {"lock_key": lock_key},
+                )
+            existing = session.scalar(select(ModelReservationRow).where(
+                ModelReservationRow.tenant_id == tenant_id,
+                ModelReservationRow.model_id == request.model_id,
+                ModelReservationRow.status == "active",
+            ))
+            if existing is not None:
+                return PlacementDecision(accepted=False, reasons=["model already has an active capacity reservation"])
             host = session.scalar(select(ModelHostRow).where(
                 ModelHostRow.tenant_id == tenant_id,
                 ModelHostRow.node_id == node_id,
@@ -521,13 +537,6 @@ class SqlAlchemyRepository:
             age = now.astimezone(timezone.utc) - observed.astimezone(timezone.utc)
             if age.total_seconds() < -30 or age.total_seconds() > heartbeat_ttl_seconds:
                 return PlacementDecision(accepted=False, reasons=["host heartbeat is stale or from the future"])
-            existing = session.scalar(select(ModelReservationRow).where(
-                ModelReservationRow.tenant_id == tenant_id,
-                ModelReservationRow.model_id == request.model_id,
-                ModelReservationRow.status == "active",
-            ))
-            if existing is not None:
-                return PlacementDecision(accepted=False, reasons=["model already has an active capacity reservation"])
             report = host.capacity_report
             if not report.get("runtime_ready", False):
                 return PlacementDecision(accepted=False, reasons=["model runtime is not ready"])
