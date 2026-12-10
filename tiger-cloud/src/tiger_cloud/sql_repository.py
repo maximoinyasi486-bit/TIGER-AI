@@ -139,7 +139,7 @@ class SqlAlchemyRepository:
         session.add(AuditEventRow(**event.model_dump()))
 
     def list_audit_events(self, limit: int = 100, tenant_id: str = "default") -> list[AuditEventRecord]:
-        with self.sessions() as session:
+        with self._tenant_session(tenant_id) as session:
             rows = session.scalars(
                 select(AuditEventRow).where(AuditEventRow.tenant_id == tenant_id)
                 .order_by(AuditEventRow.occurred_at.desc(), AuditEventRow.event_id.desc())
@@ -149,7 +149,7 @@ class SqlAlchemyRepository:
 
     def register_service(self, service: ServiceRecord, tenant_id: str = "default") -> ServiceRecord:
         try:
-            with self.sessions.begin() as session:
+            with self._tenant_transaction(tenant_id) as session:
                 service = service.model_copy(update={"tenant_id": tenant_id})
                 session.add(ServiceRow(**service.model_dump()))
                 self._append_audit(
@@ -167,7 +167,7 @@ class SqlAlchemyRepository:
         return service
 
     def update_service(self, service_id: str, service: ServiceRecord, tenant_id: str = "default") -> ServiceRecord:
-        with self.sessions.begin() as session:
+        with self._tenant_transaction(tenant_id) as session:
             row = session.scalar(select(ServiceRow).where(ServiceRow.service_id == service_id, ServiceRow.tenant_id == tenant_id))
             if row is None:
                 raise KeyError("service not found")
@@ -182,7 +182,7 @@ class SqlAlchemyRepository:
             return self._service(row)
 
     def heartbeat_service(self, service_id: str, occurred_at: datetime, tenant_id: str = "default") -> ServiceRecord:
-        with self.sessions.begin() as session:
+        with self._tenant_transaction(tenant_id) as session:
             row = session.scalar(select(ServiceRow).where(ServiceRow.service_id == service_id, ServiceRow.tenant_id == tenant_id))
             if row is None or row.status == "retired":
                 raise KeyError("active service not found")
@@ -195,7 +195,7 @@ class SqlAlchemyRepository:
             return self._service(row)
 
     def retire_service(self, service_id: str, tenant_id: str = "default"):
-        with self.sessions.begin() as session:
+        with self._tenant_transaction(tenant_id) as session:
             row = session.scalar(select(ServiceRow).where(ServiceRow.service_id == service_id, ServiceRow.tenant_id == tenant_id))
             if row is None:
                 raise KeyError("service not found")
@@ -206,13 +206,13 @@ class SqlAlchemyRepository:
             return self._service(row)
 
     def list_services(self, tenant_id: str = "default") -> list[ServiceRecord]:
-        with self.sessions() as session:
+        with self._tenant_session(tenant_id) as session:
             rows = session.scalars(select(ServiceRow).where(ServiceRow.tenant_id == tenant_id).order_by(ServiceRow.service_id)).all()
             return [self._service(row) for row in rows]
 
     def create_deployment(self, deployment: DeploymentRecord, tenant_id: str = "default") -> DeploymentRecord:
         try:
-            with self.sessions.begin() as session:
+            with self._tenant_transaction(tenant_id) as session:
                 deployment = deployment.model_copy(update={"tenant_id": tenant_id})
                 service = session.scalar(select(ServiceRow).where(ServiceRow.service_id == deployment.service_id, ServiceRow.tenant_id == tenant_id))
                 if service is None or service.status == "retired":
@@ -233,12 +233,12 @@ class SqlAlchemyRepository:
         return deployment
 
     def get_deployment(self, deployment_id: str, tenant_id: str = "default") -> DeploymentRecord | None:
-        with self.sessions() as session:
+        with self._tenant_session(tenant_id) as session:
             row = session.scalar(select(DeploymentRow).where(DeploymentRow.deployment_id == deployment_id, DeploymentRow.tenant_id == tenant_id))
             return self._deployment(row) if row else None
 
     def transition(self, deployment_id: str, target: DeploymentState, tenant_id: str = "default") -> DeploymentRecord:
-        with self.sessions.begin() as session:
+        with self._tenant_transaction(tenant_id) as session:
             statement = (
                 select(DeploymentRow)
                 .where(DeploymentRow.deployment_id == deployment_id, DeploymentRow.tenant_id == tenant_id)
