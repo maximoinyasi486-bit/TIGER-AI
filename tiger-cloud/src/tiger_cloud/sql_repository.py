@@ -9,6 +9,7 @@ from contextlib import contextmanager
 from sqlalchemy import JSON, DateTime, ForeignKey, String, create_engine, func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
+from sqlalchemy import UniqueConstraint
 
 from tiger_cloud.domain import AuditEventRecord, DeploymentRecord, DeploymentState, NodeRecord, ServiceRecord
 from tiger_cloud.registry import InvalidTransition
@@ -65,6 +66,7 @@ class DeploymentRow(Base):
 
 class AuditEventRow(Base):
     __tablename__ = "cloud_audit_events"
+    __table_args__ = (UniqueConstraint("tenant_id", "event_sequence", name="uq_cloud_audit_tenant_sequence"),)
 
     event_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     tenant_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
@@ -74,8 +76,8 @@ class AuditEventRow(Base):
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     details: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     previous_hash: Mapped[str | None] = mapped_column(String(64))
-    event_hash: Mapped[str | None] = mapped_column(String(64), index=True)
-    event_sequence: Mapped[int | None] = mapped_column(nullable=True)
+    event_hash: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    event_sequence: Mapped[int] = mapped_column(nullable=False)
 
 
 class SqlAlchemyRepository:
