@@ -69,8 +69,8 @@ def client(monkeypatch, tmp_path):
         headers={"Authorization": "Bearer model-test-token"},
     )
     assert registration.status_code == 201
-    registered = repository.get_model("qwen-coder", tenant_id="tenant-model-test")
-    repository.update_model(registered.model_copy(update={"status": "ready"}))
+    activation = client.post("/api/v1/models/qwen-coder/activate", headers={"Authorization": "Bearer model-test-token"})
+    assert activation.status_code == 200
     return client
 
 
