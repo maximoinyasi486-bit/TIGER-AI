@@ -1,0 +1,29 @@
+# TIGER CLOUD database backup utility
+
+The repository includes `scripts/backup_sqlite.py` for consistent SQLite snapshots of both the TIGER AI task database and TIGER CLOUD control-plane database.
+
+## Configuration
+
+Set these environment variables on the backend host:
+
+- `TIGER_AI_DATABASE_PATH`: task/account database path (default: `data/tiger_ai.sqlite3`).
+- `TIGER_CLOUD_CONTROL_DB`: control-plane database path (default: sibling `tiger_cloud_control.sqlite3` beside the task database).
+- `TIGER_CLOUD_BACKUP_DIR`: backup destination (default: `backups`). It must be on a persistent disk/volume, not the container's ephemeral filesystem.
+- `TIGER_CLOUD_BACKUP_RETENTION`: number of snapshots to retain per database (default: 14; range 1–365).
+
+Run from the repository root:
+
+```bash
+python backend/scripts/backup_sqlite.py
+```
+
+The script uses SQLite's online backup API, runs `PRAGMA integrity_check` on each snapshot, writes atomically, calculates SHA-256 checksums, records a JSON manifest and prunes older snapshots after successful backups.
+
+## Important production limits
+
+- This is a local persistent-volume backup, **not** an off-site backup. It does not upload to S3/object storage.
+- Do not point `TIGER_CLOUD_BACKUP_DIR` at an ephemeral container path. Render must first have a persistent disk mounted and the backup directory must be inside its mount path.
+- Schedule it only after the persistent disk is configured, using a cron job or external scheduler. The current free backend service has no confirmed persistent disk, PostgreSQL service or object storage.
+- SQLite remains a single-process store. This utility does not migrate SQLite to PostgreSQL or make concurrent multi-instance writes safe.
+- A backup is not a restore test. Before production use, restore a copy into an isolated directory and verify application startup and data access.
+- Keep at least one encrypted off-host copy for disaster recovery; this script deliberately does not handle cloud credentials or remote uploads.
