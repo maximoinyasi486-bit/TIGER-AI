@@ -6,8 +6,8 @@
   "branch": "architecture/tiger-cloud-independent-project",
   "base_branch": "feature/backend-ollama-deployment",
   "main_protected": true,
-  "status": "c2_repository_implemented_ci_pending",
-  "current_phase": "C2_durable_repository_implemented_validation_pending",
+  "status": "c2_durable_repository_and_audit_ci_running",
+  "current_phase": "C2_durable_persistence_audit_implemented_validation_running",
   "completed_in_this_branch": [
     "Created isolated roadmap/tiger-cloud-foundation branch",
     "Added self-hosted TIGER CLOUD architecture and phases C0-C8 to DEVELOPMENT_ROADMAP.md",
@@ -26,7 +26,11 @@
     "Added service referential integrity and transaction-safe deployment transitions",
     "Added SQLite persistence/restart and API integration tests",
     "Added PostgreSQL integration test and CI PostgreSQL service with migration step",
-    "Included migration assets and PostgreSQL driver in the deployable container"
+    "Included migration assets and PostgreSQL driver in the deployable container",
+    "Added transactional service/deployment audit events to both repository adapters",
+    "Added durable audit-event table and migration plus authenticated read-only audit API",
+    "Added regression tests for audit ordering, persistence across restart, and SQL-backed API access",
+    "Repaired and reviewed source files after repository updates to remove malformed newline escapes"
   ],
   "not_claimed_complete": [
     "Cloud control plane implementation",
@@ -38,12 +42,13 @@
     "Persistent service registry, authentication and deployment engine",
     "Live TIGER CLOUD deployment or self-hosted model inference",
     "Durable PostgreSQL service/deployment registry",
-    "Tenant isolation and audit event persistence",
     "Real cloud deployment executor and resource quota enforcement",
     "PostgreSQL migration and integration CI have not yet been observed passing",
     "Production PostgreSQL database provisioning and backup/restore validation",
     "Tenant-scoped ownership and immutable audit event persistence",
-    "Resource inventory, quotas, and deployment scheduling"
+    "Resource inventory, quotas, and deployment scheduling",
+    "Tenant-scoped audit visibility and database-level audit tamper protection",
+    "PostgreSQL migration, integration suite, and Docker build for the latest code are still running"
   ],
   "blockers": [
     "No verified free cloud host with sufficient RAM/VRAM for a large model",
@@ -52,10 +57,10 @@
     "Persistent production database migration and backup/restore tests are still required"
   ],
   "next_actions": [
-    "Validate the C2 CI run including Alembic migration and PostgreSQL integration tests; fix failures before proceeding",
-    "Add tenant-scoped service ownership and immutable audit events with database migrations and tests",
-    "Add resource inventory, bounded quotas, and concurrency-safe deployment scheduling",
-    "Integrate model runtime registry and inference health probes"
+    "Wait for current PostgreSQL migration, pytest and Docker CI runs; inspect job logs and fix any failure",
+    "Implement tenant identity and enforce tenant-scoped service/deployment/audit queries before multi-tenant exposure",
+    "Add database-level audit tamper protection and backup/restore validation",
+    "Add resource inventory, quotas, deployment scheduling, then model runtime registry and health probes"
   ],
   "safety_policy": {
     "no_direct_main_push": true,
@@ -69,7 +74,7 @@
   "evidence": {
     "roadmap_commit": "e2baf8fa0002a6f1749f421ac9469c31c4912f81",
     "progress_commit": "78e928d30ca041d8390594d19487f5feacad901d",
-    "tests": "CI_not_yet_observed_for_latest_C2_commit",
+    "tests": "GitHub Actions runs 48483077274 and 48483084235 in_progress",
     "deployment": "not_performed",
     "latest_scaffold_commit": "a0b66e16bf0afebcd447e8aa71719e7c1f3246b2",
     "latest_progress_commit": "16422dd9f0dd269abb4b1ea11620e8ce0d8dc466",
@@ -79,7 +84,8 @@
     "pytest": "passed",
     "docker_build": "passed",
     "full_ci": "success",
-    "latest_c2_commit": "6be2fd21833a0a95397fbcce8574b9dbd156cc13",
-    "postgresql_migrations": "added_not_yet_CI_verified"
+    "latest_c2_commit": "b0a6454408e4ea14c60941e83eb81ec1cb47a403",
+    "postgresql_migrations": "CI_step_pending",
+    "audit_events": "implemented_not_yet_CI_verified"
   }
 }
