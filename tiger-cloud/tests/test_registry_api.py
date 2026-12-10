@@ -1,12 +1,16 @@
+from datetime import datetime, timedelta, timezone
+
 import pytest
 from fastapi.testclient import TestClient
 
 from tiger_cloud.app import app
+from tiger_cloud.domain import NodeRecord
 from tiger_cloud.registry import registry
 
 
 @pytest.fixture(autouse=True)
 def reset_registry(monkeypatch):
+    registry._nodes.clear()
     registry._services.clear()
     registry._deployments.clear()
     registry._audit_events.clear()
@@ -248,3 +252,38 @@ def test_invalid_tenant_quota_configuration_fails_closed(client, monkeypatch):
         headers={"Authorization": "Bearer quota-secret"},
     )
     assert response.status_code == 503
+
+
+def test_node_inventory_is_tenant_scoped_and_stale_heartbeat_recovers(client, monkeypatch):
+    import json
+    monkeypatch.setenv("TIGER_CLOUD_TENANT_TOKENS", json.dumps({
+        "tenant-node-a": "node-a-secret", "tenant-node-b": "node-b-secret",
+    }))
+    auth_a = {"Authorization": "Bearer node-a-secret"}
+    auth_b = {"Authorization": "Bearer node-b-secret"}
+    old = datetime.now(timezone.utc) - timedelta(minutes=5)
+    registry.register_node(NodeRecord(
+        node_id="gpu-node-a", hostname="gpu-01", cpu_cores=32,
+        memory_mb=131072, gpu_count=1, gpu_memory_mb=49152,
+        last_heartbeat=old,
+    ), "tenant-node-a")
+    assert client.get("/api/v1/nodes", headers=auth_a).json()[0]["status"] == "stale"
+    assert client.get("/api/v1/nodes", headers=auth_b).json() == []
+    heartbeat = client.post("/api/v1/nodes/gpu-node-a/heartbeat", headers=auth_a)
+    assert heartbeat.status_code == 200
+    assert heartbeat.json()["status"] == "online"
+    assert client.post("/api/v1/nodes/gpu-node-a/heartbeat", headers=auth_b).status_code == 404
+
+
+def test_node_registration_validates_and_persists_resource_inventory(client):
+    auth = headers()
+    response = client.post("/api/v1/nodes", json={
+        "node_id": "node-local-01", "hostname": "worker-01",
+        "cpu_cores": 16, "memory_mb": 65536, "gpu_count": 2,
+        "gpu_memory_mb": 49152, "labels": {"zone": "compute-a"},
+    }, headers=auth)
+    assert response.status_code == 201
+    assert response.json()["gpu_count"] == 2
+    listed = client.get("/api/v1/nodes", headers=auth)
+    assert listed.status_code == 200
+    assert listed.json()[0]["node_id"] == "node-local-01"
