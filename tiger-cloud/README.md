@@ -20,3 +20,19 @@ The first increment provides a health endpoint and typed service/deployment doma
 
 ## Safety
 The control plane must never expose a host Docker socket or execute untrusted code. Code execution belongs in a separate disposable sandbox service. No billable cloud resources are provisioned by this project.
+
+
+## Control-plane API (phase C1 increment)
+
+The service registry and deployment lifecycle endpoints are now implemented with an in-memory development adapter:
+
+- `POST /api/v1/services` — register a service.
+- `GET /api/v1/services` — list registered services.
+- `POST /api/v1/deployments` — create a deployment record for a registered service.
+- `POST /api/v1/deployments/{deployment_id}/transitions` — advance through validated lifecycle states.
+
+All management endpoints require `Authorization: Bearer <token>`. Set `TIGER_CLOUD_API_TOKEN` in the runtime secret configuration. If the token is absent, management endpoints fail closed with HTTP 503. Liveness remains public and does not disclose service inventory.
+
+Allowed normal progression: requested → validating → building → deploying → healthy. A deployment can fail from pre-terminal states; a healthy deployment can be rolled back. Invalid transitions are rejected.
+
+**Important:** the current registry is in-memory and resets on process restart. It is a development adapter only, not production persistence. Do not run multiple replicas or use this registry as durable state. PostgreSQL implementation, migrations, audit log, tenant scoping, rate limiting and deployment executor are still pending.
