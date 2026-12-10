@@ -141,7 +141,7 @@ A Compose deployment template is provided at the repository root as `compose.tig
 3. Put a model file that you are licensed to use under the configured model directory, and set its exact filename, model ID, context length, and resource limits. The stack deliberately does not download model weights.
 4. Validate configuration with `docker compose --env-file .env --file compose.tiger-cloud.yml config --quiet`.
 5. Start the stack with `docker compose --env-file .env --file compose.tiger-cloud.yml up -d --build`; run migrations and role provisioning are ordered before the API starts.
-6. Check `GET /health` for API liveness, then use authenticated `GET /api/v1/models/health` and a real prompt/coding smoke test to establish that the model actually loads and answers.
+6. Check `GET /health` for API liveness, then run the authenticated live model smoke test: `TIGER_CLOUD_API_URL=http://127.0.0.1:8001 TIGER_CLOUD_BEARER_TOKEN='<tenant-token>' python tiger-cloud/scripts/model_smoke_test.py`. It checks readiness, chat, a coding prompt and SSE streaming; generated code is not executed.
 
 The Compose file sets explicit CPU, memory, PID and read-only filesystem limits, uses internal networks, and does not mount the host Docker socket. The model file is mounted read-only. The example memory/CPU limits are deployment placeholders and must be reduced or increased only after measuring the target host. PostgreSQL data is in a named volume; local object storage is still temporary in this template and must be replaced with durable, backed-up storage before production. Configure a secure off-host backup destination before relying on this stack.
 
