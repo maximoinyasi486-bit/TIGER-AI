@@ -147,12 +147,14 @@ async def create_model_deployment(payload: ModelDeploymentCreate,user: UserRecor
     if payload.worker_id is None:
         raise HTTPException(409,"No GPU worker selected. Register and connect a real worker before scheduling a model.")
     with _connect() as db:
-        worker=db.execute("SELECT worker_id,status,last_seen FROM gpu_workers WHERE worker_id=? AND workspace_id=?",(str(payload.worker_id),_workspace(user))).fetchone()
+        worker=db.execute("SELECT worker_id,status,last_seen,runtime FROM gpu_workers WHERE worker_id=? AND workspace_id=?",(str(payload.worker_id),_workspace(user))).fetchone()
         if worker is None: raise HTTPException(404,"GPU worker not found in this workspace")
         if worker["status"]!="online" or not worker["last_seen"] or datetime.fromisoformat(worker["last_seen"]) < datetime.now(timezone.utc)-timedelta(seconds=90):
             raise HTTPException(409,"GPU worker is offline; deployment was not started")
+        if worker["runtime"] != payload.runtime:
+            raise HTTPException(409, f"GPU worker runtime mismatch: worker reports {worker['runtime'] or 'unknown'}, requested {payload.runtime}")
         db.execute("INSERT INTO model_deployments(deployment_id,workspace_id,model_id,runtime,worker_id,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",(did,_workspace(user),payload.model_id,payload.runtime,str(payload.worker_id),"queued",now,now))
-    return {"deployment_id":did,"model_id":payload.model_id,"runtime":payload.runtime,"worker_id":str(payload.worker_id),"status":"queued","note":"Deployment is queued in the registry. A worker-side model deployment agent is not yet installed, so no inference endpoint is claimed."}
+    return {"deployment_id":did,"model_id":payload.model_id,"runtime":payload.runtime,"worker_id":str(payload.worker_id),"status":"queued","note":"Deployment is queued in the registry. The worker agent must pull the model and pass its inference check before this deployment is marked running."}
 @router.get("/database/status")
 async def database_status(user: UserRecord = Depends(require_active_user)):
     _init()
