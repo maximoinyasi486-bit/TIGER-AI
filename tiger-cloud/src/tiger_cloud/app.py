@@ -23,6 +23,12 @@ app = FastAPI(
 )
 
 
+class ServiceUpdate(BaseModel):
+    name: str = Field(min_length=1, max_length=128)
+    endpoint: str | None = Field(default=None, max_length=2048)
+    labels: dict[str, str] = Field(default_factory=dict)
+
+
 class DeploymentCreate(BaseModel):
     deployment_id: str = Field(min_length=1, max_length=128)
     service_id: str = Field(min_length=1, max_length=128)
@@ -77,6 +83,37 @@ def register_service(service: ServiceRecord) -> ServiceRecord:
 )
 def list_services() -> list[ServiceRecord]:
     return repository.list_services()
+
+
+@app.put(
+    "/api/v1/services/{service_id}",
+    response_model=ServiceRecord,
+    dependencies=[Depends(require_control_token)],
+    tags=["services"],
+)
+def update_service(service_id: str, payload: ServiceUpdate) -> ServiceRecord:
+    try:
+        current = next((item for item in repository.list_services() if item.service_id == service_id), None)
+        if current is None:
+            raise KeyError("service not found")
+        return repository.update_service(service_id, current.model_copy(update=payload.model_dump()))
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.delete(
+    "/api/v1/services/{service_id}",
+    response_model=ServiceRecord,
+    dependencies=[Depends(require_control_token)],
+    tags=["services"],
+)
+def retire_service(service_id: str) -> ServiceRecord:
+    try:
+        return repository.retire_service(service_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @app.post(
