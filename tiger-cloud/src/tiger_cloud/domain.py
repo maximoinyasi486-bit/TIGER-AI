@@ -47,6 +47,8 @@ class AuditEventRecord(BaseModel):
     aggregate_id: str = Field(min_length=1, max_length=128)
     occurred_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     details: dict[str, str] = Field(default_factory=dict)
+    previous_hash: str | None = None
+    event_hash: str | None = None
 
 
 class NodeRecord(BaseModel):
