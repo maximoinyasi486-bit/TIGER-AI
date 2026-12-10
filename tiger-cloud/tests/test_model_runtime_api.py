@@ -27,7 +27,23 @@ class StubRuntime:
 def client(monkeypatch):
     monkeypatch.setenv("TIGER_CLOUD_TENANT_TOKENS", json.dumps({"model-test-token": "tenant-model-test"}))
     monkeypatch.setattr(app_module, "model_runtime", StubRuntime())
-    return TestClient(app_module.app)
+    client = TestClient(app_module.app)
+    registration = client.post(
+        "/api/v1/models",
+        json={
+            "manifest": {
+                "model_id": "qwen-coder", "revision": "rev-1", "license": "Apache-2.0",
+                "model_format": "gguf", "context_length": 4096,
+                "checksum_sha256": "b" * 64, "required_ram_mb": 2048,
+                "required_vram_mb": 0, "runtime": "ollama",
+                "capabilities": ["chat", "code"],
+            },
+            "runtime_model_name": "qwen-coder:latest",
+        },
+        headers={"Authorization": "Bearer model-test-token"},
+    )
+    assert registration.status_code == 201
+    return client
 
 
 def auth():
@@ -88,3 +104,35 @@ def test_model_probe_reports_models_and_capabilities_without_runtime_url(client)
         "capabilities": ["generate", "stream"],
     }
     assert "url" not in response.json()
+
+
+def test_model_generation_rejects_unregistered_model(client):
+    response = client.post(
+        "/api/v1/models/generate",
+        json={"model": "not-owned", "prompt": "write code"},
+        headers=auth(),
+    )
+    assert response.status_code == 404
+
+
+def test_model_registry_is_tenant_scoped(client, monkeypatch):
+    monkeypatch.setenv("TIGER_CLOUD_TENANT_TOKENS", json.dumps({
+        "model-test-token": "tenant-model-test",
+        "other-token": "tenant-other",
+    }))
+    own = client.get("/api/v1/models", headers=auth())
+    other = client.get("/api/v1/models", headers={"Authorization": "Bearer other-token"})
+    assert own.status_code == 200
+    assert [item["model_id"] for item in own.json()] == ["qwen-coder"]
+    assert other.status_code == 200
+    assert other.json() == []
+
+
+def test_model_generation_maps_public_id_to_private_runtime_name(client):
+    response = client.post(
+        "/api/v1/models/generate",
+        json={"model": "qwen-coder", "prompt": "write a function"},
+        headers=auth(),
+    )
+    assert response.status_code == 200
+    assert response.json()["model"] == "qwen-coder:latest"
