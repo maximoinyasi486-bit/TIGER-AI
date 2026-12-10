@@ -25,10 +25,22 @@ def upgrade():
         sa.Column("revision", sa.String(128)),
         sa.Column("message", sa.String(2048)),
     )
-    op.create_index("ix_cloud_deployments_service_id", "cloud_deployments", ["service_id"])\n    op.create_table(\n        "cloud_audit_events",\n        sa.Column("event_id", sa.String(64), primary_key=True),\n        sa.Column("event_type", sa.String(128), nullable=False),\n        sa.Column("aggregate_type", sa.String(64), nullable=False),\n        sa.Column("aggregate_id", sa.String(128), nullable=False),\n        sa.Column("occurred_at", sa.DateTime(timezone=True), nullable=False),\n        sa.Column("details", sa.JSON(), nullable=False),\n    )\n    op.create_index("ix_cloud_audit_events_aggregate_id", "cloud_audit_events", ["aggregate_id"])
+    op.create_index("ix_cloud_deployments_service_id", "cloud_deployments", ["service_id"])
+    op.create_table(
+        "cloud_audit_events",
+        sa.Column("event_id", sa.String(64), primary_key=True),
+        sa.Column("event_type", sa.String(128), nullable=False),
+        sa.Column("aggregate_type", sa.String(64), nullable=False),
+        sa.Column("aggregate_id", sa.String(128), nullable=False),
+        sa.Column("occurred_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("details", sa.JSON(), nullable=False),
+    )
+    op.create_index("ix_cloud_audit_events_aggregate_id", "cloud_audit_events", ["aggregate_id"])
 
 
 def downgrade():
-    op.drop_index("ix_cloud_audit_events_aggregate_id", table_name="cloud_audit_events")\n    op.drop_table("cloud_audit_events")\n    op.drop_index("ix_cloud_deployments_service_id", table_name="cloud_deployments")
+    op.drop_index("ix_cloud_audit_events_aggregate_id", table_name="cloud_audit_events")
+    op.drop_table("cloud_audit_events")
+    op.drop_index("ix_cloud_deployments_service_id", table_name="cloud_deployments")
     op.drop_table("cloud_deployments")
     op.drop_table("cloud_services")
