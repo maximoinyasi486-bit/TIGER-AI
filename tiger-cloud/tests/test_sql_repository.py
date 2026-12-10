@@ -25,7 +25,7 @@ def test_service_and_deployment_survive_repository_restart(repository, tmp_path)
         assert reopened.list_services()[0].labels == {"tier": "control"}
         assert reopened.list_services()[0].last_heartbeat is not None
         assert reopened.get_deployment("d-1").revision == "abc"
-        assert [event.event_type for event in reopened.list_audit_events()] == ["deployment.created", "service.registered"]
+        assert [event.event_type for event in reopened.list_audit_events()] == ["deployment.created", "service.heartbeat", "service.registered"]
     finally:
         reopened.close()
 
