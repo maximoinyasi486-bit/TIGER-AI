@@ -29,10 +29,10 @@ The service registry and deployment lifecycle endpoints are now implemented with
 - `POST /api/v1/services` — register a service.
 - `GET /api/v1/services` — list registered services.
 - `POST /api/v1/deployments` — create a deployment record for a registered service.
-- `POST /api/v1/deployments/{deployment_id}/transitions` — advance through validated lifecycle states.
+- `POST /api/v1/deployments/{deployment_id}/transitions` — advance through validated lifecycle states.\n- `GET /api/v1/audit-events?limit=100` — read recent append-only service/deployment audit events (limit 1–500).
 
 All management endpoints require `Authorization: Bearer <token>`. Set `TIGER_CLOUD_API_TOKEN` in the runtime secret configuration. If the token is absent, management endpoints fail closed with HTTP 503. Liveness remains public and does not disclose service inventory.
 
 Allowed normal progression: requested → validating → building → deploying → healthy. A deployment can fail from pre-terminal states; a healthy deployment can be rolled back. Invalid transitions are rejected.
 
-**Important:** when `TIGER_CLOUD_DATABASE_URL` is unset, the API uses the in-memory development adapter and data resets on restart. For durable operation, configure PostgreSQL and run migrations. Tenant isolation, durable audit events, rate limiting, resource quotas and the real deployment executor remain pending.
+**Important:** when `TIGER_CLOUD_DATABASE_URL` is unset, the API uses the in-memory development adapter and data resets on restart. For durable operation, configure PostgreSQL and run migrations. Tenant-scoped audit visibility, rate limiting, resource quotas and the real deployment executor remain pending. Audit events are appended in the same database transaction as each service/deployment mutation; the API exposes read-only access.
