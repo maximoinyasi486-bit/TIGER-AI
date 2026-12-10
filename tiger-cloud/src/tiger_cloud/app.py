@@ -646,44 +646,53 @@ async def put_storage_object(
             raise HTTPException(status_code=413, detail="Object exceeds the configured size limit")
         body.extend(chunk)
     content_type = request.headers.get("content-type", "application/octet-stream")
-    scoped_key = tenant_id + "/" + object_key
+    return await asyncio.to_thread(
+        _put_storage_object_sync, tenant_id, object_key, bytes(body), content_type,
+    )
+
+
+def _put_storage_object_sync(tenant_id: str, object_key: str, body: bytes, content_type: str) -> dict:
+    """Run object accounting and storage mutation under a per-object database lock."""
     usage = getattr(repository, "get_storage_usage", None)
     reserve = getattr(repository, "reserve_storage_bytes", None)
     release = getattr(repository, "release_storage_bytes", None)
-    if not all(callable(method) for method in (usage, reserve, release)):
-        raise HTTPException(status_code=503, detail="Durable tenant storage accounting is unavailable")
-    try:
-        previous = await asyncio.to_thread(object_store.get, scoped_key)
-        previous_size = len(previous.body)
-    except FileNotFoundError:
-        previous_size = 0
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail="Invalid object key") from exc
-    new_size = len(body)
-    delta = new_size - previous_size
-    if delta > 0:
-        accepted = await asyncio.to_thread(
-            reserve, tenant_id=tenant_id, delta_bytes=delta,
-            quota_bytes=tenant_storage_quota_bytes(), now=datetime.now(timezone.utc),
-        )
-        if not accepted:
-            raise HTTPException(status_code=413, detail="Tenant storage quota exceeded")
-    try:
-        stored = await asyncio.to_thread(
-            object_store.put, scoped_key, bytes(body),
-            content_type=content_type, metadata={"tenant_id": tenant_id},
-        )
-    except (TypeError, ValueError) as exc:
+    lock = getattr(repository, "storage_object_lock", None)
+    if not all(callable(method) for method in (usage, reserve, release, lock)):
+        raise HTTPException(status_code=503, detail="Durable tenant storage accounting and locking are unavailable")
+    scoped_key = tenant_id + "/" + object_key
+    with lock(tenant_id=tenant_id, object_key=object_key):
+        try:
+            previous = object_store.get(scoped_key)
+            previous_size = len(previous.body)
+        except FileNotFoundError:
+            previous_size = 0
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="Invalid object key") from exc
+        new_size = len(body)
+        delta = new_size - previous_size
         if delta > 0:
-            await asyncio.to_thread(release, tenant_id=tenant_id, size_bytes=delta, now=datetime.now(timezone.utc))
-        raise HTTPException(status_code=400, detail="Invalid object key or metadata") from exc
-    except Exception:
-        if delta > 0:
-            await asyncio.to_thread(release, tenant_id=tenant_id, size_bytes=delta, now=datetime.now(timezone.utc))
-        raise
-    if delta < 0:
-        await asyncio.to_thread(release, tenant_id=tenant_id, size_bytes=-delta, now=datetime.now(timezone.utc))
-    return {"key": object_key, "size_bytes": len(stored.body), "content_type": stored.content_type}
+            accepted = reserve(
+                tenant_id=tenant_id, delta_bytes=delta,
+                quota_bytes=tenant_storage_quota_bytes(), now=datetime.now(timezone.utc),
+            )
+            if not accepted:
+                raise HTTPException(status_code=413, detail="Tenant storage quota exceeded")
+        try:
+            stored = object_store.put(
+                scoped_key, body, content_type=content_type, metadata={"tenant_id": tenant_id},
+            )
+        except (TypeError, ValueError) as exc:
+            if delta > 0:
+                release(tenant_id=tenant_id, size_bytes=delta, now=datetime.now(timezone.utc))
+            raise HTTPException(status_code=400, detail="Invalid object key or metadata") from exc
+        except Exception:
+            if delta > 0:
+                release(tenant_id=tenant_id, size_bytes=delta, now=datetime.now(timezone.utc))
+            raise
+        if delta < 0:
+            release(tenant_id=tenant_id, size_bytes=-delta, now=datetime.now(timezone.utc))
+        return {"key": object_key, "size_bytes": len(stored.body), "content_type": stored.content_type}
+
 
 
 @app.get("/api/v1/storage/objects/{object_key:path}", tags=["storage"])
@@ -711,21 +720,24 @@ async def delete_storage_object(
     tenant_id: str = Depends(require_tenant_id),
 ) -> dict[str, bool]:
     """Delete only objects within the authenticated tenant's namespace."""
+    return await asyncio.to_thread(_delete_storage_object_sync, tenant_id, object_key)
+
+
+def _delete_storage_object_sync(tenant_id: str, object_key: str) -> dict[str, bool]:
+    release = getattr(repository, "release_storage_bytes", None)
+    lock = getattr(repository, "storage_object_lock", None)
+    if not callable(release) or not callable(lock):
+        raise HTTPException(status_code=503, detail="Durable tenant storage accounting and locking are unavailable")
     scoped_key = tenant_id + "/" + object_key
-    usage = getattr(repository, "release_storage_bytes", None)
-    if not callable(usage):
-        raise HTTPException(status_code=503, detail="Durable tenant storage accounting is unavailable")
-    try:
-        stored = await asyncio.to_thread(object_store.get, scoped_key)
-        await asyncio.to_thread(object_store.delete, scoped_key)
-        await asyncio.to_thread(
-            usage, tenant_id=tenant_id, size_bytes=len(stored.body),
-            now=datetime.now(timezone.utc),
-        )
-    except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail="Object not found") from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail="Invalid object key") from exc
+    with lock(tenant_id=tenant_id, object_key=object_key):
+        try:
+            stored = object_store.get(scoped_key)
+            object_store.delete(scoped_key)
+            release(tenant_id=tenant_id, size_bytes=len(stored.body), now=datetime.now(timezone.utc))
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail="Object not found") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="Invalid object key") from exc
     return {"deleted": True}
 
 
