@@ -66,7 +66,13 @@ class ModelArtifactCache:
         target = self._target(manifest, tenant_id)
         async with self._lock:
             target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-            if target.parent.is_symlink() or target.exists() and target.is_symlink():
+            ancestor = target.parent
+            while ancestor != self.root:
+                if ancestor.is_symlink():
+                    raise ModelArtifactError("symlinks are not allowed in model cache")
+                os.chmod(ancestor, 0o700)
+                ancestor = ancestor.parent
+            if target.exists() and target.is_symlink():
                 raise ModelArtifactError("symlinks are not allowed in model cache")
             current_size = target.stat().st_size if target.exists() else 0
             used = self._used_bytes() - current_size
