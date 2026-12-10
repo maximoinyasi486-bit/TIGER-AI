@@ -11,9 +11,13 @@ def _client():
                         region_name=os.getenv("TIGER_CLOUD_BACKUP_S3_REGION") or None)
 
 def _prefix() -> str:
-    raw=os.getenv("TIGER_CLOUD_BACKUP_S3_PREFIX","tiger-cloud/postgres").strip("/")
+    configured=os.getenv("TIGER_CLOUD_BACKUP_S3_PREFIX","tiger-cloud/postgres")
+    if not configured or configured.startswith("/") or "\\" in configured:
+        raise ValueError("invalid off-site backup prefix")
+    raw=configured.rstrip("/")
     path=PurePosixPath(raw)
-    if not raw or path.is_absolute() or any(p in ("",".","..") for p in path.parts): raise ValueError("invalid off-site backup prefix")
+    if not raw or path.is_absolute() or any(p in ("",".","..") for p in path.parts):
+        raise ValueError("invalid off-site backup prefix")
     return str(path)
 
 def upload_backup_to_s3(path: Path, *, bucket: str, client=None) -> str:
