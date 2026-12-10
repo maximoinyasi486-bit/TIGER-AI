@@ -382,7 +382,7 @@ class SqlAlchemyRepository:
         return DeploymentJobRecord(
             job_id=row.job_id, tenant_id=row.tenant_id, deployment_id=row.deployment_id,
             state=row.state, attempt_count=row.attempt_count, max_attempts=row.max_attempts,
-            lease_owner=row.lease_owner, lease_expires_at=row.lease_expires_at,
+            lease_owner=row.lease_owner, lease_expires_at=(SqlAlchemyRepository._as_utc(row.lease_expires_at) if row.lease_expires_at else None),
             payload=row.payload, result=row.result, created_at=row.created_at, updated_at=row.updated_at,
         )
 
@@ -483,7 +483,7 @@ class SqlAlchemyRepository:
             row.lease_expires_at = self._as_utc(now) + timedelta(seconds=lease_seconds)
             row.updated_at = now
             session.flush()
-            return row.lease_expires_at
+            return self._as_utc(row.lease_expires_at)
 
     def finish_deployment_job(
         self, *, tenant_id: str, job_id: str, worker_id: str, success: bool,
