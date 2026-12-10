@@ -54,11 +54,23 @@ class GenerationResult(BaseModel):
     total_duration_ns: int | None = None
 
 
+
+class RuntimeProbeResult(BaseModel):
+    """Sanitized health and API-capability snapshot from the private model server."""
+
+    status: str
+    runtime: str
+    models: list[str] = Field(default_factory=list)
+    capabilities: list[str] = Field(default_factory=list)
+
+
 class ModelRuntimeError(RuntimeError):
     """Sanitized runtime failure; never includes credentials or raw response bodies."""
 
 
 class ModelRuntime(Protocol):
+    async def probe(self) -> RuntimeProbeResult: ...
+
     async def generate(self, request: GenerationRequest) -> GenerationResult: ...
 
     def stream(self, request: GenerationRequest) -> AsyncIterator[str]: ...
@@ -91,6 +103,30 @@ class OllamaRuntime:
             follow_redirects=False,
             limits=httpx.Limits(max_connections=10, max_keepalive_connections=5),
         )
+
+    async def probe(self) -> RuntimeProbeResult:
+        """Check the private Ollama process without running a generation request."""
+        try:
+            async with self._client() as client:
+                response = await client.get("/api/tags")
+                response.raise_for_status()
+                data = response.json()
+                raw_models = data.get("models", [])
+                if not isinstance(raw_models, list):
+                    raise ValueError("invalid model list")
+                models = sorted({
+                    str(item.get("name") or item.get("model"))
+                    for item in raw_models
+                    if isinstance(item, dict) and (item.get("name") or item.get("model"))
+                })
+                return RuntimeProbeResult(
+                    status="ready",
+                    runtime="ollama",
+                    models=models,
+                    capabilities=["generate", "stream"],
+                )
+        except (httpx.HTTPError, ValueError, TypeError, AttributeError) as exc:
+            raise ModelRuntimeError("model runtime probe failed") from exc
 
     @staticmethod
     def _payload(request: GenerationRequest) -> dict:
