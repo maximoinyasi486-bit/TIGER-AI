@@ -16,6 +16,9 @@ def test_api_uses_configured_durable_repository(monkeypatch, tmp_path):
         listed = client.get("/api/v1/services", headers=headers)
         assert listed.status_code == 200
         assert listed.json()[0]["service_id"] == "worker"
+        heartbeat = client.post("/api/v1/services/worker/heartbeat", headers=headers)
+        assert heartbeat.status_code == 200
+        assert heartbeat.json()["last_heartbeat"] is not None
         audit = client.get("/api/v1/audit-events", headers=headers)
         assert audit.status_code == 200
         assert audit.json()[0]["event_type"] == "service.registered"
