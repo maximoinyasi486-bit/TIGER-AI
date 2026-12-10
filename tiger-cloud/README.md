@@ -27,13 +27,34 @@ uvicorn tiger_cloud.app:app --reload
 
 Without TIGER_CLOUD_DATABASE_URL, the API uses an in-memory development repository and data resets on restart.
 
-For durable operation, configure TIGER_CLOUD_DATABASE_URL with a PostgreSQL connection URL and apply migrations before starting the API:
+For durable operation, first apply migrations with a separate database-administrator credential:
 
 ```bash
-export TIGER_CLOUD_DATABASE_URL='postgresql+psycopg://user:password@host:5432/tiger_cloud'
+export TIGER_CLOUD_DATABASE_URL='postgresql+psycopg://migration_admin:password@host:5432/tiger_cloud'
 alembic upgrade head
+```
+
+Then provision non-login table ownership, the restricted runtime role, and a separate backup role. Supply both role passwords through a secret manager/environment; do not put them in shell history or source control:
+
+```bash
+export PGHOST='db-host'
+export PGPORT='5432'
+export PGUSER='migration_admin'
+export PGPASSWORD='migration-password'
+export PGDATABASE='tiger_cloud'
+export TIGER_CLOUD_APP_DB_PASSWORD='long-random-app-secret'
+export TIGER_CLOUD_BACKUP_DB_PASSWORD='long-random-backup-secret'
+psql --no-psqlrc --file scripts/provision_postgres_roles.sql
+```
+
+Run the API with the restricted application account:
+
+```bash
+export TIGER_CLOUD_DATABASE_URL='postgresql+psycopg://tiger_cloud_app:URL_ENCODED_APP_SECRET@db-host:5432/tiger_cloud'
 uvicorn tiger_cloud.app:app --host 0.0.0.0 --port 8001
 ```
+
+Re-run the role provisioning script after applying migrations that add new tables so the ownership and grants are reconciled.
 
 Configure tenant credentials as a JSON object mapping high-entropy bearer tokens to tenant IDs using the secret environment variable TIGER_CLOUD_TENANT_TOKENS. Never commit real tokens. Tenant identity is derived exclusively from the bearer token; caller-supplied tenant fields are ignored by API create operations.
 
@@ -63,10 +84,10 @@ CI provisions an ephemeral PostgreSQL 16 service, applies Alembic migrations, ru
 
 ## PostgreSQL backup and restore verification
 
-The backup utility creates a PostgreSQL custom-format dump, verifies that the dump catalogue can be read, writes it atomically with owner-only file permissions, and applies the configured retention period. Credentials are parsed from TIGER_CLOUD_DATABASE_URL and passed to PostgreSQL client tools through environment variables rather than command-line arguments.
+The backup utility creates a PostgreSQL custom-format dump, verifies that the dump catalogue can be read, writes it atomically with owner-only file permissions, and applies the configured retention period. Credentials are parsed from TIGER_CLOUD_BACKUP_DATABASE_URL and passed to PostgreSQL client tools through environment variables rather than command-line arguments. The dedicated backup role has CREATEDB and BYPASSRLS (but not superuser) so it can read every tenant's rows and create a disposable restore database; keep it separate from the API role.
 
 ```bash
-export TIGER_CLOUD_DATABASE_URL='postgresql+psycopg://backup_user:password@db-host:5432/tiger_cloud?sslmode=require'
+export TIGER_CLOUD_BACKUP_DATABASE_URL='postgresql+psycopg://tiger_cloud_backup:password@db-host:5432/tiger_cloud?sslmode=require'
 python scripts/backup_postgres.py --directory /secure/encrypted-volume/tiger-cloud --retention-days 14
 ```
 
@@ -76,7 +97,7 @@ Restore verification restores a selected dump into a uniquely named disposable d
 python scripts/verify_postgres_restore.py /secure/encrypted-volume/tiger-cloud/tiger-cloud-YYYYMMDDTHHMMSSZ.dump
 ```
 
-The restore verifier requires PostgreSQL client tools and a database credential allowed to create/drop disposable databases. Run backups on encrypted storage with restricted access; file permissions do not replace encryption at rest. CI exercises backup and restore against its temporary PostgreSQL service. Keep off-host copies and monitor backup age in production.
+The restore verifier requires PostgreSQL client tools and the dedicated backup credential allowed to create/drop disposable databases. Run backups on encrypted storage with restricted access; file permissions do not replace encryption at rest. CI exercises backup and restore against its temporary PostgreSQL service. Keep off-host copies and monitor backup age in production.
 
 ## Security and current limitations
 
