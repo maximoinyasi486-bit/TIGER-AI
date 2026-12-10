@@ -101,7 +101,7 @@ export TIGER_CLOUD_MODEL_MAX_ARTIFACT_BYTES=12884901888
 export TIGER_CLOUD_MODEL_ALLOWED_HOSTS=huggingface.co,cdn-lfs.huggingface.co
 ```
 
-The adapter is Ollama-compatible and ready for a separately hosted local model server. No model weights are included in the repository, no large model has been downloaded, and no live inference host or successful inference request is claimed. A measured host resource profile is required before selecting the actual model.
+The adapter is Ollama-compatible and ready for a separately hosted local model server. The foundation passed 46 tests, 1 warning, PostgreSQL migrations, backup/restore and Docker build in CI runs [48489691382](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48489691382) and [48489701248](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48489701248). No model weights are included in the repository, no large model has been downloaded, and no live inference host or successful inference request is claimed. A measured host resource profile is required before selecting the actual model.
 
 ## Tenant data schema and object storage
 
