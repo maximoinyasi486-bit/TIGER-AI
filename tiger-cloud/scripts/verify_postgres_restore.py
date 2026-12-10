@@ -10,10 +10,25 @@ import sys
 from pathlib import Path
 from uuid import uuid4
 
+from alembic.config import Config
+from alembic.script import ScriptDirectory
+
 from postgres_client_env import postgres_client_environment
 
-EXPECTED_REVISION = "0003_tenant_row_level_security"
-REQUIRED_TABLES = {"cloud_services", "cloud_deployments", "cloud_audit_events", "alembic_version"}
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+REQUIRED_TABLES = {
+    "cloud_services", "cloud_deployments", "cloud_audit_events", "alembic_version",
+    "cloud_workspaces", "cloud_tasks", "cloud_task_events", "cloud_checkpoints",
+    "cloud_approvals", "cloud_models",
+}
+
+
+def expected_schema_revision() -> str:
+    config = Config(str(PROJECT_ROOT / "alembic.ini"))
+    heads = ScriptDirectory.from_config(config).get_heads()
+    if len(heads) != 1:
+        raise RuntimeError(f"expected one Alembic head, found {heads}")
+    return heads[0]
 
 
 def verify_restore(backup_path: Path) -> None:
@@ -66,8 +81,9 @@ def verify_restore(backup_path: Path) -> None:
             capture_output=True,
             text=True,
         ).stdout.strip()
-        if revision != EXPECTED_REVISION:
-            raise RuntimeError(f"restored schema revision {revision!r}; expected {EXPECTED_REVISION!r}")
+        expected_revision = expected_schema_revision()
+        if revision != expected_revision:
+            raise RuntimeError(f"restored schema revision {revision!r}; expected {expected_revision!r}")
         tables_output = subprocess.run(
             ["psql", "--no-psqlrc", "--tuples-only", "--no-align", "--dbname", database_name,
              "-c", "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'"],
