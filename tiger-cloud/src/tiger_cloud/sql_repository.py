@@ -545,7 +545,7 @@ class SqlAlchemyRepository:
             used_cpu = sum(row.required_cpu_count for row in reservations)
             used_disk = sum(row.required_disk_gb for row in reservations)
             safe_ram = int(int(report["ram_available_mb"]) * (1 - ram_safety_margin))
-            free_vram = sum(int(gpu["vram_free_mb"]) for gpu in gpus)
+            free_vram = max((int(gpu["vram_free_mb"]) for gpu in gpus), default=0)
             checks = [
                 (safe_ram - used_ram - request.required_ram_mb, "insufficient safe RAM headroom"),
                 (free_vram - used_vram - request.required_vram_mb, "insufficient free GPU VRAM"),
