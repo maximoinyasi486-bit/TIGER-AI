@@ -624,3 +624,14 @@ The feature matrix is a target inventory, not a claim that these features alread
 - [x] Full GitHub Actions run [48492343698](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48492343698) passed: **70 tests passed, 1 warning**, PostgreSQL migrations, least-privilege role provisioning, backup/restore verification and Docker image build.
 - [x] The persistent model registry is now verified through SQLite/API tests and the PostgreSQL least-privilege RLS integration test.
 - [ ] No model weights are installed and no live inference is claimed; target-host deployment and coding smoke tests remain the C3 exit gate.
+
+
+## TIGER CLOUD C3 validation checkpoint — 2026-12-10
+- [x] Added tenant-scoped persistent model registry and authenticated APIs with PostgreSQL RLS and audit events.
+- [x] Added provider-neutral runtime protocol and OpenAI-compatible private runtime adapter, readiness, bounded inference and SSE streaming/cancellation.
+- [x] Added model manifest validation, SHA-256 verification, resource-aware selection, bounded HTTPS artifact cache and cgroup-aware CPU/RAM/disk telemetry.
+- [x] Added static, non-executing coding evaluation and authenticated live smoke-test utility for readiness, chat, coding prompt and SSE.
+- [x] Added isolated self-hosted Compose template with private model/data networks, loopback API binding, resource limits, migrations and least-privilege PostgreSQL roles.
+- [x] CI run [48494284053](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48494284053) passed: test suite, PostgreSQL migrations, least-privilege role provisioning, smoke-test compilation, backup/restore, Docker build and Compose configuration validation.
+- [ ] Live host provisioning, verified model-server image digest, licensed model weights, actual inference and resource/latency measurement remain unverified. C3 exit gate is still open.
+- [ ] No paid compute or inference API was provisioned; main remains unchanged and PR #9 remains draft.
