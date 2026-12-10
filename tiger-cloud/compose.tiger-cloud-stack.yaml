@@ -67,6 +67,16 @@ services:
   model-runtime:
     image: ${OLLAMA_IMAGE:?Set OLLAMA_IMAGE to a verified version and immutable sha256 digest}
     restart: unless-stopped
+    environment:
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
     volumes:
       - tiger_cloud_ollama_models:/root/.ollama
       - tiger_cloud_model_artifacts:/var/lib/tiger-cloud/models:ro
