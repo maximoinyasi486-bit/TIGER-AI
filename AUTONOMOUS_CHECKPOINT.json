@@ -6,7 +6,7 @@
   "branch": "cloud/c3-model-engine",
   "base_branch": "security/tiger-cloud-tenant-isolation",
   "main_protected": true,
-  "status": "c3_model_engine_foundation_implemented_followup_ci_running",
+  "status": "c3_model_engine_implemented_ci_validation_running",
   "current_phase": "C3_model_engine_and_self_hosted_inference",
   "completed_in_this_branch": [
     "Created isolated roadmap/tiger-cloud-foundation branch",
@@ -65,31 +65,17 @@
     "Added tests for streaming delta parsing, client cancellation, safe stream errors and authenticated SSE API",
     "Hardened model artifact cache with aggregate quota, malformed-port rejection and atomic exclusive no-overwrite installation",
     "Added cgroup-aware effective CPU, RAM and disk resource telemetry with honest unknown GPU/VRAM reporting",
-    "Connected measured host resources to capability-aware model selection and added resource regression tests"
+    "Connected measured host resources to capability-aware model selection and added resource regression tests",
+    "Added deterministic non-executing coding smoke-evaluation cases and an AST-based syntax/function/import evaluator"
   ],
   "not_claimed_complete": [
-    "Cloud control plane implementation",
-    "PostgreSQL production adapter and migrations",
-    "Self-hosted model runtime deployment",
-    "Live model inference",
-    "Production cloud deployment",
-    "Sandboxed Codex execution in a live cloud environment",
-    "Persistent service registry, authentication and deployment engine",
-    "Live TIGER CLOUD deployment or self-hosted model inference",
-    "Durable PostgreSQL service/deployment registry",
-    "Real cloud deployment executor and resource quota enforcement",
-    "Production PostgreSQL database provisioning and backup/restore validation",
-    "Tenant-scoped ownership and immutable audit event persistence",
-    "Resource inventory, quotas, and deployment scheduling",
-    "Tenant-scoped audit visibility and database-level audit tamper protection",
-    "PostgreSQL row-level security and separate restricted application/migration database roles",
-    "Production backup/restore drill and operational recovery validation",
-    "Production database role provisioning and automated backup/restore drill",
-    "Full C2 exit gate: broader workspace/task/event/checkpoint/approval/model metadata schema and object-storage interface",
-    "Production cloud deployment and live model inference",
-    "Task/model HTTP upload integration, live S3 service integration, production cloud deployment and live inference",
     "Model weights downloaded and verified on a target host",
-    "Live self-hosted inference and deployment"
+    "Live self-hosted inference and deployment",
+    "Measured GPU/VRAM telemetry; GPU availability remains explicitly unknown without a verified probe",
+    "Behavioral execution of generated coding solutions in a disposable sandbox",
+    "Production deployment and live operational monitoring",
+    "Live S3 integration and task/model artifact HTTP workflow integration",
+    "Live Codex sandboxed repository execution"
   ],
   "blockers": [
     "No verified free cloud host with sufficient RAM/VRAM for a large model",
@@ -97,10 +83,11 @@
     "Model weights and live self-hosted inference remain unconfigured; no free unlimited compute is assumed"
   ],
   "next_actions": [
-    "Verify latest C3 CI run 48491500588 and repair any test, migration or Docker failure",
-    "Add a small deterministic coding-task evaluation set with expected outputs and pass criteria",
-    "Select a license-compatible small quantized model only after target-host RAM, VRAM, disk and free-tier limits are measured",
-    "Run real inference and coding smoke tests on a permitted controlled host; do not enable paid resources without explicit approval"
+    "Verify full C3 CI runs 48491624126 and 48491630225; repair any failures before proceeding",
+    "Choose a license-compatible small quantized model only after a permitted host's RAM, VRAM, CPU, disk and free-tier limits are measured",
+    "Run real prompt and coding smoke tests through TIGER's endpoint on an isolated host",
+    "Connect verified self-hosted inference to the planner only after live smoke tests pass",
+    "Keep paid compute disabled unless the user explicitly authorizes it"
   ],
   "safety_policy": {
     "no_direct_main_push": true,
@@ -171,15 +158,17 @@
     "tenant_data_schema": "passed",
     "object_storage": "local_and_s3_compatible_adapters_tested",
     "live_s3": "not_configured",
-    "latest_model_engine_commit": "f99a008b281143b9566a455a89e8d131163a69f0",
+    "latest_model_engine_commit": "c3bb4c3ef850db566cb81ca003f65e779ec232c1",
     "model_engine_pr": "https://github.com/maximoinyasi486-bit/TIGER-AI/pull/9",
     "initial_c3_ci_run_id": 48490470580,
     "initial_c3_ci_url": "https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48490470580",
     "initial_c3_ci_conclusion": "success",
     "latest_c3_ci_run_ids": [
-      48491500588
+      48491624126,
+      48491630225
     ],
     "latest_c3_ci_conclusion": "in_progress",
-    "model_artifact_download": "library_implemented_not_deployed"
+    "model_artifact_download": "library_implemented_not_deployed",
+    "coding_evaluation": "static_ast_only_no_generated_code_execution"
   }
 }
