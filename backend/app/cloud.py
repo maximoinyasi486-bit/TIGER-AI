@@ -63,7 +63,11 @@ class WorkerHeartbeat(BaseModel):
     gpu_memory_mb: int = Field(gt=0, le=2_000_000)
     driver: str | None = Field(default=None, max_length=100)
     runtime: str | None = Field(default=None, max_length=100)
-class DeploymentStatusUpdate(BaseModel):\n    status: str = Field(pattern="^(deploying|running|failed)$")\n    endpoint: str | None = Field(default=None, max_length=500)\n    error: str | None = Field(default=None, max_length=1000)\nclass ModelDeploymentCreate(BaseModel):
+class DeploymentStatusUpdate(BaseModel):
+    status: str = Field(pattern="^(deploying|running|failed)$")
+    endpoint: str | None = Field(default=None, max_length=500)
+    error: str | None = Field(default=None, max_length=1000)
+class ModelDeploymentCreate(BaseModel):
     model_id: str = Field(min_length=1, max_length=200)
     runtime: str = Field(default="ollama", pattern="^(ollama|vllm|openai_compatible)$")
     worker_id: UUID | None = None
