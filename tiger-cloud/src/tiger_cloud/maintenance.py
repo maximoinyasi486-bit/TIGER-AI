@@ -77,6 +77,7 @@ def main(argv: list[str] | None = None) -> int:
         restore_postgres_backup(
             database_url=target_url, s3_client=client, bucket=args.bucket,
             key=args.key, expected_sha256=args.sha256,
+            expected_tenant_id=args.tenant_id,
             confirm_destructive_restore=True,
         )
         psycopg_url = target.set(drivername="postgresql").render_as_string(hide_password=False)
