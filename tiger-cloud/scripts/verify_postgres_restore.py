@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import subprocess
 import sys
@@ -16,6 +17,7 @@ REQUIRED_TABLES = {"cloud_services", "cloud_deployments", "cloud_audit_events", 
 
 
 def verify_restore(backup_path: Path) -> None:
+    os.umask(0o077)
     if not backup_path.is_file():
         raise FileNotFoundError(f"backup file not found: {backup_path}")
     env = postgres_client_environment()
