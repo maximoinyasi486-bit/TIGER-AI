@@ -11,6 +11,10 @@ on:
       - ".github/workflows/tiger-cloud-ci.yml"
   workflow_dispatch:
 
+concurrency:
+  group: tiger-cloud-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
