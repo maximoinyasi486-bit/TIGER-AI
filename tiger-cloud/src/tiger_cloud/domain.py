@@ -1,6 +1,7 @@
 """Typed, provider-neutral TIGER CLOUD domain contracts."""
 
 from enum import StrEnum
+from datetime import datetime
 from pydantic import BaseModel, Field
 
 
@@ -20,6 +21,7 @@ class ServiceRecord(BaseModel):
     endpoint: str | None = None
     status: str = "unknown"
     labels: dict[str, str] = Field(default_factory=dict)
+    last_heartbeat: datetime | None = None
 
 
 class DeploymentRecord(BaseModel):
