@@ -314,3 +314,69 @@ async def test_list_available_models_fails_closed_on_http_error_or_bad_json():
 
     assert await run(httpx.Response(403, json={"error": "forbidden"})) == []
     assert await run(httpx.Response(200, text="not-json")) == []
+
+@pytest.mark.asyncio
+async def test_tiger_cloud_openai_compatible_bridge_uses_tenant_model_and_bearer_token():
+    """Match TIGER CLOUD's authenticated /v1 contract without requiring a live host."""
+    import json
+
+    seen = []
+
+    def handler(request):
+        seen.append({
+            "method": request.method,
+            "path": request.url.path,
+            "authorization": request.headers.get("authorization"),
+            "payload": json.loads(request.content) if request.content else None,
+        })
+        if request.method == "GET" and request.url.path == "/v1/models":
+            return httpx.Response(200, json={
+                "object": "list",
+                "data": [{"id": "qwen-coder", "object": "model", "owned_by": "tiger-cloud"}],
+            })
+        if request.method == "POST" and request.url.path == "/v1/chat/completions":
+            return httpx.Response(200, json={
+                "id": "chatcmpl-tiger-cloud-test",
+                "object": "chat.completion",
+                "model": "qwen-coder",
+                "choices": [{"index": 0, "message": {
+                    "role": "assistant", "content": "TIGER CLOUD inference bridge verified",
+                }, "finish_reason": "stop"}],
+                "usage": {"prompt_tokens": 9, "completion_tokens": 6, "total_tokens": 15},
+            })
+        return httpx.Response(404, json={"error": "not found"})
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    provider = OpenAICompatibleProvider(
+        "http://127.0.0.1:8001/v1",
+        "qwen-coder",
+        api_key="tenant-test-token",
+        provider_id="tiger-cloud",
+        client=client,
+    )
+    try:
+        assert await provider.check_connectivity() == "reachable"
+        assert await provider.list_available_models() == ["qwen-coder"]
+        result = await provider.generate(ModelRequest(
+            prompt="Verify the TIGER CLOUD connection",
+            system_instruction="Reply briefly.",
+            max_output_tokens=96,
+        ))
+    finally:
+        await client.aclose()
+
+    assert result.text == "TIGER CLOUD inference bridge verified"
+    assert result.provider_id == "tiger-cloud"
+    assert result.model_id == "qwen-coder"
+    assert result.input_tokens == 9
+    assert result.output_tokens == 6
+    assert [item["path"] for item in seen] == [
+        "/v1/models", "/v1/models", "/v1/chat/completions",
+    ]
+    assert all(item["authorization"] == "Bearer tenant-test-token" for item in seen)
+    assert seen[-1]["payload"]["model"] == "qwen-coder"
+    assert seen[-1]["payload"]["stream"] is False
+    assert seen[-1]["payload"]["messages"] == [
+        {"role": "system", "content": "Reply briefly."},
+        {"role": "user", "content": "Verify the TIGER CLOUD connection"},
+    ]
