@@ -9,19 +9,19 @@ This matrix makes the product target explicit so the project can track what exis
 
 | ID | Capability | Planned phase | Current status |
 |---|---|---:|---|
-| M01 | Natural-language goal intake and clarification | 1 | Planned |
-| M02 | Structured plans, subtasks, dependencies and acceptance criteria | 2 | In progress (model-backed JSON planning, dependency validation, workspace persistence, dependency-aware supervisor execution and checkpoint resume tested; live inference and production tool registrations pending) |
-| M03 | Browser automation with isolated sessions and domain permissions | 3 | In progress (typed browser.open_page tool uses the mandatory HTTPS research proxy and exact-host allowlist; per-task in-memory session IDs/history are isolated and bounded; no cookies, JavaScript, downloads or persistent profiles; CI run 48343720356 passed 131 tests; full interactive browser and live proxy validation pending) |
-| M04 | Web research, citations and source verification | 3 | In progress (typed research.search_web via DuckDuckGo HTML, research.collect_search_results, research.fetch_page, research.collect_sources, research.build_evidence_dossier and optional research.synthesize_dossier; exact HTTPS host allowlist and mandatory egress proxy; dependency-scoped tool dataflow and bounded checkpoints; synthesis is registered only with configured OpenAI-compatible inference and enforces source citations but is not independent fact verification; CI run 48340380377 passed 123 tests; live proxy/model connectivity and independent verification pending) |
-| M05 | File upload/download, parsing, transformation and artifact generation | 3 | In progress (workspace-scoped text tools, bounded PDF/DOCX/XLSX extraction, authenticated artifact upload/list/download, integrity checks, approval-gated Markdown/CSV/plain-text generation and approval-gated cited research-report publishing are implemented; CI run 48354174045 passed 158 tests. PDF export, richer document conversion, OCR and spreadsheet generation from datasets remain pending) |
+| M01 | Natural-language goal intake and clarification | 1 | In progress (authenticated persistent chat and task composers save and submit user input; clarification prompts are not implemented and no response is fabricated when a provider is unavailable) |
+| M02 | Structured plans, subtasks, dependencies and acceptance criteria | 2 | In progress (actual OpenAI-compatible adapter → router → authenticated planner → workspace persistence/retrieval verified against a local HTTP mock; dependency graph, step IDs/limits, tool catalog, secret rejection and tenant isolation tested; external inference quality and production tool registration pending) |
+| M03 | Browser automation with isolated sessions and domain permissions | 3 | Partial (read-only browser.open_page uses configured HTTPS proxy and exact-host allowlist; bounded task-isolated in-memory history; scripts, cookies, downloads and persistent profiles remain unsupported. The application refuses redirects. New local HTTPS CONNECT proxy validates all DNS answers and pins its socket destination; live deployment and TLS operation remain unverified) |
+| M04 | Web research, citations and source verification | 3 | Partial (optional DuckDuckGo search, bounded exact-host fetch, dependency-scoped dossiers, model synthesis and approval-gated report artifacts. A separately runnable HTTPS CONNECT proxy resolves every connection, rejects any mixed unsafe answer, connects to a validated sockaddr and requires a shared token. Deterministic tests cover address categories, DNS changes/failures, exact host allowlisting and no connection after denial. Semantic claim support, independent verification, deployed proxy behavior and live connectivity remain unverified) |
+| M05 | File upload/download, parsing, transformation and artifact generation | 3 | Partial (workspace-scoped PDF/DOCX/XLSX extraction, authenticated artifact upload/list/download with integrity checks, and approval-gated cited Markdown reports exist. OCR, PDF export, richer conversion, spreadsheet analysis/generation and complete live research task delivery remain pending) |
 | M06 | Spreadsheet, data analysis, charts and reports | 7 | Planned |
 | M07 | External app connectors/plugins with scoped permissions | 7 | Planned |
-| M08 | Live progress, task events, checkpoints, cancellation and resume | 1 | In progress (atomic queue claim, supervised polling, graceful stop, leases/heartbeats, stale-worker fencing, checkpoint-based crash recovery and authenticated cursor-based SSE event streaming tested; process supervision and production deployment pending) |
+| M08 | Live progress, task events, checkpoints, cancellation and resume | 1 | In progress (atomic queue claim, supervised polling, graceful stop, leases/heartbeats, stale-worker fencing, checkpoint-based crash recovery, authenticated cursor-based SSE replay/reconnect and dashboard event rendering tested; multi-process production supervision pending) |
 | M09 | Long-running workflows, schedules and notifications | 7 | Planned |
 | M10 | Workspaces, collaboration and task handoff | 6 | Planned |
-| M11 | Human approval queue for sensitive actions | 3 | In progress (authenticated approval queue and decision API, argument redaction, checkpointed resume/reject, exact-argument one-time consumption and replay protection tested; mobile approval UI pending) |
+| M11 | Human approval queue for sensitive actions | 3 | In progress (authenticated approval queue and responsive dashboard decision controls, argument redaction, checkpointed resume/reject, exact-argument one-time consumption and replay protection tested; production integration remains pending) |
 | M12 | User/project memory, retention and deletion controls | 2 | Verified (authenticated user/workspace-scoped CRUD, tenant isolation, bounded retention, expiry cleanup, credential-like value rejection, bounded planner-context injection and mobile dashboard save/list/delete/clear controls; CI runs 48329903808 and 48330196162 passed; independent privacy review and export remain) |
-| M13 | Evidence-backed deliverables, citations, logs and limitations | 3 | In progress (bounded evidence dossiers, optional model synthesis with citation-ID validation, and approval-gated Markdown report publishing with source metadata and explicit verification limits are implemented; CI run 48354174045 passed 158 tests. Live proxy/model execution, independent fact verification and end-to-end task evidence remain pending) |
+| M13 | Evidence-backed deliverables, citations, logs and limitations | 3 | Partial (durable task events/checkpoints, dossiers, citation-ID validation and approval-gated Markdown artifacts with source metadata and limitations exist. The local full backend suite passed 258 tests, 1 skipped, 9 warnings on 2026-12-11. Local integration verifies the research-to-artifact workflow but does not prove semantic source support, independent verification, external proxy enforcement, live inference or external research availability) |
 
 ## Codex-style software engineering
 
@@ -50,7 +50,7 @@ This matrix makes the product target explicit so the project can track what exis
 - Durable task/event persistence, audit history and resumable checkpoints.
 - Authentication, workspace boundaries and multi-tenant data isolation.
 - Disposable sandbox for untrusted repository code; secret redaction.
-- Mobile-first dashboard for task creation, plans, events, cancellation/resume, approval decisions, authenticated SSE and workspace artifact upload/list/download; full logs, accessibility/device testing and deployed worker integration remain pending.
+- Mobile-first dashboard for persistent chat/history, task creation/plans/events/cancellation/resume, approvals, project-category memory view, files, connectors, provider diagnostics and failures; dedicated project records/task grouping, real-device/accessibility verification, richer logs and deployed worker integration remain pending.
 - Evaluation suite for task success, tool correctness, security and recovery.
 
 ## Release gates
@@ -71,7 +71,7 @@ At the start of each work session, the agent must read `backend/app/project_blue
 - Both page-fetch and search clients now share the same strict HTTPS proxy URL validation and canonical hostname/allowlist normalization.
 - Regression tests cover insecure schemes, embedded credentials, non-standard ports, query/fragment values and hostname normalization.
 - Verified by Backend CI run [48355536771](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48355536771): **159 passed, 9 warnings**.
-- Live egress proxy DNS/IP enforcement and network connectivity are still unverified; this is not a security certification.
+- The included proxy's local logic is deterministic-test covered, but live certificate handling, deployment isolation, outbound firewall policy and external HTTPS connectivity remain unverified; this is not a security certification.
 
 
 ### Model provider credential transport — verified 2026-12-09
@@ -91,3 +91,28 @@ At the start of each work session, the agent must read `backend/app/project_blue
 - Probe behavior is tested with deterministic HTTP transports: expected model-list path, bearer header transport, redirect rejection and connection-error handling.
 - Backend CI run [48358307515](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48358307515) passed **164 tests, 9 warnings, 6.83 seconds**.
 - Tests do not claim live provider reachability or inference; a real endpoint remains a release gate.
+
+
+### Phase 2 local adapter/planner verification — verified 2026-12-11
+- Focused provider/router/planner/API/memory tests: **42 passed, 5 warnings**.
+- Full backend suite: **238 passed, 1 skipped, 9 warnings**.
+- `test_real_http_provider_router_planner_and_workspace_persistence` starts a local HTTP server and sends a real request through the configured HTTPX adapter, router, planner API and workspace-scoped task store. It verifies the model request, persisted plan retrieval and cross-user denial without internet access or paid credentials.
+- Adapter tests cover capability selection, timeout, connection failure, quota/HTTP status, malformed responses, and redaction. This proves local adapter handling only; no external provider connectivity or live inference quality is claimed.
+
+### CONNECT/TLS verification status — 2026-12-11
+OpenSSL CLI-generated certificates now exercise a local TLS proxy listener and local TLS origin. The focused proxy/research/browser subset passed **73 tests with 0 skips**. Real local TLS verifies trusted success, untrusted CA rejection, wrong-SAN rejection, proxy bearer authentication, allowed/disallowed host behavior and resistance to environment proxy bypass. Additional checks cover DNS answer-set rejection and validated socket pinning using test resolver injection, connection setup and active-tunnel cancellation cleanup, and tunnel byte/idle limits. Redirect refusal and mandatory proxy configuration are covered by client tests. Full backend verification: **285 passed, 1 skipped, 9 warnings**; the sole skip is PostgreSQL integration because `TIGER_TEST_POSTGRES_URL` is not configured. `pip check`, `compileall`, blueprint JSON validation and `git diff --check` passed. External deployment, firewall/network isolation, live research/provider inference, production DNS behavior, concurrency saturation/shutdown under deployment and semantic citation correctness remain unverified.
+
+### Phase 3 deployment/readiness audit — 2026-12-11
+Separate proxy container and Compose service wiring are implemented locally. Proxy saturation now rejects with 503, active tunnels are drained on shutdown with a bounded cancellation deadline, and tests cover saturation/recovery, concurrent authentication failures, setup cancellation, idle cleanup, byte limits in both directions and repeated listener lifecycle. The opt-in deployed verification script is locally syntax/help validated; it has not contacted an external target. Local tests do not establish deployed connectivity or firewall isolation.
+
+Render same-region services can communicate privately, but private networking does not block direct backend Internet egress; platform documentation does not establish a per-service outbound firewall. Compose networking likewise does not prevent backend outbound connections. Enforced proxy-only egress remains a deployment firewall gate. Live proxy check, deployment verification, configured model inference, and a bounded live research-to-artifact run remain unverified. Phase 3 stays in progress; Phase 4 is not started.
+
+Final local rerun: focused proxy/research/browser **80 passed, 5 warnings**; full backend **292 passed, 1 skipped, 9 warnings**. The one skip is PostgreSQL integration (`TIGER_TEST_POSTGRES_URL` unset). Live external and deployment verification remain pending.
+
+### Phase 3 deployment configuration correction — 2026-12-11
+Compose now uses explicit long-syntax CA secret targets for both services, matching API and proxy CA paths. Static tests check TLS mounts, shared external token source, unpublished proxy port, proxy-only research configuration, and image secret handling. The live verifier reads `TIGER_EGRESS_VERIFY_TOKEN` and suppresses rejected argument values; HTTPS, exact-host, public-DNS, auth, redirect, and firewall-evidence checks remain. Render Secret Files, SAN, token rotation, and starter-plan cost are documented. Tests: deployment/CLI **8 passed**; focused proxy/research/browser plus static **88 passed, 5 warnings**; backend **300 passed, 1 skipped, 9 warnings**. `pip check`, compileall, JSON/YAML, help, and diff checks passed. Docker unavailable, so no build/runtime validation. Phase 3 remains in progress.
+
+### Deployment Stack CI coverage — 2026-12-11
+- Workflow configuration creates random run-only credentials and temporary CA/proxy certificates with the required `egress-proxy` DNS SAN, cleans them on step exit, validates Compose, and requests builds for both Compose images. Existing self-hosted storage validation and backup-runner build remain.
+- Docker-free deployment configuration and live CLI tests: **10 passed**; focused proxy/research/browser: **80 passed**; backend: **302 passed, 1 skipped**. Compose/Render YAML, `pip check`, `compileall`, blueprint JSON and diff checks passed.
+- Workflow behavior, Docker Compose validation, and both image builds have not run in GitHub Actions. Docker is unavailable locally; this CI coverage is configured but not yet verified. Phase 3 stays in progress and Phase 4 is not started.

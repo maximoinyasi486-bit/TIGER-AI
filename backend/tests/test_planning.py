@@ -89,6 +89,30 @@ async def test_model_backed_planner_rejects_non_json_model_output():
 
 
 @pytest.mark.asyncio
+async def test_model_backed_planner_rejects_missing_step_id_instead_of_fabricating_one():
+    import json
+    task = TaskRecord(goal="Plan a task")
+    router = StubRouter(json.dumps({
+        "task_id": str(task.task_id), "summary": "A plan",
+        "steps": [{"title": "Step", "objective": "Do work"}],
+    }))
+    with pytest.raises(InvalidPlanError, match="valid TIGER AI plan JSON"):
+        await ModelBackedPlanner(router).create_plan(task)
+
+
+@pytest.mark.asyncio
+async def test_model_backed_planner_rejects_unrecognized_output_fields():
+    import json
+    task = TaskRecord(goal="Plan a task")
+    router = StubRouter(json.dumps({
+        "task_id": str(task.task_id), "summary": "A plan", "internal_reasoning": "leak",
+        "steps": [{"step_id": "88888888-8888-4888-8888-888888888888", "title": "Step", "objective": "Do work"}],
+    }))
+    with pytest.raises(InvalidPlanError, match="valid TIGER AI plan JSON"):
+        await ModelBackedPlanner(router).create_plan(task)
+
+
+@pytest.mark.asyncio
 async def test_planning_engine_rejects_cyclic_dependencies():
     from uuid import UUID
     task = TaskRecord(goal="Plan dependent steps")

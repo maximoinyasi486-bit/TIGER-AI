@@ -67,12 +67,19 @@ class OpenAICompatibleProvider:
                 raise ValueError("API keys require HTTPS unless the provider is on loopback")
         if not model.strip():
             raise ValueError("Provider model must not be empty")
+        normalized_provider_id = provider_id.strip()
+        if not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", normalized_provider_id):
+            raise ValueError("Provider ID must be a short safe identifier")
+        if normalized_api_key and any(
+            normalized_api_key in value for value in (normalized_provider_id, model.strip())
+        ):
+            raise ValueError("Provider identity fields must not contain the API key")
         if not 1 <= timeout_seconds <= 300:
             raise ValueError("timeout_seconds must be between 1 and 300")
         self.base_url = base_url.rstrip("/")
         self.model_id = model.strip()
         self.api_key = normalized_api_key
-        self._provider_id = provider_id
+        self._provider_id = normalized_provider_id
         self.timeout_seconds = timeout_seconds
         self._client = client
 

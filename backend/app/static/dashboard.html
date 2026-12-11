@@ -199,6 +199,7 @@
             <button type="button" data-target="chat-panel" data-action="new-chat">＋ New Chat</button>
             <div class="sidebar-caption">Workspace</div>
             <button type="button" data-target="chat-history-panel">▤ Chat History</button>
+            <button type="button" data-target="projects-panel">▣ Projects</button>
             <button type="button" data-target="new-task-panel">⚡ New Task</button>
             <button type="button" data-target="task-history-panel">▤ Tasks</button>
             <button type="button" data-target="approvals-panel">✓ Approvals</button>
@@ -239,6 +240,13 @@
             <div id="conversation-list" class="task-list">
               <div class="empty">Your saved conversations will appear here.</div>
             </div>
+            <div class="error" id="conversation-history-error" role="alert"></div>
+          </section>
+          <section class="panel" id="projects-panel">
+            <div class="section-title"><h2>Projects & Context</h2><button type="button" class="secondary" id="projects-refresh-btn">Refresh</button></div>
+            <p class="muted">Project entries are saved project memories in your private workspace. Create or edit them in Memory. Dedicated project records and project task grouping are not available yet.</p>
+            <div class="error" id="projects-error" role="alert"></div>
+            <div id="projects-list" class="approval-list"><div class="empty">Sign in to load project context.</div></div>
           </section>
           <!-- END TIGER_CONVERSATION_UI_V1 -->
 
@@ -581,21 +589,84 @@
       for (const conversation of items) {
         const id = conversation.conversation_id;
         if (!id) continue;
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "chat-history-item" + (id === selectedConversationId ? " active" : "");
-        button.textContent = conversation.title || "New chat";
-        button.addEventListener("click", async () => {
+        const row = document.createElement("article");
+        row.className = "approval-card";
+        const openButton = document.createElement("button");
+        openButton.type = "button";
+        openButton.className = "chat-history-item" + (id === selectedConversationId ? " active" : "");
+        openButton.textContent = conversation.title || "New chat";
+        openButton.addEventListener("click", async () => {
           try {
             await openConversation(id);
             showPanel("chat-panel");
             document.querySelectorAll(".app-nav button").forEach(item => item.classList.toggle("active", item.dataset.target === "chat-panel"));
             closeSidebar();
           } catch (error) {
-            setError("chat-error",error.message);
+            setError("conversation-history-error",error.message);
           }
         });
-        list.appendChild(button);
+        row.appendChild(openButton);
+        const actions = document.createElement("div");
+        actions.className = "actions";
+        const rename = document.createElement("button");
+        rename.type = "button";
+        rename.className = "secondary";
+        rename.textContent = "Rename";
+        rename.addEventListener("click", async () => {
+          const title = window.prompt("Conversation name", conversation.title || "New chat");
+          if (title === null) return;
+          if (!title.trim()) { setError("conversation-history-error","Enter a name before saving."); return; }
+          rename.disabled = true;
+          try {
+            await api("/conversations/" + encodeURIComponent(id), {method:"PATCH",body:JSON.stringify({title:title.trim()})});
+            setError("conversation-history-error");
+            await loadConversations();
+          } catch (error) { setError("conversation-history-error",error.message); }
+          finally { rename.disabled = false; }
+        });
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "danger";
+        remove.textContent = "Delete";
+        remove.addEventListener("click", async () => {
+          if (!window.confirm("Delete this conversation and its messages? This cannot be undone.")) return;
+          remove.disabled = true;
+          try {
+            await api("/conversations/" + encodeURIComponent(id), {method:"DELETE"});
+            if (selectedConversationId === id) { selectedConversationId = null; renderConversationMessages([]); }
+            setError("conversation-history-error");
+            await loadConversations();
+          } catch (error) { setError("conversation-history-error",error.message); }
+          finally { remove.disabled = false; }
+        });
+        actions.append(rename,remove);
+        row.append(actions);
+        list.appendChild(row);
+      }
+    }
+
+    async function loadProjects() {
+      const list = $("projects-list");
+      list.replaceChildren();
+      addText(list,"div","empty","Loading project context…");
+      setError("projects-error");
+      try {
+        const memories = await api("/memory?limit=100");
+        const projects = memories.filter(item => item.category === "project");
+        list.replaceChildren();
+        if (!projects.length) { addText(list,"div","empty","No project context saved yet. Add a project memory in Memory to see it here."); return; }
+        for (const item of projects) {
+          const card = document.createElement("article");
+          card.className = "approval-card";
+          addText(card,"h3","",item.key);
+          addText(card,"p","",item.value);
+          addText(card,"div","muted","Updated " + new Date(item.updated_at).toLocaleString());
+          list.appendChild(card);
+        }
+      } catch (error) {
+        list.replaceChildren();
+        addText(list,"div","empty","Project context could not be loaded.");
+        setError("projects-error",error.message);
       }
     }
 
@@ -635,12 +706,16 @@
         if (!selectedConversationId) await createConversation();
         const conversationId = selectedConversationId;
         input.value = "";
-        const optimistic = [...$("chat-messages").querySelectorAll(".chat-message")];
         const bubble = document.createElement("article");
         bubble.className = "chat-message user";
         addText(bubble,"div","chat-role","You");
         addText(bubble,"div","",content);
         $("chat-messages").appendChild(bubble);
+        const pending = document.createElement("div");
+        pending.className = "empty";
+        pending.setAttribute("role","status");
+        pending.textContent = "TIGER AI is responding…";
+        $("chat-messages").appendChild(pending);
         $("chat-messages").scrollTop = $("chat-messages").scrollHeight;
         try {
           await api("/conversations/" + encodeURIComponent(conversationId) + "/messages", {
@@ -652,6 +727,8 @@
           // The API persists the user message before attempting model inference.
           try { await openConversation(conversationId); } catch (_) {}
           throw sendError;
+        } finally {
+          pending.remove();
         }
       } catch (error) {
         setError("chat-error",error.message);
@@ -663,9 +740,10 @@
     });
 
     $("chat-history-refresh").addEventListener("click", async () => {
-      try { await loadConversations(); setError("chat-error"); }
-      catch (error) { setError("chat-error",error.message); }
+      try { await loadConversations(); setError("conversation-history-error"); }
+      catch (error) { setError("conversation-history-error",error.message); }
     });
+    $("projects-refresh-btn").addEventListener("click",loadProjects);
     // END TIGER_CONVERSATION_UI_V1
 
     function renderTasks(tasks) {
@@ -1160,6 +1238,7 @@
           } else {
             showPanel(targetId);
             if (targetId === "chat-history-panel") await loadConversations();
+            if (targetId === "projects-panel") await loadProjects();
             if (targetId === "connectors-panel") await loadConnectors();
             if (targetId === "chat-panel" && selectedConversationId) await openConversation(selectedConversationId);
           }

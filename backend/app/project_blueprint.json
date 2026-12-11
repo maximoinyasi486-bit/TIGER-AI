@@ -108,7 +108,7 @@
     {
       "id": "phase_1",
       "name": "Working task workspace",
-      "status": "in_progress",
+      "status": "completed",
       "goal": "Let users create, inspect, monitor, cancel and resume tasks safely.",
       "deliverables": [
         {
@@ -124,14 +124,14 @@
         {
           "id": "budgets_and_cancel",
           "name": "Cancellation, retries and bounded execution budgets",
-          "status": "in_progress",
-          "note": "The cooperative worker enforces step/runtime/tool budgets, cancellation, lease heartbeats and stale-worker fencing. The supervisor now polls task cancellation while each tool coroutine is active and propagates cancellation into the registered tool; adapters must cooperate with asyncio cancellation. Safe retries remain restricted to explicitly classified pre-side-effect failures. Process-level termination of non-cooperative tools and production adapters remain outstanding. Cooperative in-flight tool cancellation is verified by CI run 48335487720 (110 tests passed); this cancels asyncio tool coroutines but cannot forcibly terminate non-cooperative external processes."
+          "status": "completed",
+          "note": "The cooperative worker enforces step/runtime/tool budgets, cancellation, lease heartbeats and stale-worker fencing. The supervisor polls cancellation during active tool coroutines and propagates asyncio cancellation; adapters must cooperate. Retries are restricted to explicitly classified pre-side-effect failures. Phase 1 cooperative behavior is covered by worker/supervisor tests. Forced termination of non-cooperative external processes is deferred to the isolated execution sandbox phase."
         },
         {
           "id": "mobile_dashboard",
           "name": "Mobile-first task dashboard",
-          "status": "in_progress",
-          "note": "Responsive dashboard served at / supports registration/login/logout, task creation/list/detail/events, model-backed plan generation, cancellation, checkpoint resume, approve/reject actions, authenticated SSE with durable cursors/reconnect, and workspace artifact upload/list/download. Keyboard-visible focus, polite live status announcements and reduced-motion support have been added; full assistive-technology/device testing remains pending. GitHub Actions run 48349986199 passed 155 tests (9 warnings, 8.03 seconds). Richer logs and deployed worker integration remain outstanding."
+          "status": "completed",
+          "note": "Responsive dashboard served at / supports registration/login/logout, persistent model-backed conversations and history open/rename/delete, task create/list/detail/events, model-backed planning, cancellation, checkpoint resume, approvals, authenticated SSE, artifact upload/list/download, project-category memory view, memory controls, provider diagnostics, supported GitHub connector controls and failure diagnostics. Sidebar is a mobile slide-out and desktop navigation. Keyboard focus, polite live status and reduced-motion support are present. Backend tests verify responsive navigation markup and supported view/API wiring. Final local suite: 233 passed, 1 skipped, 9 warnings. No browser/frontend runtime is installed for real device or assistive-technology verification. Dedicated project records/task grouping, production worker deployment and fuller log rendering remain outstanding."
         },
         {
           "id": "identity",
@@ -141,13 +141,13 @@
         {
           "id": "checkpoint_resume",
           "name": "Durable checkpoints, paginated events and safe resume contract",
-          "status": "in_progress",
-          "note": "SQLite queue claims establish worker leases; heartbeats and fenced lifecycle/checkpoint writes prevent stale workers from committing after lease loss. Expired tasks resume from the latest durable checkpoint; tasks without a checkpoint fail closed. Authenticated SSE streams durable events by cursor, emits terminal state and closes on disconnect or five-minute budget. Multi-process deployment and in-flight tool cancellation remain outstanding."
+          "status": "completed",
+          "note": "SQLite queue claims establish worker leases; heartbeats and fenced lifecycle/checkpoint writes prevent stale workers from committing after lease loss. Expired tasks resume from the latest durable checkpoint; tasks without a checkpoint fail closed. Authenticated SSE streams durable events by cursor, emits terminal state and closes on disconnect or five-minute budget. Cooperative in-flight cancellation is tested; multi-process production deployment remains a later reliability gate."
         },
         {
           "id": "in_process_worker",
           "name": "Opt-in same-process worker for planned tasks",
-          "status": "in_progress",
+          "status": "completed",
           "note": "TIGER_AI_ENABLE_WORKER=true starts TaskWorker.serve() inside FastAPI and shuts it down with app lifespan. Plan workers claim only tasks with persisted plans. This is for single-process SQLite operation; external process supervision, shared database and production deployment remain outstanding."
         }
       ],
@@ -172,19 +172,19 @@
           "id": "real_provider",
           "name": "At least one real inference adapter with verified connectivity and quota behavior",
           "status": "in_progress",
-          "note": "Added an HTTPX-backed OpenAI-compatible chat-completions adapter with optional bearer authentication, environment configuration, timeout/error handling and Ollama-compatible /v1 routing. Authenticated /system/providers/status performs a bounded (maximum five-second) live GET probe of the configured provider model-list endpoint, refuses redirects, reports reachable/unreachable, and never returns endpoint details or secrets. Mocked CI verifies chat-completion request/response parsing, model-list endpoint selection, redirect refusal, transport-error handling and status redaction. These tests verify adapter behavior only: no live model endpoint is configured or proven in this repository environment, so successful chat inference, model quality, quota/cost behavior and deployment integration remain unverified."
+          "note": "Added an HTTPX-backed OpenAI-compatible chat-completions adapter with optional bearer authentication, environment configuration, timeout/error handling and Ollama-compatible /v1 routing. Authenticated /system/providers/status performs a bounded (maximum five-second) live GET probe of the configured provider model-list endpoint, refuses redirects, reports reachable/unreachable, and never returns endpoint details or secrets. Mocked CI verifies chat-completion request/response parsing, model-list endpoint selection, redirect refusal, transport-error handling and status redaction. These tests verify adapter behavior only: no live model endpoint is configured or proven in this repository environment, so successful chat inference, model quality, quota/cost behavior and deployment integration remain unverified. A new local HTTP-server integration test exercises the real configured adapter → router → planner API → workspace persistence/retrieval path and cross-user denial; focused suite passed 42 tests and full backend suite passed 238 tests (1 skipped, 9 warnings). This is local adapter integration evidence only, not external provider connectivity, inference quality, or quota/cost verification."
         },
         {
           "id": "planner",
           "name": "Structured planner and acceptance-criteria generator",
           "status": "in_progress",
-          "note": "ModelBackedPlanner requests strict JSON plans from ModelRouter, includes the registered ToolGateway catalog in its prompt, and rejects invented tool names. PlanningEngine validates task identity, step budget, unique IDs, acyclic known dependencies and secret-free arguments. Authenticated plan APIs persist plans per workspace. CI uses mocked providers; live model planning remains unverified. Planner receives bounded project memory from the authenticated user's workspace only; context is capped at 20 entries and 1,000 characters per value."
+          "note": "ModelBackedPlanner requests strict JSON plans from ModelRouter, includes the registered ToolGateway catalog in its prompt, and rejects invented tool names. PlanningEngine validates task identity, step budget, unique IDs, acyclic known dependencies and secret-free arguments. Authenticated plan APIs persist plans per workspace. CI uses mocked providers; live model planning remains unverified. Planner receives bounded project memory from the authenticated user's workspace only; context is capped at 20 entries and 1,000 characters per value. Regression validation now requires explicit model-supplied step IDs and rejects unknown output schema fields. A local HTTP mock verifies actual adapter/router/planner/API integration, persisted retrieval and tenant isolation; this does not establish live inference quality."
         },
         {
           "id": "supervisor",
           "name": "Supervisor that tracks plan steps, dependencies, budgets and outcomes",
           "status": "in_progress",
-          "note": "Dependency-aware PlanTaskExecutor dispatches only registered typed tools, enforces dependencies/budgets, checkpoints step outcomes and pauses before approval-required actions. The canonical factory registers workspace file tools and wires exact one-time approval consumption. An opt-in FastAPI in-process worker executes only persisted plans. Durable approval APIs, redaction, rejection cancellation and resume are CI-tested; production process supervision, browser automation, live inference and production worker supervision remain outstanding; allowlisted research fetch tools are available only with an explicit trusted egress proxy and domain allowlist. Contextual tools receive only completed step results and the current step's declared dependency IDs. Consumed step outputs are pruned from subsequent checkpoints when no pending step needs them, while the final step result is retained; CI run 48339376335 passed 120 tests."
+          "note": "Dependency-aware PlanTaskExecutor dispatches only registered typed tools, enforces dependencies/budgets, checkpoints step outcomes and pauses before approval-required actions. The canonical factory registers workspace file tools and wires exact one-time approval consumption. An opt-in FastAPI in-process worker executes only persisted plans. Durable approval APIs, redaction, rejection cancellation and resume are CI-tested; production process supervision, browser automation, live inference and production worker supervision remain outstanding; allowlisted research fetch tools are available only with an explicit trusted egress proxy and domain allowlist. Contextual tools receive only completed step results and the current step's declared dependency IDs. Consumed step outputs are pruned from subsequent checkpoints when no pending step needs them, while the final step result is retained; CI run 48339376335 passed 120 tests. Model plans reach execution only after PlanningEngine validation and persistence; the executor loads the owner/workspace-scoped persisted plan and dispatches registered typed tools only. No arbitrary shell tool is registered."
         },
         {
           "id": "project_memory",
@@ -209,30 +209,31 @@
           "id": "research_agent",
           "name": "Research and source-verification agent",
           "status": "in_progress",
-          "note": "Added typed research.search_web (DuckDuckGo HTML), research.collect_search_results, research.fetch_page, research.collect_sources, research.build_evidence_dossier and optional research.synthesize_dossier. Search is enabled only when html.duckduckgo.com and intended evidence hostnames are explicitly allowlisted. Search results are filtered to exact allowlisted HTTPS hosts; redirects are rejected and all requests use the mandatory HTTPS egress proxy. The supervisor passes prior step results only to contextual tools and only declared dependencies can be read. Excerpt limits and consumed-step result pruning keep durable checkpoints bounded. Model synthesis is registered only when an OpenAI-compatible provider is configured; it requires citations from the supplied dossier and explicitly does not claim independent verification. CI run 48340380377 passed 123 tests. Live proxy validation, live model connectivity, independent fact verification and browser automation remain outstanding."
+          "note": "PARTIAL. HTTPS CONNECT proxy validates DNS answer sets and pins sockets; destination TLS is client-verified through the tunnel. Local operational tests cover immediate 503 at capacity, capacity recovery, active-tunnel drain, setup cancellation at shutdown deadline, idle cleanup, directional byte limits and repeated listener cleanup. Separate non-root Docker service and Compose private service discovery are configured. Render same-region private networking is supported, but neither Render private networking nor Compose networking blocks direct backend Internet egress; enforceable proxy-only egress still requires a verified host/network firewall. Local tests and the opt-in live verification script do not establish deployment or firewall behavior. Live external proxy/provider inference and semantic citation correctness remain unverified. Deployment configuration correction verified locally: explicit Compose CA secret targets and matching API/proxy CA paths; live verification token is environment-only with safe rejected-argument handling; Docker-free static configuration/CLI tests pass. Full local backend suite passed 300 tests with 1 PostgreSQL integration skip and 9 warnings. Docker builds/runtime, live deployment/firewall behavior, and external research remain unverified. Deployment Stack CI now generates per-run random authentication values and temporary CA/proxy certificates, validates Compose, and builds both API and egress-proxy Compose images; Docker-free workflow/configuration tests pass. The GitHub Actions workflow has not run in this update, and local Docker is unavailable, so image builds remain unverified."
         },
         {
           "id": "browser_agent",
           "name": "Isolated browser agent with domain allowlists",
           "status": "in_progress",
-          "note": "Read-only browser.open_page is registered when strict research egress is configured; it uses the mandatory HTTPS proxy and exact-host allowlist, per-task bounded in-memory session history, and returns page text as untrusted data. It does not support JavaScript, cookies, downloads or persistent profiles. CI run 48343720356 passed 131 tests and document extraction CI run 48346227985 passed 138 tests. Full interactive browser and live proxy validation remain outstanding."
+          "note": "PARTIAL. Read-only browser uses the configured proxy and exact-host allowlist; it refuses redirects and has bounded in-memory task history. Its shared research egress path is covered by real local HTTPS CONNECT/TLS integration tests generated with OpenSSL CLI. External TLS operation and deployment remain unverified."
         },
         {
           "id": "file_tools",
           "name": "Document and file processing tools",
           "status": "in_progress",
-          "note": "Workspace-scoped UTF-8 text read/list/write tools are registered with traversal, absolute path, symlink, credential-file and size protections; writes require durable approval. Added typed read-only workspace.document.read for bounded PDF, DOCX and XLSX extraction with archive expansion checks; macros and embedded code are never executed and extracted content is marked untrusted. Added workspace artifact storage plus authenticated upload/list/download APIs and dashboard controls: per-file 10 MiB, 100 artifacts/workspace, safe filename and extension allowlist, attachment-only downloads, no execution. Typed read-only workspace.artifact.extract now parses uploaded PDF/DOCX/XLSX using the bounded document parser. Artifact size and SHA-256 are verified before download/extraction; generic workspace file tools cannot access the internal artifact directory. Added approval-gated typed workspace.artifact.create_text for bounded Markdown, CSV and plain-text deliverables. GitHub Actions run 48350600954 passed 156 tests (9 warnings, 5.53 seconds). Generated report packaging, conversion/export and OCR remain outstanding."
+          "note": "PARTIAL. Workspace-scoped text tools, bounded read-only PDF/DOCX/XLSX extraction, archive expansion checks, authenticated artifact upload/list/download, integrity verification and approval-gated generated text/cited Markdown reports are implemented. A deterministic local research task verified approved report artifact delivery and download integrity. Macros and embedded code are not executed; extracted content remains untrusted. OCR, conversion/export, spreadsheet analysis/generation and live externally configured research delivery remain outstanding."
         },
         {
           "id": "tool_gateway",
           "name": "Typed tool gateway, policy checks and approval queue",
           "status": "in_progress",
-          "note": "Typed allowlisted gateway validates Pydantic arguments, bounds time/results and passes trusted context only to contextual tools. Durable workspace-scoped approval queue, redaction, exact-argument one-time decisions and approve/reject APIs are tested. Workspace file tools run end-to-end through opt-in worker; browser/research adapters and dashboard streaming remain outstanding."
+          "note": "PARTIAL. Typed allowlisted gateway validates Pydantic arguments, bounds time/results and passes dependency-scoped context only to contextual tools. Durable workspace-scoped approval queue, redaction, exact-argument one-time decisions, cancellation, checkpoints and approve/reject APIs are tested. Research/browser/file tools are wired into the opt-in worker; production multi-process supervision and independent security review remain outstanding."
         },
         {
           "id": "progress_evidence",
           "name": "Progress streaming, checkpoints and evidence reports",
-          "status": "not_started"
+          "status": "in_progress",
+          "note": "PARTIAL. Existing durable task events, cancellation, checkpoint/resume, dependency-scoped tool results, evidence dossiers and approval-gated cited Markdown artifacts are covered by backend tests. A deterministic authenticated local end-to-end task verified dossier persistence across SQLite reopen, approval pause/resume, artifact integrity and user/workspace isolation. Live external proxy/model services have not been used; citation IDs are validated but semantic entailment is not verified."
         }
       ],
       "exit_criteria": [
@@ -386,7 +387,7 @@
     }
   ],
   "next_required_work": [
-    "Independently validate the configured research egress proxy's DNS/IP restrictions and perform a live allowlisted HTTPS fetch; mocked CI does not prove proxy safety or connectivity.",
+    "Deploy the HTTPS CONNECT proxy with a trusted certificate, private listener/firewall and outbound network policy; independently review it and perform a live allowlisted HTTPS fetch. Local mocks do not prove deployed network security.",
     "Configure an explicitly chosen OpenAI-compatible model endpoint and verify live inference, structured planning, research synthesis and quota/cost behavior; no live provider is currently verified.",
     "Complete an end-to-end bounded research task using live search, source collection, evidence dossier, model synthesis and approval-gated artifact publishing, then retain the task/event/artifact evidence.",
     "Complete interactive browser capabilities only after isolated sessions, domain permissions, download handling and sandbox boundaries are designed and tested; the current browser is read-only.",
@@ -400,7 +401,8 @@
         "id": "M01",
         "feature": "Goal intake and clarification",
         "phase": "phase_1",
-        "status": "planned"
+        "status": "in_progress",
+        "note": "Authenticated chat and task composers persist user input and send it to a configured provider; automatic goal clarification is not implemented."
       },
       {
         "id": "M02",
@@ -413,13 +415,14 @@
         "feature": "Browser automation and isolated sessions",
         "phase": "phase_3",
         "status": "in_progress",
-        "note": "A read-only browser.open_page tool uses the mandatory HTTPS research proxy and exact-host allowlist, with per-task bounded in-memory session history. No JavaScript, cookies, downloads or persistent profiles; full interactive automation and live proxy validation remain pending. CI run 48343720356 passed 131 tests."
+        "note": "Read-only browser uses strict research fetcher; local HTTPS CONNECT proxy validates every DNS answer and pins the socket destination. Live deployment/TLS verification remains pending; interactive browser features are absent."
       },
       {
         "id": "M04",
         "feature": "Research, citations and source verification",
         "phase": "phase_3",
-        "status": "planned"
+        "status": "in_progress",
+        "note": "Research dossier and cited artifact pipeline plus local tested HTTPS CONNECT egress proxy; DNS answer validation and pinned socket implemented. Deployed connectivity, independent review and semantic citation support remain unverified."
       },
       {
         "id": "M05",
@@ -444,7 +447,7 @@
         "feature": "Progress streaming, checkpoints and resume",
         "phase": "phase_1",
         "status": "in_progress",
-        "note": "Durable event/checkpoint API and checkpoint-safe budget counters implemented; worker execution and live progress streaming pending."
+        "note": "Durable event/checkpoint APIs, authenticated SSE replay/reconnect, dashboard event rendering and checkpoint resume are implemented and tested. Multi-process production supervision and device verification remain pending."
       },
       {
         "id": "M09",
@@ -570,23 +573,36 @@
     ]
   },
   "last_verified_milestone": {
-    "date": "2026-12-09",
-    "area": "provider_connectivity_probe_regression_coverage",
-    "commit": "1e02510154d1f27d6508890bcd850fb2a0380e83",
-    "ci_run": 48358307515,
-    "ci_result": "164 passed, 9 warnings, 6.83 seconds",
+    "date": "2026-12-11",
+    "area": "phase_3_deployment_stack_ci",
+    "commit": null,
+    "ci_run": null,
+    "ci_result": "Local deployment configuration and live egress CLI tests: 10 passed. Focused proxy/research/browser tests: 80 passed, 5 warnings. Full backend suite: 302 passed, 1 skipped, 9 warnings; PostgreSQL integration skipped because TIGER_TEST_POSTGRES_URL is unset. pip check, compileall, blueprint JSON, Compose/Render YAML, and git diff --check passed. Local Docker is unavailable; GitHub Actions has not run, so Compose validation and both image builds are not yet verified.",
     "completed": [
-      "probe configured OpenAI-compatible model-list endpoint with a five-second maximum timeout and redirects disabled",
-      "report only reachable or unreachable without exposing endpoint URLs, response bodies or API keys",
-      "test model-list URL and bearer header using a deterministic injected HTTP transport",
-      "verify redirects are not followed and transport errors map to unreachable",
-      "verify complete backend CI suite"
+      "Added separately runnable HTTPS CONNECT proxy with exact-host allowlist, bearer proxy authentication and DNS resolution per new connection.",
+      "Validates all IPv4/IPv6 DNS answers and rejects mixed or non-global answers; connects directly to a validated sockaddr without a second DNS lookup.",
+      "Preserves destination TLS through CONNECT so the HTTPX client performs original-host certificate verification.",
+      "App research/search clients send proxy bearer token, disable environment proxy inheritance and refuse redirects; missing URL/allowlist/token leaves research tools disabled or fails startup configuration.",
+      "Added deterministic address, DNS answer change/failure, allowlist and no-socket-after-denial tests.",
+      "Added OpenSSL CLI-based ephemeral CA/server certificate helpers and loopback HTTPS proxy/origin tests; loopback DNS mapping is scoped to test monkeypatches and no production policy override is exposed.",
+      "Added separate non-root proxy image and Compose service with private service discovery, explicit shared-secret/allowlist configuration, CA trust, readiness check and bounded resources.",
+      "Added an opt-in live egress verification script that never claims external firewall isolation and does not print credentials.",
+      "Render private networking supports same-region backend-to-proxy traffic but does not enforce proxy-only public egress; Compose bridge networking also leaves backend direct egress available.",
+      "Mapped the Compose egress CA secret explicitly to /run/secrets/egress-ca.crt for both API and proxy and aligned their CA environment paths.",
+      "Moved live verifier token input to TIGER_EGRESS_VERIFY_TOKEN and suppresses unknown command-line values.",
+      "Documented Render Secret File names/paths, proxy certificate SAN, coordinated token rotation, and starter-plan cost status.",
+      "Added Docker-free Compose/Render and verifier CLI configuration tests.",
+      "Updated Deployment Stack CI to generate per-run cryptographically random CI-only API and egress tokens and temporary allowed-host configuration without printing values.",
+      "Workflow generates a short-lived temporary CA and proxy certificate with DNS SAN egress-proxy, then cleans the .env and certificate/key files using an EXIT trap.",
+      "Workflow runs docker compose config --quiet and docker compose build api egress-proxy; self-hosted PostgreSQL/MinIO validation and off-site backup-runner build remain enabled.",
+      "Added static regression coverage for both image build targets, temporary fixture generation/cleanup, Compose CA targets, TLS/auth configuration and the unpublished proxy port."
     ],
     "remaining": [
-      "live chat-completions inference smoke test against a real configured provider",
-      "verify model quality, quotas and operational behavior with a real endpoint",
-      "independently verify deployed research proxy DNS/IP destination restrictions and DNS-rebinding resistance",
-      "perform live allowlisted HTTPS research and end-to-end task"
+      "Deploy proxy with trusted certificate, private listener/firewall and outbound network policy; independently review and live-verify.",
+      "Complete live research/model task and semantic source verification.",
+      "Configure and independently verify host/network firewall rules that prevent backend direct Internet egress; Render private networking and Compose networking do not provide that control.",
+      "Live deployment, external firewall enforcement, and configured research/model integration remain unverified.",
+      "Run Deployment Stack CI on GitHub Actions to verify Compose parsing and both Docker image builds; then continue the independent live deployment, firewall, provider inference, and research-to-artifact security gates."
     ]
   }
 }

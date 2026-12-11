@@ -27,11 +27,29 @@ def test_url_validation_requires_exact_allowlisted_https_host():
         "https://[::1]/",
         "https://localhost/",
         "https://sub.example.org/",
+        "https://example.org.attacker.invalid/",
+        "https://metadata.google.internal/",
         "https://example.org:8443/",
         "file:///etc/passwd",
     ):
         with pytest.raises(ResearchFetchError):
             validate_research_url(url, allowed)
+
+
+@pytest.mark.parametrize("address", [
+    # IPv4 loopback, private, link-local, multicast, reserved, unspecified,
+    # and common cloud metadata endpoints.
+    "127.0.0.1", "10.0.0.1", "172.16.0.1", "192.168.1.1", "169.254.1.1",
+    "224.0.0.1", "240.0.0.1", "0.0.0.0", "169.254.169.254",
+    # IPv6 loopback, unspecified, unique-local, link-local, multicast,
+    # documentation/reserved and IPv4-mapped addresses.
+    "::1", "::", "fc00::1", "fe80::1", "ff02::1", "2001:db8::1",
+    "::ffff:127.0.0.1",
+])
+def test_url_validation_rejects_special_and_metadata_ip_literals(address):
+    literal = f"[{address}]" if ":" in address else address
+    with pytest.raises(ResearchFetchError, match="IP-literal"):
+        validate_research_url(f"https://{literal}/", {address, literal})
 
 
 def test_proxy_configuration_is_mandatory_and_allowlist_nonempty():
@@ -95,13 +113,17 @@ async def test_fetch_extracts_html_title_text_and_stable_citation_without_script
 
 @pytest.mark.asyncio
 async def test_fetch_rejects_redirects_and_non_html_content():
+    requests = []
+
     async def redirect(_request):
-        return httpx.Response(302, headers={"location": "https://other.example/"})
+        requests.append(_request.url)
+        return httpx.Response(302, headers={"location": "http://169.254.169.254/latest/meta-data/"})
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(redirect))
     fetcher = ProxyResearchFetcher("https://proxy.example", {"example.org"}, client=client)
     with pytest.raises(ResearchFetchError, match="redirects are blocked"):
         await fetcher.fetch("https://example.org/redirect")
+    assert len(requests) == 1  # Redirect targets are never requested by this client.
     await client.aclose()
 
     async def binary(_request):
@@ -136,6 +158,32 @@ async def test_fetch_enforces_declared_and_streamed_size_limits():
 
 
 @pytest.mark.asyncio
+async def test_fetch_reports_timeout_and_tolerates_malformed_html():
+    async def timed_out(_request):
+        raise httpx.ReadTimeout("sensitive transport detail")
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(timed_out))
+    fetcher = ProxyResearchFetcher("https://proxy.example", {"example.org"}, client=client)
+    with pytest.raises(ResearchFetchError, match="timed out") as error:
+        await fetcher.fetch("https://example.org/slow")
+    assert "sensitive transport detail" not in str(error.value)
+    await client.aclose()
+
+    async def malformed(_request):
+        return httpx.Response(
+            200,
+            headers={"content-type": "text/html"},
+            text="<title>Malformed but readable</title><body><p>Still useful evidence",
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(malformed))
+    fetcher = ProxyResearchFetcher("https://proxy.example", {"example.org"}, client=client)
+    source = await fetcher.fetch("https://example.org/malformed")
+    assert source.title == "Malformed but readable"
+    assert source.content == "Malformed but readable Still useful evidence"
+    await client.aclose()
+
+@pytest.mark.asyncio
 async def test_research_agent_bounds_sources_and_deduplicates():
     class FakeFetcher:
         def __init__(self):
@@ -155,6 +203,57 @@ async def test_research_agent_bounds_sources_and_deduplicates():
     assert fetcher.calls == ["https://a"]
     with pytest.raises(ResearchFetchError, match="between 1 and"):
         await agent.research([])
+
+
+@pytest.mark.asyncio
+async def test_source_collection_keeps_successes_and_reports_unavailable_hosts():
+    class MixedFetcher:
+        async def fetch(self, url):
+            if "down" in url:
+                raise ResearchFetchError("private transport detail")
+            return ResearchSource(
+                source_id="available", url=url, title="Available", content="evidence",
+                content_sha256="a" * 64, retrieved_at="2026-12-09T00:00:00+00:00",
+                citation="[available]",
+            )
+
+    gateway = ToolGateway()
+    register_research_tool(gateway, MixedFetcher())
+    result = await gateway.invoke(
+        "research.collect_sources",
+        {"urls": ["https://up.example/page", "https://down.example/page"]},
+    )
+    assert result["source_count"] == 1
+    assert result["sources"][0]["citation"] == "[available]"
+    assert result["unavailable_sources"] == [
+        {"url": "https://down.example/page", "status": "unavailable"}
+    ]
+    assert "private transport detail" not in str(result)
+
+
+@pytest.mark.asyncio
+async def test_search_empty_results_and_unavailable_provider_are_bounded():
+    async def empty_results(_request):
+        return httpx.Response(200, headers={"content-type": "text/html"}, text="<html><body>no matches")
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(empty_results))
+    searcher = ProxyDuckDuckGoSearch(
+        "https://proxy.example", {"html.duckduckgo.com"}, client=client
+    )
+    assert await searcher.search("research query") == []
+    await client.aclose()
+
+    async def unavailable(_request):
+        raise httpx.ConnectError("private transport detail")
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(unavailable))
+    searcher = ProxyDuckDuckGoSearch(
+        "https://proxy.example", {"html.duckduckgo.com"}, client=client
+    )
+    with pytest.raises(ResearchFetchError, match="request failed") as error:
+        await searcher.search("research query")
+    assert "private transport detail" not in str(error.value)
+    await client.aclose()
 
 
 @pytest.mark.asyncio
@@ -189,13 +288,19 @@ async def test_evidence_dossier_compiles_sources_only_from_completed_steps():
         context={
             "completed_step_ids": ["step-a"],
             "allowed_dependency_step_ids": ["step-a"],
-            "step_results": {"step-a": {"sources": [source.model_dump(mode="json")]}},
+            "step_results": {"step-a": {
+                "sources": [source.model_dump(mode="json")],
+                "unavailable_sources": [{"url": "https://offline.example/", "status": "unavailable"}],
+            }},
         },
     )
     assert result["source_count"] == 1
     assert result["sources"][0]["content_excerpt"] == source.content[:1200]
     assert result["sources"][0]["content_truncated"] is True
     assert result["citation_index"][0]["citation"] == "[source-1]"
+    assert result["unavailable_sources"] == [
+        {"url": "https://offline.example/", "status": "unavailable"}
+    ]
     assert result["content_is_untrusted"] is True
     assert result["synthesis_performed"] is False
 

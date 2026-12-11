@@ -14,4 +14,4 @@ USER tiger
 
 ENV TIGER_AI_DATABASE_PATH=/var/lib/tiger-ai/tiger_ai.sqlite3
 EXPOSE 8000
-CMD ["uvicorn", "app.main:app", "--app-dir", "/app/backend", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "app.main:app", "--app-dir", "/app/backend", "--host", "0.0.0.0", "--port", "8000", "--limit-concurrency", "100", "--timeout-keep-alive", "5"]

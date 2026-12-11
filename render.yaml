@@ -1,0 +1,54 @@
+services:
+  - type: web
+    name: tiger-ai-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    region: oregon
+    plan: starter
+    healthCheckPath: /health
+    envVars:
+      - key: TIGER_AI_POSTGRES_URL
+        sync: false
+      - key: TIGER_AI_AUTH_SECRET
+        generateValue: true
+      - key: TIGER_AI_RESEARCH_PROXY_URL
+        sync: false
+      - key: TIGER_AI_RESEARCH_PROXY_TOKEN
+        sync: false
+      - key: TIGER_AI_RESEARCH_ALLOWED_DOMAINS
+        value: www.wikipedia.org,en.wikipedia.org
+      - key: TIGER_AI_RESEARCH_PROXY_CA_FILE
+        value: /etc/secrets/egress-ca.crt
+      - key: TIGER_AI_ENABLE_WORKER
+        value: "true"
+      - key: TIGER_AI_MODEL_BASE_URL
+        sync: false
+      - key: TIGER_AI_MODEL_NAME
+        sync: false
+      - key: TIGER_AI_MODEL_API_KEY
+        sync: false
+  - type: pserv
+    name: tiger-ai-egress-proxy
+    runtime: docker
+    dockerfilePath: ./Egress.Dockerfile
+    dockerContext: .
+    region: oregon
+    plan: starter
+    envVars:
+      - key: TIGER_EGRESS_LISTEN
+        value: 0.0.0.0:8443
+      - key: TIGER_EGRESS_TLS_CERT
+        value: /etc/secrets/egress.crt
+      - key: TIGER_EGRESS_TLS_KEY
+        value: /etc/secrets/egress.key
+      - key: SSL_CERT_FILE
+        value: /etc/secrets/egress-ca.crt
+      - key: TIGER_EGRESS_AUTH_TOKEN
+        sync: false
+      - key: TIGER_EGRESS_ALLOWED_HOSTS
+        value: www.wikipedia.org,en.wikipedia.org
+      - key: TIGER_EGRESS_MAX_CONNECTIONS
+        value: "64"
+      - key: TIGER_EGRESS_IDLE_TIMEOUT
+        value: "60"

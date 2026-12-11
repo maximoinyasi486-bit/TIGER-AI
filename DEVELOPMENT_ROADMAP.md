@@ -13,7 +13,9 @@ The target is Manus + Codex capability, delivered in verifiable stages. A roadma
 **Exit criteria:** clean install, API starts, health test passes, CI is green.
 
 ## Phase 1 — Working task workspace
-- [x] Mobile-first dashboard with auth, tasks, plans, events, approvals, authenticated SSE progress and workspace artifact upload/list/download; accessibility/device testing and deployed worker remain pending.
+- [x] Mobile-first dashboard with auth, task create/list/detail, plans, events, approvals, authenticated SSE progress, artifact upload/list/download, memory, provider diagnostics and supported connectors; mobile drawer navigation and workspace views are implemented. Full assistive-technology/device testing and deployed worker operation remain pending.
+- [x] Functional persistent chat composer and history with open, rename and delete actions; model responses use the configured provider and clearly retain the user message when inference is unavailable.
+- [x] Projects view presents user-owned project-category memory and explicitly identifies the absence of dedicated project/task-grouping records.
 - [x] Task create/list/detail APIs.
 - [x] Persistent task state and event history (SQLite single-process foundation).
 - [x] Task lifecycle updated_at, cursor-paginated event history, durable checkpoint storage, failed-task resume and authenticated SSE event replay.
@@ -23,25 +25,42 @@ The target is Manus + Codex capability, delivered in verifiable stages. A roadma
 
 **Exit criteria:** a user can create, monitor, cancel, and retrieve a task safely.
 
+### Phase 1 workspace verification — 2026-12-11
+- [x] Dashboard workspace views are linked to authenticated APIs for conversations, tasks/events, approvals, workspace artifacts, project memory, provider status, connectors and failure diagnostics. Views show loading, empty or actionable error states where requests are asynchronous.
+- [x] Conversation history supports opening, renaming and confirmed deletion. Conversation content remains in the existing SQLite/PostgreSQL task-store schema; no schema change or migration was needed for this UI increment.
+- [x] Projects displays only `category=project` memory records and states that dedicated project entities and task grouping are not implemented.
+- [x] Final local Backend CI-equivalent run after workspace and phase-control updates: **233 passed, 1 skipped, 9 warnings** (Python 3.14, 34.47 seconds); focused dashboard/chat/memory run: **14 passed, 5 warnings**. The first full run found a stale phase-status assertion, which was updated and then passed on rerun.
+- [ ] Real Android/desktop browser interaction and assistive-technology checks remain unavailable in this environment. There is no frontend package/build/test command and no Node/browser runtime installed.
+- [ ] Production multi-process worker supervision, forced termination of non-cooperative tools, auth hardening and live model-provider verification remain deployment/security gates; the current worker is opt-in and single-process.
+
 ## Phase 2 — Agent brain and model routing
 - [x] Provider interface and capability registry.
-- [x] Capability-aware model router and configurable OpenAI-compatible local/self-hosted endpoint adapter (live connectivity and hosted quota verification remain).
-- [x] Model-backed structured planner with dependency validation and workspace-scoped plan persistence (live model output evaluation remains).
+- [x] Capability-aware model router and configurable OpenAI-compatible local/self-hosted endpoint adapter. Local HTTP request/response, provider errors, redaction, timeout, and capability routing are tested; external connectivity and quota remain unverified.
+- [x] Model-backed structured planner with dependency validation and workspace-scoped persistence. A local HTTP mock now exercises the configured adapter, router, authenticated planning API, persistence, and owner isolation; live model output evaluation remains unverified.
 - [x] Memory scoped by user/project with deletion and retention controls (authenticated CRUD, tenant isolation, 1–365 day retention, expiry cleanup, credential-like value rejection, bounded authenticated planner context and mobile dashboard controls; independent privacy review and export remain).
 - [x] Graceful no-provider behavior returns an explicit unavailable response; no fake plan is generated.
-- [x] Authenticated provider status endpoint reports configuration and registered capabilities without secrets; connectivity is labeled unverified and no probe is run.
+- [x] Authenticated provider status endpoint reports configuration and registered capabilities without secrets and performs a bounded model-list reachability probe; that probe does not establish chat inference or model quality.
+
+### Phase 2 local verification — 2026-12-11
+- [x] Focused provider/router/planner/API/memory suite: **42 passed, 5 warnings**.
+- [x] Backend suite after Phase 2 regression coverage: **238 passed, 1 skipped, 9 warnings** (Python 3.14, 35.03 seconds).
+- [x] A local HTTP server test uses the actual OpenAI-compatible adapter and authenticated planning endpoint; it verifies the request, structured response, persisted retrieval, and cross-user plan isolation without internet access or paid credentials.
+- [x] Model-generated plans must include step IDs and reject unknown schema fields; existing graph, budget, tool-catalog, and secret-argument checks remain in force.
+- [ ] No external model endpoint was configured. Live provider connectivity, inference quality, quota/cost behavior, and production deployment are not verified by the local HTTP test.
 
 **Exit criteria:** a task can be planned through a configured model adapter, with provider failures handled honestly.
 
 ## Phase 3 — Manus-like execution
-- [ ] Research and source-verification agent (implemented increments: optional allowlisted DuckDuckGo search, bounded fetch/collect, dependency-scoped evidence dossier and optional model-backed cited synthesis; live proxy/model validation and independent source verification pending).
-- [x] Read-only browser navigation foundation: `browser.open_page` uses the mandatory HTTPS research proxy and exact-host allowlist, with per-task bounded in-memory session history; no cookies, JavaScript, downloads or persistent profiles.
+- [ ] **PARTIAL — Research and source-verification agent:** optional allowlisted DuckDuckGo search, bounded fetch/collect, dependency-scoped evidence dossier, optional model synthesis, and approval-gated report artifacts exist. A deterministic authenticated local task verified two mock sources plus one outage, dossier persistence across SQLite reopen, citation-ID validation/rejection, approval pause/resume, artifact hash verification, and tenant isolation. This does not verify semantic source support or independent fact checking.
+- [ ] **PARTIAL — Read-only browser foundation:** `browser.open_page` uses the configured HTTPS research proxy and exact-host allowlist, with per-task bounded in-memory history; no cookies, JavaScript, downloads or persistent profiles. It is not interactive browser automation.
 - [ ] Full interactive browser agent (JavaScript, click/form interaction, downloads, durable profile isolation, and live proxy validation) remains pending.
-- [x] Bounded read-only PDF/DOCX/XLSX extraction plus authenticated workspace artifact upload/list/download; GitHub Actions run `48348463964` passed 151 tests. Generated report packaging, conversion/export and OCR remain pending.
-- [x] Typed allowlisted tool gateway with Pydantic argument validation, bounded time/results, approval queue, redaction and authenticated decision API.
-- [x] Progress streaming, durable checkpoints and approval-gated cited research-report publishing implemented; end-to-end live proxy/model task evidence remains pending.
+- [ ] **PARTIAL — File and artifact handling:** workspace-isolated PDF/DOCX/XLSX extraction and authenticated upload/list/download are bounded and tested; generated cited Markdown reports require approval. OCR, PDF/export conversion, spreadsheet analysis/generation and a complete externally configured research-to-artifact run remain pending.
+- [ ] **PARTIAL — Typed tool gateway and approvals:** typed Pydantic validation, time/result bounds, workspace-scoped approval queue, redaction and authenticated decisions exist; production deployment and independent security review remain pending.
+- [ ] **PARTIAL — Progress and evidence:** durable events, cancellation, checkpoint/resume, source dossiers and approval-gated reports are wired through the existing worker. The local end-to-end task passes; live external research and semantic citation correctness remain unverified.
 
 **Exit criteria:** complete a bounded research/browser task and provide verifiable artifacts and citations.
+
+**Phase 3 security and integration gates:** TIGER AI includes a separately runnable HTTPS CONNECT egress proxy. Its local policy validates every DNS answer and connects directly to a validated sockaddr; destination TLS remains end-to-end with hostname verification by the application client. Research/browser clients require the proxy URL, exact hostname allowlist and 32-character token, disable environment proxy inheritance and reject redirects. Tests use an OpenSSL CLI-generated temporary CA and SAN-bearing certificates, a local TLS proxy listener and local TLS origin. The proxy/research/browser subset passed **73 tests with 0 skips**. Real local TLS verifies trusted, untrusted and wrong-SAN outcomes, mandatory and invalid bearer authentication, allowed/disallowed host handling, environment proxy bypass resistance, connection-setup and active-tunnel cancellation cleanup, and tunnel idle/byte limits. DNS answer policy and connection pinning are covered with controlled resolver tests; no production resolver or address-policy override exists. Full backend: **285 passed, 1 skipped, 9 warnings**; the skip is PostgreSQL integration because `TIGER_TEST_POSTGRES_URL` is not configured. External deployment, firewall/network isolation, live research/provider inference, semantic citation correctness, concurrency saturation/shutdown under deployment, and independent security review remain unverified. No private or sensitive real-world target was accessed.
 
 ## Phase 4 — Codex-like engineering
 - [ ] GitHub OAuth/app integration with least-privilege scopes.
@@ -229,7 +248,7 @@ Deployment requirement: configure `TIGER_AI_AUTH_SECRET` with a random secret of
 - [x] URL validation rejects non-HTTPS schemes, IP literals, local/internal hostnames, embedded credentials, non-standard ports and hosts outside the exact allowlist.
 - [x] Redirects are rejected; only HTML/plain text is accepted; response bytes, extracted text and request time are bounded; scripts and embedded active content are not executed.
 - [x] Returned evidence includes canonical URL, title, retrieval timestamp, stable citation ID, SHA-256 content hash and an explicit untrusted-content marker.
-- [ ] The configured egress proxy must enforce DNS/IP egress restrictions for private, loopback, link-local, multicast and reserved IPv4/IPv6 ranges. This policy and live proxy connectivity have not yet been independently verified; no direct-network fallback is allowed.
+- [ ] Deploy the included HTTPS CONNECT egress proxy with trusted TLS, private listener access and outbound firewall policy; independently review DNS/IP restrictions and live proxy connectivity. Local deterministic tests are not deployment verification; no direct-network fallback is allowed.
 - [ ] Multi-source synthesis, independent source verification, final cited reports, artifact storage and isolated browser automation remain incomplete.
 - [x] Backend CI run [48333396725](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48333396725) passed: **106 tests, 9 warnings, 5.00 seconds**. An earlier run failed due to a missing `asyncio` import in the concurrency increment; the fix was applied and verified by the passing run.\n
 
@@ -344,3 +363,29 @@ are retained as an implementation record, not as separate competing roadmaps.
 A passing mocked test does not prove live service connectivity or production
 security. Do not commit, merge, deploy, or modify protected branches without
 the required authorization.
+
+Latest Phase 3 audit verification (2026-12-11): **285 passed, 1 skipped, 9 warnings** in the full backend suite. The focused proxy/research/browser subset passed **73 tests with no skips**. OpenSSL CLI generated temporary CA and SAN server certificates, and local TLS verified proxy and origin handshakes, trust and hostname rejection, token/allowlist handling, redirect refusal, environment proxy isolation, setup/active-tunnel cancellation cleanup, and idle/byte limits. `pip check`, `compileall`, JSON validation and `git diff --check` passed. The sole full-suite skip is PostgreSQL integration because `TIGER_TEST_POSTGRES_URL` is not configured. Phase 3 remains approximately **74% locally implemented/tested**; external deployment, firewall/network isolation, live research/provider inference and semantic citation correctness are unverified.
+
+### Phase 3 deployment readiness and operational proxy audit — 2026-12-11
+- [x] Added a separate non-root `Egress.Dockerfile`; Compose config now keeps API-to-proxy traffic on the service network without publishing the proxy port, requires shared token and exact allowlist configuration, verifies proxy TLS with a supplied CA, and sets CPU/memory, tunnel, byte and idle limits.
+- [x] Proxy now rejects excess tunnels immediately with HTTP 503, releases capacity after tunnel closure, handles SIGINT/SIGTERM with a bounded drain then cancellation, and fails startup for absent/invalid mandatory TLS, allowlist or token configuration.
+- [x] Added local tests for capacity exhaustion/recovery, active-tunnel graceful drain, setup cancellation on shutdown deadline, 40 simultaneous auth failures, repeat listener lifecycle, and byte limits in both directions. Existing idle timeout tests cover cleanup.
+- [x] Added opt-in `backend/scripts/verify_live_egress.py`; syntax/help validation is local only. It requires explicit proxy/token/allowlist/allowed URL/redirect URL, rejects non-public destination DNS answers, checks allowlisted HTTPS, reserved `.invalid` hostname denial, invalid auth and a known redirect, redacts secrets, and explicitly reports that it does not verify external firewalls.
+- [ ] Live verification and deployment verification remain pending because no deployment/credentials are available. Provider inference verification is also pending.
+- Deployment finding: Render supports same-region private service communication, but its documented private network does not restrict the backend's public outbound connections. Render does not document a per-service outbound firewall control; inbound IP rules do not solve egress restrictions. Compose service networking also does not restrict API egress, so enforced proxy-only Internet access requires independently configured host/network firewall rules. No host firewall configuration is included or claimed.
+- Research-to-artifact readiness requires a real allowlisted source, deployed proxy with trusted certificate/private CA and shared token, reachable explicitly configured model endpoint and successful completion inference, then retained task/event/dossier/report artifact evidence and approval. Local adapter tests or provider-list reachability are not provider inference evidence.
+- Phase 3 remains **in progress** and Phase 4 remains **not started**. No deployment, paid API, commit, push, merge or branch switch occurred.
+- Final rerun after the full set of changes: focused proxy/research/browser **80 passed, 5 warnings, 10.06 seconds**; full backend **292 passed, 1 skipped, 9 warnings, 42.24 seconds**. The PostgreSQL integration skip is due to unset `TIGER_TEST_POSTGRES_URL`.
+
+### Phase 3 deployment configuration correction — 2026-12-11
+- Compose explicitly maps the `egress-ca` secret to `/run/secrets/egress-ca.crt` for API and proxy, matching each CA environment path. TLS cert/key paths match their mounts; proxy port remains unpublished.
+- Live verification reads `TIGER_EGRESS_VERIFY_TOKEN`; `--token` is rejected without echoing unknown argument values. HTTPS verification, exact host checks, public DNS checks, invalid-auth/redirect checks, `trust_env=False`, `follow_redirects=False`, and `external_firewall_verified: false` remain enforced.
+- Render Secret File paths, proxy certificate SAN, coordinated token rotation, and starter-plan cost limitation are documented. Static deployment/CLI tests: **8 passed**. Focused proxy/research/browser plus static tests: **87 passed, 5 warnings**. Full backend: **300 passed, 1 skipped, 9 warnings**.
+- `pip check`, `compileall`, blueprint JSON, Compose/Render YAML, verifier help, and diff checks passed. Docker is unavailable; image builds and Compose runtime were not tested. Phase 3 remains in progress; Phase 4 remains not started.
+
+### Phase 3 Deployment Stack CI repair — 2026-12-11
+- [x] Deployment Stack CI creates random run-only API and proxy credentials, exact Compose allowlist values, and a temporary CA plus proxy certificate with `DNS:egress-proxy` SAN. An exit trap removes the generated environment and certificate/key files, including on step failure; values are not printed.
+- [x] CI runs `docker compose config --quiet` and builds `api` and `egress-proxy`, using the Compose mappings to `Dockerfile` and `Egress.Dockerfile`. Existing PostgreSQL/MinIO validation and off-site backup-runner build remain.
+- [x] Added static regression checks for the CI build targets and fixture lifecycle, explicit CA targets, TLS/auth settings and the unpublished proxy port.
+- [x] Local deployment configuration plus live egress CLI tests: **10 passed**. Focused proxy/research/browser tests: **80 passed, 5 warnings**. Full backend: **302 passed, 1 skipped, 9 warnings** (PostgreSQL integration unavailable because `TIGER_TEST_POSTGRES_URL` is unset). `pip check`, `compileall`, blueprint JSON, Compose/Render YAML and `git diff --check` passed.
+- [ ] Local Docker is unavailable and GitHub Actions has not run. Compose validation and both image builds are therefore not yet verified. Phase 3 remains in progress; live deployment, firewall, provider inference and research-to-artifact security gates remain open. Phase 4 remains not started.

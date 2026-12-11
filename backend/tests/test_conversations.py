@@ -68,6 +68,27 @@ def test_chat_uses_model_router_and_saves_reply(client,monkeypatch):
     messages=client.get(f"/conversations/{item['conversation_id']}",headers=h).json()["messages"]
     assert [m["role"] for m in messages]==["user","assistant"]
 
+
+def test_conversation_messages_survive_store_reopen(tmp_path,monkeypatch):
+    monkeypatch.setenv("TIGER_AI_AUTH_SECRET","test-secret-value-with-at-least-32-bytes")
+    database=tmp_path/"durable-conversations.sqlite3"
+    app.state.task_store=SQLiteTaskStore(database)
+    with TestClient(app) as client:
+        headers=register(client,"durable-chat@example.com")
+        item=client.post("/conversations",headers=headers,json={}).json()
+        conversation_id=item["conversation_id"]
+        store=app.state.task_store
+        store.add_conversation_message(conversation_id,item["owner_user_id"],item["workspace_id"],"user","Persist this message")
+    app.state.task_store=SQLiteTaskStore(database)
+    try:
+        with TestClient(app) as client:
+            headers={"Authorization":headers["Authorization"]}
+            detail=client.get(f"/conversations/{conversation_id}",headers=headers)
+            assert detail.status_code==200
+            assert detail.json()["messages"][0]["content"]=="Persist this message"
+    finally:
+        del app.state.task_store
+
 def test_conversation_routes_require_auth(client):
     assert client.get("/conversations").status_code==401
     assert client.post("/conversations",json={}).status_code==401

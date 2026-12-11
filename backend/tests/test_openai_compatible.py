@@ -55,6 +55,13 @@ def test_adapter_rejects_unsafe_or_invalid_configuration():
         OpenAICompatibleProvider("http://model.example/v1", "model", api_key="secret")
     with pytest.raises(ValueError, match="port"):
         OpenAICompatibleProvider("http://localhost:not-a-port/v1", "model")
+    with pytest.raises(ValueError, match="Provider ID"):
+        OpenAICompatibleProvider("http://localhost:11434/v1", "model", provider_id="bad id")
+    with pytest.raises(ValueError, match="must not contain the API key"):
+        OpenAICompatibleProvider(
+            "https://provider.example/v1", "safe-model", api_key="embedded-secret",
+            provider_id="embedded-secret",
+        )
 
 
 def test_remote_http_without_credentials_and_local_http_are_supported():
@@ -126,6 +133,61 @@ async def test_adapter_ignores_untrusted_provider_error_fields():
     assert "param=model" in message
     assert "private prompt" not in message
     assert "secret-value" not in message
+
+
+@pytest.mark.asyncio
+async def test_adapter_reports_quota_and_connection_failures_without_private_details():
+    async def run(handler):
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        provider = OpenAICompatibleProvider(
+            "https://provider.example/v1", "model", api_key="do-not-leak", client=client,
+        )
+        try:
+            await provider.generate(ModelRequest(prompt="private prompt"))
+        finally:
+            await client.aclose()
+
+    def quota(request):
+        return httpx.Response(429, json={"error": {
+            "message": "quota exhausted for private prompt and do-not-leak",
+            "code": "rate_limit_exceeded",
+        }})
+
+    with pytest.raises(ProviderRequestError, match="HTTP 429") as quota_error:
+        await run(quota)
+    assert "rate_limit_exceeded" in str(quota_error.value)
+    assert "do-not-leak" not in str(quota_error.value)
+    assert "private prompt" not in str(quota_error.value)
+
+    def disconnected(request):
+        raise httpx.ConnectError("private URL and do-not-leak", request=request)
+
+    with pytest.raises(ProviderRequestError, match="ConnectError") as connection_error:
+        await run(disconnected)
+    assert "do-not-leak" not in str(connection_error.value)
+    assert "private URL" not in str(connection_error.value)
+
+
+@pytest.mark.asyncio
+async def test_adapter_reports_timeout_without_retrying_or_leaking_request_data():
+    calls = []
+
+    def timeout(request):
+        calls.append(request)
+        raise httpx.ReadTimeout("private timeout detail", request=request)
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(timeout))
+    provider = OpenAICompatibleProvider(
+        "https://provider.example/v1", "model", api_key="do-not-leak", client=client,
+    )
+    try:
+        with pytest.raises(ProviderRequestError, match="ReadTimeout") as error:
+            await provider.generate(ModelRequest(prompt="private prompt"))
+    finally:
+        await client.aclose()
+    assert len(calls) == 1
+    assert "do-not-leak" not in str(error.value)
+    assert "private prompt" not in str(error.value)
 
 
 @pytest.mark.asyncio

@@ -91,8 +91,24 @@ class ModelBackedPlanner:
             max_output_tokens=min(4096, max(512, task.budget.max_steps * 160)),
         ))
         try:
-            plan = TaskPlan.model_validate_json(response.text)
-        except ValueError as error:
+            raw_plan = json.loads(response.text)
+            if not isinstance(raw_plan, dict) or not isinstance(raw_plan.get("steps"), list):
+                raise ValueError("plan must be an object with a steps array")
+            # A default UUID is useful for trusted, programmatic plan builders,
+            # but model output must provide its own stable IDs and exact schema.
+            if any(not isinstance(step, dict) or "step_id" not in step for step in raw_plan["steps"]):
+                raise ValueError("every model plan step must include step_id")
+            allowed_plan_fields = {"task_id", "summary", "steps"}
+            allowed_step_fields = {
+                "step_id", "title", "objective", "tool_name", "requires_approval",
+                "depends_on", "tool_arguments",
+            }
+            if set(raw_plan) != allowed_plan_fields or any(
+                set(step) - allowed_step_fields for step in raw_plan["steps"]
+            ):
+                raise ValueError("plan contains unsupported fields")
+            plan = TaskPlan.model_validate(raw_plan)
+        except (ValueError, TypeError) as error:
             raise InvalidPlanError("Model returned a plan that is not valid TIGER AI plan JSON") from error
         if self._available_tools:
             allowed = {tool.get("name") for tool in self._available_tools}
