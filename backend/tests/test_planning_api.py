@@ -83,3 +83,63 @@ def test_plan_api_requires_authentication(tmp_path, monkeypatch):
     finally:
         if hasattr(app.state, "task_store"):
             del app.state.task_store
+
+
+def test_planning_failure_is_persisted_and_visible_in_failures_api(tmp_path, monkeypatch):
+    client = setup(tmp_path, monkeypatch)
+    try:
+        with client:
+            headers = register(client)
+            task = client.post(
+                "/tasks", headers=headers, json={"goal": "Plan with no model"}
+            ).json()
+
+            response = client.post(
+                f"/tasks/{task['task_id']}/plan", headers=headers
+            )
+            assert response.status_code == 503
+
+            failures = client.get("/failures", headers=headers)
+            assert failures.status_code == 200
+            assert len(failures.json()) == 1
+            assert failures.json()[0]["stage"] == "planning"
+            assert failures.json()[0]["task_id"] == task["task_id"]
+            assert failures.json()[0]["status"] == "open"
+    finally:
+        app.dependency_overrides.clear()
+        if hasattr(app.state, "task_store"):
+            del app.state.task_store
+
+
+def test_failure_status_api_is_authenticated_and_workspace_scoped(tmp_path, monkeypatch):
+    client = setup(tmp_path, monkeypatch)
+    try:
+        with client:
+            owner_headers = register(client, "owner@example.com")
+            other_headers = register(client, "other@example.com")
+
+            store = app.state.task_store
+            owner = store.get_user_by_email("owner@example.com")
+            failure_id = store.record_failure(
+                "planning",
+                RuntimeError("Test failure"),
+                owner_id=owner["user_id"],
+                workspace_id=owner["workspace_id"],
+            )
+
+            path = f"/failures/{failure_id}/status"
+
+            assert client.get("/failures").status_code == 401
+            assert client.patch(
+                path, headers=other_headers, json={"status": "resolved"}
+            ).status_code == 404
+
+            updated = client.patch(
+                path, headers=owner_headers, json={"status": "resolved"}
+            )
+            assert updated.status_code == 200
+            assert updated.json()["status"] == "resolved"
+    finally:
+        app.dependency_overrides.clear()
+        if hasattr(app.state, "task_store"):
+            del app.state.task_store

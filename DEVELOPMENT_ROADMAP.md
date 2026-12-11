@@ -287,3 +287,60 @@ Deployment requirement: configure `TIGER_AI_AUTH_SECRET` with a random secret of
 - [x] Added regression tests for HTTP proxy URLs, embedded credentials, non-standard ports, query/fragment injection and hostname case/trailing-dot normalization.
 - [x] CI run [48355536771](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48355536771) passed: **159 tests, 9 warnings, 10.41 seconds**.
 - [ ] Verify actual deployed egress proxy DNS/IP enforcement, private/loopback/link-local/multicast/reserved address blocking, DNS rebinding resistance and live allowlisted HTTPS connectivity. MockTransport tests do not establish network-layer safety.
+
+## Product Capability Reconciliation — 2026-12-11
+
+This section reconciles the product roadmap with implementation evidence.
+The phases above remain the canonical delivery roadmap. Historical checkpoints
+are retained as an implementation record, not as separate competing roadmaps.
+
+### Conversations
+- [x] Authenticated conversation create/list/read/rename/delete APIs.
+- [x] Persistent messages with user/workspace isolation.
+- [x] Dashboard chat and conversation history integration.
+- [x] Provider routing integration and explicit unavailable-provider handling.
+- [ ] Native role-separated conversation messages and streaming responses.
+- [ ] Live model inference and end-to-end response quality verification.
+
+### Connectors
+- [x] Initial connector storage with AES-256-GCM credential encryption.
+- [x] Owner/workspace-scoped connector APIs and audit records.
+- [x] Connector dashboard for adding, checking and disconnecting connections.
+- [x] GitHub credential connection check using the GitHub user endpoint.
+- [ ] OAuth authorization and token refresh/revocation lifecycle.
+- [ ] GitHub repository, file, issue, branch, commit and pull-request operations.
+- [ ] Additional provider integrations and independent verification.
+- [ ] Production encryption-key configuration and deployment verification.
+
+### Manus execution — outstanding verification
+- [x] Read-only research and browser foundations with bounded tools.
+- [x] Evidence dossiers and approval-gated cited report publishing.
+- [ ] Independently verify live proxy DNS/IP egress restrictions and DNS-rebinding
+      resistance. MockTransport tests are not network-layer proof.
+- [ ] Verify live allowlisted HTTPS research and a complete research-to-artifact
+      task using a real configured model/provider.
+
+### Codex engineering — not yet delivered
+- [ ] Repository browsing and instruction-file inspection.
+- [ ] GitHub OAuth or equivalent least-privilege repository authorization.
+- [ ] Branch-scoped code editing and reviewable diffs.
+- [ ] Sandboxed test, lint and static-analysis execution.
+- [ ] Pull-request creation and verification without modifying main.
+
+### Production and verification gates
+- [ ] Production authentication and tenant-isolation security review.
+- [ ] Shared database and supervised multi-process worker deployment.
+- [ ] Production secret configuration, backup/restore and monitoring.
+- [ ] Android and desktop accessibility/device verification.
+- [ ] End-to-end tests against real configured services.
+
+### Evidence and status rules
+- IMPLEMENTED: code exists.
+- TESTED: automated tests pass for the stated behavior.
+- VERIFIED: practical end-to-end evidence confirms the behavior in its target
+  environment.
+- BLOCKED: a dependency, security gate or required evidence is outstanding.
+
+A passing mocked test does not prove live service connectivity or production
+security. Do not commit, merge, deploy, or modify protected branches without
+the required authorization.

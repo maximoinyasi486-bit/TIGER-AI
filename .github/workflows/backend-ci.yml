@@ -26,7 +26,7 @@ jobs:
           POSTGRES_PASSWORD: tiger_ci_password
           POSTGRES_DB: tiger_ci
         ports:
-          - 5432:5432
+          - "5432:5432"
         options: >-
           --health-cmd "pg_isready -U tiger_ci -d tiger_ci"
           --health-interval 10s
@@ -44,6 +44,6 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements-dev.txt
       - name: Install dependencies
-        run: pip install -r backend/requirements-dev.txt
+        run: python -m pip install -r backend/requirements-dev.txt
       - name: Run backend tests
-        run: pytest backend/tests -q
+        run: python -m pytest backend/tests -q

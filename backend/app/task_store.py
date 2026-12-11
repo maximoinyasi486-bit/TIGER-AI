@@ -42,6 +42,46 @@ class SQLiteTaskStore:
    c.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_approvals_one_pending_per_task ON task_approvals(task_id) WHERE status='pending'")
    c.execute("CREATE TABLE IF NOT EXISTS project_memory(memory_id TEXT PRIMARY KEY,owner_user_id TEXT NOT NULL,workspace_id TEXT NOT NULL,memory_key TEXT NOT NULL,value TEXT NOT NULL,category TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,expires_at TEXT NOT NULL,UNIQUE(owner_user_id,workspace_id,memory_key),FOREIGN KEY(owner_user_id) REFERENCES users(user_id),FOREIGN KEY(workspace_id) REFERENCES workspaces(workspace_id))")
    c.execute("CREATE INDEX IF NOT EXISTS idx_project_memory_expiry ON project_memory(owner_user_id,workspace_id,expires_at)")
+   c.execute("""
+    CREATE TABLE IF NOT EXISTS failure_logs(
+     failure_id TEXT PRIMARY KEY,
+     task_id TEXT,
+     owner_user_id TEXT,
+     workspace_id TEXT,
+     stage TEXT NOT NULL,
+     error_type TEXT NOT NULL,
+     error_message TEXT NOT NULL,
+     traceback_text TEXT,
+     created_at TEXT NOT NULL,
+     status TEXT NOT NULL DEFAULT 'open'
+    )
+   """)
+   c.execute("CREATE INDEX IF NOT EXISTS idx_failure_logs_created ON failure_logs(created_at)")
+   c.execute("CREATE INDEX IF NOT EXISTS idx_failure_logs_task ON failure_logs(task_id)")
+
+   c.execute("""CREATE TABLE IF NOT EXISTS conversations(
+    conversation_id TEXT PRIMARY KEY,
+    owner_user_id TEXT NOT NULL,
+    workspace_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+   )""")
+   c.execute("CREATE INDEX IF NOT EXISTS idx_conversations_owner_updated ON conversations(owner_user_id,workspace_id,updated_at)")
+   c.execute("""CREATE TABLE IF NOT EXISTS conversation_messages(
+    message_id TEXT PRIMARY KEY,
+    conversation_id TEXT NOT NULL,
+    owner_user_id TEXT NOT NULL,
+    workspace_id TEXT NOT NULL,
+    role TEXT NOT NULL,
+    content TEXT NOT NULL,
+    provider_id TEXT,
+    model_id TEXT,
+    created_at TEXT NOT NULL
+   )""")
+   c.execute("CREATE INDEX IF NOT EXISTS idx_conversation_messages_history ON conversation_messages(conversation_id,owner_user_id,workspace_id,created_at)")
+
+
  def _connect(self):
   return connect_database(self.database_path)
  def create_user(self,email,password_hash,created_at):
@@ -305,6 +345,123 @@ class SQLiteTaskStore:
   with self._connect() as c:
    cur=c.execute("DELETE FROM project_memory WHERE owner_user_id=? AND workspace_id=?",(str(uid),str(wid)))
    return cur.rowcount
+
+
+
+ def _redact_failure_text(self, value):
+  import re
+  text = str(value or "")
+  text = re.sub(
+   r'(?i)(Authorization\s*:\s*)(?:(?:Bearer|Basic)\s+)?[^\s,;]+(?:\s+[A-Za-z0-9._~+/=-]+)?',
+   lambda m: m.group(1) + '[REDACTED]',
+   text,
+  )
+  pattern = r"""(?i)(["']?(?:password|secret|token|api[_-]?key|private[_-]?key)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;}]+)"""
+  text = re.sub(pattern, lambda m: m.group(1) + '"[REDACTED]"', text)
+  text = re.sub(
+   r'(?i)\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+',
+   lambda m: m.group(1) + ' [REDACTED]',
+   text,
+  )
+  return text[:20000]
+
+ def record_failure(
+  self, stage, error, task_id=None, owner_id=None,
+  workspace_id=None, traceback_text=None, created_at=None
+ ):
+  """Persist a sanitized diagnostic failure."""
+  failure_id = uuid4()
+  error_type = type(error).__name__ if isinstance(error, BaseException) else "Error"
+  message = self._redact_failure_text(error)
+  trace = self._redact_failure_text(traceback_text) if traceback_text else None
+  timestamp = created_at or datetime.now(timezone.utc)
+  if isinstance(timestamp, datetime):
+   timestamp = timestamp.isoformat()
+
+  with self._connect() as c:
+   c.execute(
+    "INSERT INTO failure_logs(failure_id,task_id,owner_user_id,workspace_id,stage,error_type,error_message,traceback_text,created_at,status) VALUES(?,?,?,?,?,?,?,?,?,?)",
+    (
+     str(failure_id), str(task_id) if task_id else None,
+     str(owner_id) if owner_id else None,
+     str(workspace_id) if workspace_id else None,
+     self._redact_failure_text(stage)[:120],
+     error_type[:120], message, trace, str(timestamp), "open",
+    ),
+   )
+  return failure_id
+
+ def list_failures(self, owner_id, workspace_id, limit=50):
+  """List failures belonging only to the requested workspace."""
+  limit = max(1, min(int(limit), 200))
+  with self._connect() as c:
+   rows = c.execute(
+    "SELECT * FROM failure_logs WHERE owner_user_id=? AND workspace_id=? ORDER BY created_at DESC LIMIT ?",
+    (str(owner_id), str(workspace_id), limit),
+   ).fetchall()
+  return [dict(row) for row in rows]
+
+ def update_failure_status(self, failure_id, owner_id, workspace_id, status):
+  """Update a failure only inside its owning workspace."""
+  allowed = {"open", "investigating", "resolved", "ignored"}
+  if status not in allowed:
+   raise ValueError("Invalid failure status")
+  with self._connect() as c:
+   cur = c.execute(
+    "UPDATE failure_logs SET status=? WHERE failure_id=? AND owner_user_id=? AND workspace_id=?",
+    (status, str(failure_id), str(owner_id), str(workspace_id)),
+   )
+  return cur.rowcount == 1
+
+
+
+ def create_conversation(self,owner_id,workspace_id,title="New chat"):
+  now=datetime.now(timezone.utc).isoformat()
+  item={"conversation_id":str(uuid4()),"owner_user_id":str(owner_id),"workspace_id":str(workspace_id),"title":title.strip() or "New chat","created_at":now,"updated_at":now}
+  with self._connect() as c:
+   c.execute("INSERT INTO conversations(conversation_id,owner_user_id,workspace_id,title,created_at,updated_at) VALUES(?,?,?,?,?,?)",(item["conversation_id"],item["owner_user_id"],item["workspace_id"],item["title"],now,now))
+  return item
+
+ def get_conversation(self,conversation_id,owner_id,workspace_id):
+  with self._connect() as c:
+   row=c.execute("SELECT * FROM conversations WHERE conversation_id=? AND owner_user_id=? AND workspace_id=?",(str(conversation_id),str(owner_id),str(workspace_id))).fetchone()
+  return dict(row) if row else None
+
+ def list_conversations(self,owner_id,workspace_id,limit=50):
+  with self._connect() as c:
+   rows=c.execute("SELECT * FROM conversations WHERE owner_user_id=? AND workspace_id=? ORDER BY updated_at DESC LIMIT ?",(str(owner_id),str(workspace_id),int(limit))).fetchall()
+  return [dict(row) for row in rows]
+
+ def rename_conversation(self,conversation_id,owner_id,workspace_id,title):
+  now=datetime.now(timezone.utc).isoformat()
+  with self._connect() as c:
+   cur=c.execute("UPDATE conversations SET title=?,updated_at=? WHERE conversation_id=? AND owner_user_id=? AND workspace_id=?",(title.strip(),now,str(conversation_id),str(owner_id),str(workspace_id)))
+  return self.get_conversation(conversation_id,owner_id,workspace_id) if cur.rowcount else None
+
+ def delete_conversation(self,conversation_id,owner_id,workspace_id):
+  with self._connect() as c:
+   c.execute("DELETE FROM conversation_messages WHERE conversation_id=? AND owner_user_id=? AND workspace_id=?",(str(conversation_id),str(owner_id),str(workspace_id)))
+   cur=c.execute("DELETE FROM conversations WHERE conversation_id=? AND owner_user_id=? AND workspace_id=?",(str(conversation_id),str(owner_id),str(workspace_id)))
+  return cur.rowcount == 1
+
+ def add_conversation_message(self,conversation_id,owner_id,workspace_id,role,content,provider_id=None,model_id=None):
+  now=datetime.now(timezone.utc).isoformat()
+  message={"message_id":str(uuid4()),"conversation_id":str(conversation_id),"owner_user_id":str(owner_id),"workspace_id":str(workspace_id),"role":role,"content":content,"provider_id":provider_id,"model_id":model_id,"created_at":now}
+  with self._connect() as c:
+   exists=c.execute("SELECT title FROM conversations WHERE conversation_id=? AND owner_user_id=? AND workspace_id=?",(str(conversation_id),str(owner_id),str(workspace_id))).fetchone()
+   if exists is None:
+    return None
+   c.execute("INSERT INTO conversation_messages(message_id,conversation_id,owner_user_id,workspace_id,role,content,provider_id,model_id,created_at) VALUES(?,?,?,?,?,?,?,?,?)",(message["message_id"],message["conversation_id"],message["owner_user_id"],message["workspace_id"],role,content,provider_id,model_id,now))
+   title=exists["title"]
+   if role=="user" and title=="New chat":
+    title=content.strip().replace("\\n"," ")[:80] or "New chat"
+   c.execute("UPDATE conversations SET title=?,updated_at=? WHERE conversation_id=? AND owner_user_id=? AND workspace_id=?",(title,now,str(conversation_id),str(owner_id),str(workspace_id)))
+  return message
+
+ def list_conversation_messages(self,conversation_id,owner_id,workspace_id,limit=100):
+  with self._connect() as c:
+   rows=c.execute("SELECT message_id,conversation_id,role,content,provider_id,model_id,created_at FROM conversation_messages WHERE conversation_id=? AND owner_user_id=? AND workspace_id=? ORDER BY created_at DESC,message_id DESC LIMIT ?",(str(conversation_id),str(owner_id),str(workspace_id),int(limit))).fetchall()
+  return [dict(row) for row in reversed(rows)]
 
 
 class PostgresTaskStore(SQLiteTaskStore):
