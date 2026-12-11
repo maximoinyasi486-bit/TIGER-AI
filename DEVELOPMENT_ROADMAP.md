@@ -389,3 +389,55 @@ Latest Phase 3 audit verification (2026-12-11): **285 passed, 1 skipped, 9 warni
 - [x] Added static regression checks for the CI build targets and fixture lifecycle, explicit CA targets, TLS/auth settings and the unpublished proxy port.
 - [x] Local deployment configuration plus live egress CLI tests: **10 passed**. Focused proxy/research/browser tests: **80 passed, 5 warnings**. Full backend: **302 passed, 1 skipped, 9 warnings** (PostgreSQL integration unavailable because `TIGER_TEST_POSTGRES_URL` is unset). `pip check`, `compileall`, blueprint JSON, Compose/Render YAML and `git diff --check` passed.
 - [ ] Local Docker is unavailable and GitHub Actions has not run. Compose validation and both image builds are therefore not yet verified. Phase 3 remains in progress; live deployment, firewall, provider inference and research-to-artifact security gates remain open. Phase 4 remains not started.
+
+## Whole-system operating model and current local runtime — 2026-12-12
+
+This section explains how the existing components fit together. It describes the intended product flow while distinguishing implemented foundations from capabilities that still require live or production verification.
+
+### Product surfaces and operating modes
+- **ChatGPT-style workspace:** authenticated conversations, persistent message history, task creation, model/provider diagnostics, memory controls, workspace artifacts and a mobile-first dashboard. This is the user's main control surface; it is not a separate model.
+- **Manus-style task execution:** accepts a goal, creates a bounded structured plan, checks registered tools and policy, pauses for approval when required, executes dependency-ordered steps, records events/checkpoints/evidence, and returns a result or an explicit blocked/failed state. Research, read-only browser, document extraction and artifact publishing are partial foundations; live end-to-end research remains a gate.
+- **Codex-style engineering:** the target workflow is repository/instruction discovery, issue analysis, branch-scoped edits, sandboxed commands/tests, diff review and a reviewable PR. This is Phase 4 and is not yet delivered. The product target does not mean these capabilities already exist.
+
+### Request-to-result flow
+1. The authenticated dashboard sends a conversation or task request to the FastAPI control plane.
+2. Authentication resolves the user and workspace. Task and memory access must remain owner/workspace scoped.
+3. For a task, the planning API loads bounded project context and the registered typed-tool catalog. The configured model is asked for a structured plan; the planning engine validates task identity, schema, step limits, unique IDs, dependency graph, tool names and safe arguments before persisting the plan.
+4. The worker claims only a task with a persisted plan. The supervisor runs eligible steps in dependency order through the typed ToolGateway, enforcing execution budgets, cancellation, leases/checkpoints and approval policy. It does not expose arbitrary unrestricted shell execution.
+5. Tools return bounded results. Research evidence is recorded with source metadata and untrusted-content markings; file tools enforce workspace/path/size rules; artifact tools verify stored integrity. Approval-gated actions pause until the authenticated user decides.
+6. Task events and checkpoints are persisted. The dashboard can retrieve task details, events, approvals and artifacts; completion reports must state evidence and unresolved limitations.
+7. A task is **completed** only after its acceptance criteria are verified. Otherwise it must remain failed, blocked, or in progress with the precise reason.
+
+### Main backend responsibilities
+- `main.py`: FastAPI application, API routes, authentication dependencies, dashboard serving and application lifespan wiring.
+- `auth.py`, `database.py`, `task_store.py`, `tasking.py`: identity, persistence, task contracts, state transitions, events and durable task records.
+- `providers.py`, `openai_compatible.py`, `planning.py`: model-provider contracts/routing, OpenAI-compatible chat-completions adapter and structured plan generation/validation.
+- `worker.py`, `supervisor.py`, `execution.py`: task claiming/lifecycle, dependency-aware step execution, budgets, checkpointing and safe recovery.
+- `tool_gateway.py`, `approvals.py`: typed tool registration/dispatch, policy enforcement and one-time approval decisions.
+- `workspace_files.py`, `document_files.py`, `workspace_artifacts.py`, `object_storage.py`: workspace file operations, bounded document extraction and artifact persistence/delivery.
+- `research.py`, `browser.py`, `egress_proxy.py`: allowlisted research fetch/search, read-only browser foundation and separately configured HTTPS CONNECT egress proxy.
+- `memory.py`, `connectors.py`: scoped project/user memory and encrypted external-connector credentials.
+- `cloud.py`, `cloud_worker_agent.py`: cloud integration/worker-agent foundations; their presence in the repository is not proof of a deployed cloud service.
+- `backend/app/static/dashboard.html`: browser dashboard served by the API at `/`.
+
+### Model and runtime topology
+- The provider layer is designed around an OpenAI-compatible `/v1/chat/completions` interface, so a local llama.cpp server or a compatible self-hosted endpoint can be selected through environment configuration. The model router is responsible for provider selection and honest failure reporting; it must not fabricate inference or plans when no provider is usable.
+- The current phone-based development setup uses a local llama.cpp server at `127.0.0.1:11434` with `Qwen2.5-Coder-1.5B-Q4_K_M.gguf`, and the FastAPI backend at `127.0.0.1:8000`. These loopback addresses are local development endpoints, not public cloud URLs.
+- The Android device has 4 GB RAM. Keep model context, concurrency and output budgets small; the phone is suitable as a development/control client but is not a production host for large models or multi-user workloads.
+- **Local inference evidence (2026-12-12):** direct requests to the llama.cpp chat-completions endpoint returned a model response, including JSON wrapped in Markdown fences. This verifies that the local server can perform inference. It does **not** yet verify that TIGER AI's complete task-planning/worker path can consume that response correctly. The existing planner integration has produced invalid-plan/JSON handling during debugging; the planner-to-worker end-to-end task remains unverified and must not be marked complete.
+- Keep the API and llama.cpp server in separate Termux sessions during local testing. Restarting the API should not require stopping the model server. Never commit `.env`, access tokens, passwords, model files or generated credentials.
+
+### Data, cloud and deployment boundaries
+- SQLite is the current single-process development persistence foundation. PostgreSQL integration exists as a test/deployment path, but a skipped PostgreSQL test is not a successful PostgreSQL verification. Multi-process production workers require a shared transactional database and explicit process supervision.
+- The egress proxy is a separately runnable component. Local TLS/proxy tests do not prove that a deployed host firewall prevents direct API Internet egress. Proxy-only egress, private networking, certificates, secrets and external live fetches require independent deployment verification.
+- GitHub Actions is the intended repeatable CI gate. Local test success is not a GitHub Actions result; Docker image builds are not verified until the workflow actually runs.
+- Render/TIGER CLOUD URLs, CORS origins or cloud-related modules do not prove that a service is deployed, healthy, persistent or free of charges. Record a deployment as verified only after checking the actual service, health endpoint, logs, storage and current plan/usage limits.
+- The core architecture does not require a paid model API. Free hosting/inference may be quota-limited, sleep, change terms or disappear; never describe it as guaranteed, unlimited or always-on.
+
+### Current state and next gates
+- **Implemented/tested foundations:** authenticated API and dashboard, conversation/task persistence, scoped memory, provider adapter/router contracts, structured planning API, cooperative worker/supervisor, typed tools, approval queue, checkpoints/events, workspace file/artifact handling, partial research/browser foundations and local egress-proxy tests.
+- **Locally demonstrated on the phone:** direct Qwen inference through llama.cpp. This is a model-server smoke test, not full TIGER AI task autonomy.
+- **In progress / blocked on evidence:** correct planner response parsing and tool selection against the live local Qwen endpoint; one bounded task from task creation through persisted plan, worker execution and verified result; live allowlisted research through a deployed proxy; live provider synthesis and semantic citation verification; deployment-stack GitHub Actions run and Docker builds.
+- **Not yet delivered:** Codex repository engineering workflow, production multi-process deployment, independent security review, full interactive browser, scheduled workflows and production multi-user operations.
+- Keep `main` protected. Continue implementation and documentation on the feature branch, preserve local uncommitted work and backups, and do not merge without explicit authorization and passing required gates.
+
