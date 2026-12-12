@@ -94,14 +94,39 @@ else
         die "Existing proxy certificate does not verify against existing CA"
     openssl x509 -in secrets/egress.crt -noout -checkhost egress-proxy >/dev/null ||
         die "Existing proxy certificate lacks egress-proxy SAN"
-    for pair in "egress-ca.key:egress-ca.crt" "egress.key:egress.crt"; do
-        key="${pair%%:*}"
-        cert="${pair##*:}"
-        a="$(openssl pkey -in "secrets/$key" -pubout 2>/dev/null | openssl sha256)"
-        b="$(openssl x509 -in "secrets/$cert" -pubkey -noout | openssl sha256)"
-        [[ "$a" == "$b" ]] || die "Existing key/certificate mismatch: $key"
-    done
 fi
+
+# Apply the same security checks to newly generated and existing certificates.
+for cert in secrets/egress-ca.crt secrets/egress.crt; do
+    openssl x509 -in "$cert" -noout -checkend 2592000 >/dev/null ||
+        die "Certificate expires within 30 days or is invalid: $cert"
+done
+
+openssl x509 -in secrets/egress-ca.crt -noout -ext basicConstraints |
+    grep -q "CA:TRUE" || die "CA certificate must have CA:TRUE"
+openssl x509 -in secrets/egress-ca.crt -noout -ext keyUsage |
+    grep -q "Certificate Sign" || die "CA certificate lacks keyCertSign"
+openssl x509 -in secrets/egress-ca.crt -noout -ext keyUsage |
+    grep -q "CRL Sign" || die "CA certificate lacks cRLSign"
+
+openssl x509 -in secrets/egress.crt -noout -ext basicConstraints |
+    grep -q "CA:FALSE" || die "Proxy certificate must have CA:FALSE"
+openssl x509 -in secrets/egress.crt -noout -ext extendedKeyUsage |
+    grep -q "TLS Web Server Authentication" ||
+    die "Proxy certificate lacks serverAuth"
+openssl x509 -in secrets/egress.crt -noout -checkhost egress-proxy >/dev/null ||
+    die "Proxy certificate lacks egress-proxy SAN"
+openssl verify -CAfile secrets/egress-ca.crt secrets/egress.crt >/dev/null ||
+    die "Proxy certificate chain verification failed"
+
+for pair in "egress-ca.key:egress-ca.crt" "egress.key:egress.crt"; do
+    key="${pair%%:*}"
+    cert="${pair##*:}"
+    a="$(openssl pkey -in "secrets/$key" -pubout 2>/dev/null | openssl sha256)"
+    b="$(openssl x509 -in "secrets/$cert" -pubkey -noout | openssl sha256)"
+    [[ "$a" == "$b" ]] || die "Private key/certificate mismatch: $key"
+done
+
 # Update only named settings; preserve every other existing .env value.
 python3 - "$DOMAIN" "$EMAIL" <<'PY'
 import os, pathlib, secrets, sys, tempfile

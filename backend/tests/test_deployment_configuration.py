@@ -157,3 +157,19 @@ def test_tiger_host_preflight_checks_private_api_and_ollama_ports():
     assert "reverse_proxy api:8000" in script
     assert "PREFLIGHT: FAILED" in script
     assert "do not deploy" in script
+
+
+def test_tiger_host_bootstrap_validates_certificate_expiry_extensions_and_keys():
+    script = (ROOT / "scripts/tiger-host-bootstrap.sh").read_text()
+
+    assert "-checkend 2592000" in script
+    assert 'grep -q "CA:TRUE"' in script
+    assert 'grep -q "Certificate Sign"' in script
+    assert 'grep -q "CRL Sign"' in script
+    assert 'grep -q "CA:FALSE"' in script
+    assert 'grep -q "TLS Web Server Authentication"' in script
+    assert "-checkhost egress-proxy" in script
+    assert "openssl verify -CAfile secrets/egress-ca.crt secrets/egress.crt" in script
+    assert 'egress-ca.key:egress-ca.crt' in script
+    assert 'egress.key:egress.crt' in script
+    assert "Private key/certificate mismatch" in script
