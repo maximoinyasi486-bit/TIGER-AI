@@ -40,10 +40,100 @@ else
     fail "Missing .env file"
 fi
 
-if [[ -f secrets/egress.crt && -f secrets/egress.key && -f secrets/egress-ca.crt ]]; then
-    pass "Egress TLS files exist"
-else
-    fail "Egress TLS files are incomplete"
+TLS_FILES=(
+    secrets/egress-ca.crt
+    secrets/egress-ca.key
+    secrets/egress.crt
+    secrets/egress.key
+)
+
+TLS_READY=1
+for file in "${TLS_FILES[@]}"; do
+    if [[ ! -s "$file" ]]; then
+        fail "Missing or empty TLS file: $file"
+        TLS_READY=0
+    fi
+done
+
+if [[ "$TLS_READY" -eq 1 ]]; then
+    pass "All Egress TLS files exist"
+
+    if command -v openssl >/dev/null 2>&1; then
+        pass "OpenSSL available"
+
+        for cert in secrets/egress-ca.crt secrets/egress.crt; do
+            if openssl x509 -in "$cert" -noout -checkend 2592000 >/dev/null 2>&1; then
+                pass "Certificate valid for at least 30 days: $cert"
+            else
+                fail "Certificate invalid or expires within 30 days: $cert"
+            fi
+        done
+
+        if openssl x509 -in secrets/egress-ca.crt -noout -ext basicConstraints 2>/dev/null |
+            grep -q "CA:TRUE"; then
+            pass "CA basic constraints valid"
+        else
+            fail "CA certificate must have CA:TRUE"
+        fi
+
+        if openssl x509 -in secrets/egress-ca.crt -noout -ext keyUsage 2>/dev/null |
+            grep -q "Certificate Sign" &&
+            openssl x509 -in secrets/egress-ca.crt -noout -ext keyUsage 2>/dev/null |
+            grep -q "CRL Sign"; then
+            pass "CA key usage valid"
+        else
+            fail "CA certificate requires keyCertSign and cRLSign"
+        fi
+
+        if openssl x509 -in secrets/egress.crt -noout -ext basicConstraints 2>/dev/null |
+            grep -q "CA:FALSE"; then
+            pass "Proxy certificate is not a CA"
+        else
+            fail "Proxy certificate must have CA:FALSE"
+        fi
+
+        if openssl x509 -in secrets/egress.crt -noout -ext extendedKeyUsage 2>/dev/null |
+            grep -q "TLS Web Server Authentication"; then
+            pass "Proxy server authentication usage valid"
+        else
+            fail "Proxy certificate requires serverAuth"
+        fi
+
+        if openssl x509 -in secrets/egress.crt -noout -checkhost egress-proxy >/dev/null 2>&1; then
+            pass "Proxy certificate hostname valid"
+        else
+            fail "Proxy certificate SAN must include egress-proxy"
+        fi
+
+        if openssl verify -CAfile secrets/egress-ca.crt secrets/egress.crt >/dev/null 2>&1; then
+            pass "Proxy certificate chain valid"
+        else
+            fail "Proxy certificate chain verification failed"
+        fi
+
+        for pair in "secrets/egress-ca.key:secrets/egress-ca.crt" "secrets/egress.key:secrets/egress.crt"; do
+            key="${pair%%:*}"
+            cert="${pair##*:}"
+            key_hash="$(openssl pkey -in "$key" -pubout 2>/dev/null | openssl sha256 2>/dev/null)" || key_hash=""
+            cert_hash="$(openssl x509 -in "$cert" -pubkey -noout 2>/dev/null | openssl sha256 2>/dev/null)" || cert_hash=""
+
+            if [[ -n "$key_hash" && "$key_hash" == "$cert_hash" ]]; then
+                pass "Private key matches certificate: $key"
+            else
+                fail "Private key/certificate mismatch: $key"
+            fi
+        done
+
+        for key in secrets/egress-ca.key secrets/egress.key; do
+            if [[ "$(stat -c '%a' "$key" 2>/dev/null || echo unknown)" == "600" ]]; then
+                pass "Private key permissions are 600: $key"
+            else
+                fail "Private key permissions must be 600: $key"
+            fi
+        done
+    else
+        fail "OpenSSL is required for TLS validation"
+    fi
 fi
 
 if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then

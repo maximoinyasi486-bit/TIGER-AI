@@ -173,3 +173,20 @@ def test_tiger_host_bootstrap_validates_certificate_expiry_extensions_and_keys()
     assert 'egress-ca.key:egress-ca.crt' in script
     assert 'egress.key:egress.crt' in script
     assert "Private key/certificate mismatch" in script
+
+
+def test_tiger_host_preflight_validates_tls_certificates_and_private_keys():
+    script = (ROOT / "scripts/tiger-host-server-preflight.sh").read_text()
+
+    assert "secrets/egress-ca.key" in script
+    assert "secrets/egress.key" in script
+    assert "-checkend 2592000" in script
+    assert "CA:TRUE" in script
+    assert "Certificate Sign" in script
+    assert "CRL Sign" in script
+    assert "CA:FALSE" in script
+    assert "TLS Web Server Authentication" in script
+    assert "-checkhost egress-proxy" in script
+    assert "openssl verify -CAfile secrets/egress-ca.crt secrets/egress.crt" in script
+    assert "Private key/certificate mismatch" in script
+    assert "Private key permissions must be 600" in script
