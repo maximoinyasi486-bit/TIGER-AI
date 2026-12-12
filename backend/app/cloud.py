@@ -75,6 +75,21 @@ def _init():
           sample_id INTEGER PRIMARY KEY AUTOINCREMENT, workspace_id TEXT NOT NULL,
           observed_at TEXT NOT NULL, metrics TEXT NOT NULL)""")
         db.execute("CREATE INDEX IF NOT EXISTS idx_cloud_metrics_workspace_time ON cloud_metric_samples(workspace_id,observed_at)")
+        db.execute("""CREATE TABLE IF NOT EXISTS cloud_alerts(
+            alert_id TEXT PRIMARY KEY,
+            workspace_id TEXT NOT NULL,
+            fingerprint TEXT NOT NULL,
+            severity TEXT NOT NULL,
+            code TEXT NOT NULL,
+            message TEXT NOT NULL,
+            status TEXT NOT NULL,
+            first_seen TEXT NOT NULL,
+            last_seen TEXT NOT NULL,
+            resolved_at TEXT,
+            details TEXT NOT NULL,
+            UNIQUE(workspace_id,fingerprint)
+        )""")
+        db.execute("CREATE INDEX IF NOT EXISTS idx_cloud_alerts_workspace_status ON cloud_alerts(workspace_id,status,last_seen)")
 def _database_url() -> str:
     return (os.getenv("TIGER_CLOUD_POSTGRES_URL") or os.getenv("TIGER_CLOUD_DATABASE_URL") or os.getenv("DATABASE_URL") or "").strip()
 
@@ -140,22 +155,143 @@ def _persistent_storage_path_configured() -> bool:
 def _now(): return datetime.now(timezone.utc).isoformat()
 def _workspace(user: UserRecord): return str(user.workspace_id)
 def _record_metric_sample(workspace_id: str, metrics: dict) -> None:
-    """Persist one tenant-scoped host snapshot at most once per minute."""
+    """Persist bounded metric history and evaluate alerts on every observation."""
+    _init()
     observed_at = _now()
     with _connect() as db:
         latest = db.execute(
             "SELECT observed_at FROM cloud_metric_samples WHERE workspace_id=? ORDER BY observed_at DESC LIMIT 1",
             (workspace_id,),
         ).fetchone()
-        if latest and datetime.fromisoformat(latest["observed_at"]) > datetime.now(timezone.utc) - timedelta(seconds=60):
-            return
-        db.execute(
-            "INSERT INTO cloud_metric_samples(workspace_id,observed_at,metrics) VALUES(?,?,?)",
-            (workspace_id, observed_at, json.dumps(metrics, sort_keys=True, separators=(",", ":"))),
+        should_insert = not (
+            latest and datetime.fromisoformat(latest["observed_at"])
+            > datetime.now(timezone.utc) - timedelta(seconds=60)
         )
-        cutoff = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
-        db.execute("DELETE FROM cloud_metric_samples WHERE workspace_id=? AND observed_at<?", (workspace_id, cutoff))
+        if should_insert:
+            db.execute(
+                "INSERT INTO cloud_metric_samples(workspace_id,observed_at,metrics) VALUES(?,?,?)",
+                (workspace_id, observed_at, json.dumps(metrics, sort_keys=True, separators=(",", ":"))),
+            )
+            cutoff = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
+            db.execute(
+                "DELETE FROM cloud_metric_samples WHERE workspace_id=? AND observed_at<?",
+                (workspace_id, cutoff),
+            )
+    _evaluate_metric_alerts(workspace_id, metrics)
 
+
+def _metric_alert_threshold(name: str, default: float = 90.0) -> float:
+    """Read a validated percentage threshold; invalid configuration uses the safe default."""
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return default
+    try:
+        value = float(raw)
+    except ValueError:
+        return default
+    return value if 1.0 <= value <= 100.0 else default
+
+
+def _evaluate_metric_alerts(workspace_id: str, metrics: dict) -> None:
+    """Open, deduplicate, and resolve tenant-scoped resource threshold alerts."""
+    checks = []
+
+    cpu = metrics.get("cpu") or {}
+    cpu_value = cpu.get("utilization_percent")
+    if isinstance(cpu_value, (int, float)) and not isinstance(cpu_value, bool):
+        checks.append((
+            "cpu_utilization_high",
+            float(cpu_value),
+            _metric_alert_threshold("TIGER_CLOUD_ALERT_CPU_PERCENT"),
+            "CPU utilization",
+        ))
+
+    memory = metrics.get("memory_bytes") or {}
+    if isinstance(memory, dict):
+        total, used = memory.get("total"), memory.get("used")
+        if isinstance(total, (int, float)) and total > 0 and isinstance(used, (int, float)):
+            checks.append((
+                "memory_utilization_high",
+                100.0 * used / total,
+                _metric_alert_threshold("TIGER_CLOUD_ALERT_MEMORY_PERCENT"),
+                "Memory utilization",
+            ))
+
+    disk = metrics.get("disk_bytes") or {}
+    if isinstance(disk, dict):
+        total, used = disk.get("total"), disk.get("used")
+        if isinstance(total, (int, float)) and total > 0 and isinstance(used, (int, float)):
+            checks.append((
+                "disk_utilization_high",
+                100.0 * used / total,
+                _metric_alert_threshold("TIGER_CLOUD_ALERT_DISK_PERCENT"),
+                "Disk utilization",
+            ))
+
+    now = _now()
+    with _connect() as db:
+        for code, value, threshold, label in checks:
+            fingerprint = code
+            breached = value >= threshold
+            existing = db.execute(
+                "SELECT alert_id,status FROM cloud_alerts WHERE workspace_id=? AND fingerprint=?",
+                (workspace_id, fingerprint),
+            ).fetchone()
+
+            if breached:
+                severity = "critical" if value >= min(99.0, threshold + 5.0) else "warning"
+                message = f"{label} is {value:.1f}%, meeting or exceeding the {threshold:.1f}% threshold."
+                details = {"observed_percent": round(value, 2), "threshold_percent": threshold}
+                if existing is None:
+                    alert_id = str(uuid4())
+                    db.execute(
+                        """INSERT INTO cloud_alerts(
+                            alert_id,workspace_id,fingerprint,severity,code,message,status,
+                            first_seen,last_seen,resolved_at,details
+                        ) VALUES(?,?,?,?,?,?,'active',?,?,NULL,?)""",
+                        (alert_id, workspace_id, fingerprint, severity, code, message,
+                         now, now, json.dumps(details, sort_keys=True)),
+                    )
+                    _record_cloud_event(
+                        db, workspace_id, "system", "cloud.alert.opened", alert_id, details
+                    )
+                else:
+                    db.execute(
+                        """UPDATE cloud_alerts SET severity=?,message=?,status='active',
+                           last_seen=?,resolved_at=NULL,details=? WHERE workspace_id=? AND fingerprint=?""",
+                        (severity, message, now, json.dumps(details, sort_keys=True),
+                         workspace_id, fingerprint),
+                    )
+                    if existing["status"] != "active":
+                        _record_cloud_event(
+                            db, workspace_id, "system", "cloud.alert.reopened",
+                            existing["alert_id"], details,
+                        )
+            elif existing is not None and existing["status"] == "active":
+                db.execute(
+                    """UPDATE cloud_alerts SET status='resolved',resolved_at=?,last_seen=?
+                       WHERE workspace_id=? AND fingerprint=?""",
+                    (now, now, workspace_id, fingerprint),
+                )
+                _record_cloud_event(
+                    db, workspace_id, "system", "cloud.alert.resolved",
+                    existing["alert_id"], {"recovered_at": now},
+                )
+
+
+def _active_metric_alerts(workspace_id: str) -> list[dict]:
+    _init()
+    with _connect() as db:
+        rows = db.execute(
+            """SELECT alert_id,severity,code,message,status,first_seen,last_seen,details
+               FROM cloud_alerts WHERE workspace_id=? AND status='active'
+               ORDER BY first_seen DESC""",
+            (workspace_id,),
+        ).fetchall()
+    return [
+        {**dict(row), "details": json.loads(row["details"])}
+        for row in rows
+    ]
 
 def collect_developer_metrics_once(task_store) -> bool:
     """Collect host metrics only for the persisted, verified developer account."""
@@ -416,7 +552,7 @@ async def cloud_overview(request: Request, user: UserRecord = Depends(require_ac
         "models": status["models"],
         "database": status["database"],
         "storage": status["storage"],
-        "alerts": _cloud_alerts(status),
+        "alerts": _cloud_alerts(status) + _active_metric_alerts(_workspace(user)),
         "limitations": ["CPU utilization is unavailable on this host adapter.", "GPU utilization is not reported by the worker protocol.", "Provider deployment and billing data are not connected."],
     }
 

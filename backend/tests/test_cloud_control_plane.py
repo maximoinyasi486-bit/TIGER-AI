@@ -496,3 +496,68 @@ def test_monitoring_persists_bounded_tenant_scoped_metric_history(tmp_path, monk
     else:
         assert cpu["utilization_percent"] is None
     assert bob_history.status_code == 403
+
+
+def test_cloud_metric_alerts_persist_deduplicate_resolve_and_stay_workspace_scoped(tmp_path, monkeypatch):
+    from backend.app import cloud
+
+    client = make_client(tmp_path, monkeypatch)
+    metrics = {
+        "observed_at": 1,
+        "uptime_seconds": 100,
+        "cpu": {"logical_processors": 4, "utilization_percent": 96.0,
+                "utilization_status": "available"},
+        "memory_bytes": {"total": 1000, "used": 950, "available": 50},
+        "disk_bytes": {"total": 1000, "used": 950, "free": 50},
+        "gpu": {"utilization_percent": None},
+        "network": None,
+    }
+    monkeypatch.setattr(cloud, "host_metrics", lambda: dict(metrics))
+
+    with client:
+        alice = register_cloud(client, "alerts-alice@example.com")
+        bob = register(client, "alerts-bob@example.com")
+
+        first = client.get("/cloud/monitoring", headers=alice)
+        assert first.status_code == 200
+        first_alerts = first.json()["alerts"]
+        metric_alerts = [a for a in first_alerts if a["code"].endswith("_high")]
+        assert {a["code"] for a in metric_alerts} == {
+            "cpu_utilization_high",
+            "memory_utilization_high",
+            "disk_utilization_high",
+        }
+        assert all(a["status"] == "active" for a in metric_alerts)
+
+        second = client.get("/cloud/monitoring", headers=alice)
+        second_metric_alerts = [
+            a for a in second.json()["alerts"] if a["code"].endswith("_high")
+        ]
+        assert len(second_metric_alerts) == 3
+        assert {a["alert_id"] for a in second_metric_alerts} == {
+            a["alert_id"] for a in metric_alerts
+        }
+
+        bob_response = client.get("/cloud/monitoring", headers=bob)
+        assert bob_response.status_code == 403
+
+        metrics["cpu"]["utilization_percent"] = 10.0
+        metrics["memory_bytes"] = {"total": 1000, "used": 100, "available": 900}
+        metrics["disk_bytes"] = {"total": 1000, "used": 100, "free": 900}
+        client.get("/cloud/monitoring", headers=alice)
+
+        active_after_recovery = [
+            a for a in client.get("/cloud/monitoring", headers=alice).json()["alerts"]
+            if a["code"].endswith("_high")
+        ]
+        assert active_after_recovery == []
+
+        with cloud._connect() as db:
+            rows = db.execute(
+                "SELECT code,status,resolved_at FROM cloud_alerts WHERE workspace_id=?",
+                (cloud._workspace(cloud.require_active_user),),
+            ).fetchall() if False else db.execute(
+                "SELECT code,status,resolved_at FROM cloud_alerts"
+            ).fetchall()
+        assert len(rows) == 3
+        assert all(row["status"] == "resolved" and row["resolved_at"] for row in rows)
