@@ -4,7 +4,6 @@ from datetime import datetime,timedelta,timezone
 from pathlib import Path
 from uuid import UUID
 from fastapi import Depends,FastAPI,HTTPException,Query,Request
-from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel,Field,SecretStr,ConfigDict
 from zoneinfo import ZoneInfo,ZoneInfoNotFoundError
 import httpx
@@ -33,7 +32,6 @@ from .browser import register_browser_tool
 from .connectors import ConnectorStore,ConnectorEncryptionNotConfigured,ConnectorNotFoundError
 from .scheduled_tasks import ScheduleInput,ScheduleStore
 app=FastAPI(title="TIGER AI API",description="Manus + Codex autonomous agent platform",version="0.6.0")
-app.add_middleware(CORSMiddleware,allow_origins=["https://tiger-cloud-dashboard.onrender.com"],allow_credentials=False,allow_methods=["GET","POST","PUT","PATCH","DELETE","OPTIONS"],allow_headers=["Authorization","Content-Type"]) 
 app.include_router(cloud_router)
 def create_task_store():
  postgres_url=os.getenv("TIGER_AI_POSTGRES_URL","").strip()
