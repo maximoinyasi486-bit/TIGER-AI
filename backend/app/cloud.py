@@ -701,6 +701,38 @@ async def cloud_security(user: UserRecord = Depends(require_active_user)):
     }
 
 
+@router.get("/alerts")
+async def cloud_alert_history(
+    status: Literal["active", "resolved", "all"] = "all",
+    limit: int = Query(default=50, ge=1, le=100),
+    user: UserRecord = Depends(require_active_user),
+):
+    """Return bounded, tenant-scoped persistent metric alert history."""
+    _init()
+    query = """SELECT alert_id,severity,code,message,status,first_seen,last_seen,
+                      resolved_at,details
+               FROM cloud_alerts WHERE workspace_id=?"""
+    params = [_workspace(user)]
+    if status != "all":
+        query += " AND status=?"
+        params.append(status)
+    query += " ORDER BY last_seen DESC LIMIT ?"
+    params.append(limit)
+
+    with _connect() as db:
+        rows = db.execute(query, tuple(params)).fetchall()
+
+    return {
+        "alerts": [
+            {**dict(row), "details": json.loads(row["details"])}
+            for row in rows
+        ],
+        "status": status,
+        "count": len(rows),
+        "limit": limit,
+    }
+
+
 @router.get("/audit/events")
 async def cloud_audit_events(limit: int = Query(default=50, ge=1, le=100), user: UserRecord = Depends(require_active_user)):
     _init()

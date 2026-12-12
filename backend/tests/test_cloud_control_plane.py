@@ -561,3 +561,54 @@ def test_cloud_metric_alerts_persist_deduplicate_resolve_and_stay_workspace_scop
             ).fetchall()
         assert len(rows) == 3
         assert all(row["status"] == "resolved" and row["resolved_at"] for row in rows)
+
+
+def test_cloud_alert_history_returns_active_and_resolved_tenant_scoped_records(tmp_path, monkeypatch):
+    from backend.app import cloud
+
+    client = make_client(tmp_path, monkeypatch)
+    metrics = {
+        "observed_at": 1,
+        "uptime_seconds": 100,
+        "cpu": {"logical_processors": 4, "utilization_percent": 97.0},
+        "memory_bytes": {"total": 1000, "used": 100, "available": 900},
+        "disk_bytes": {"total": 1000, "used": 100, "free": 900},
+        "gpu": {"utilization_percent": None},
+        "network": None,
+    }
+    monkeypatch.setattr(cloud, "host_metrics", lambda: dict(metrics))
+
+    with client:
+        alice = register_cloud(client, "history-alice@example.com")
+        bob = register(client, "history-bob@example.com")
+
+        observed = client.get("/cloud/monitoring", headers=alice)
+        assert observed.status_code == 200
+
+        active = client.get("/cloud/alerts?status=active", headers=alice)
+        assert active.status_code == 200
+        assert active.json()["count"] == 1
+        assert active.json()["alerts"][0]["code"] == "cpu_utilization_high"
+
+        metrics["cpu"]["utilization_percent"] = 10.0
+        recovered = client.get("/cloud/monitoring", headers=alice)
+        assert recovered.status_code == 200
+
+        active_after_recovery = client.get(
+            "/cloud/alerts?status=active", headers=alice
+        )
+        resolved = client.get(
+            "/cloud/alerts?status=resolved", headers=alice
+        )
+        all_history = client.get("/cloud/alerts?status=all&limit=10", headers=alice)
+
+        assert active_after_recovery.status_code == 200
+        assert active_after_recovery.json()["count"] == 0
+        assert resolved.status_code == 200
+        assert resolved.json()["count"] == 1
+        assert resolved.json()["alerts"][0]["resolved_at"]
+        assert all_history.status_code == 200
+        assert all_history.json()["count"] == 1
+
+        forbidden = client.get("/cloud/alerts", headers=bob)
+        assert forbidden.status_code == 403
