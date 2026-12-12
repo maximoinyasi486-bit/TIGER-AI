@@ -483,7 +483,7 @@ def test_monitoring_persists_bounded_tenant_scoped_metric_history(tmp_path, monk
         alice_first = client.get("/cloud/monitoring", headers=alice).json()
         bob_history = client.get("/cloud/monitoring", headers=bob)
 
-    assert alice_first["metrics_sampling"].startswith("request_driven")
+    assert alice_first["metrics_sampling"].startswith("background_collector")
     assert len(alice_first["metrics_history"]) == 1
     assert alice_first["metrics_history"][0]["metrics"]["cpu"]["logical_processors"] == 101
     cpu = alice_first["metrics_history"][0]["metrics"]["cpu"]

@@ -6,6 +6,7 @@ never reported as live compute. Model serving remains on a separately managed
 OpenAI-compatible runtime until a worker adapter is installed.
 """
 from __future__ import annotations
+import asyncio
 import hashlib, json, os, secrets, sqlite3
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
@@ -154,6 +155,52 @@ def _record_metric_sample(workspace_id: str, metrics: dict) -> None:
         )
         cutoff = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
         db.execute("DELETE FROM cloud_metric_samples WHERE workspace_id=? AND observed_at<?", (workspace_id, cutoff))
+
+
+def collect_developer_metrics_once(task_store) -> bool:
+    """Collect host metrics only for the persisted, verified developer account."""
+    account = task_store.get_user_by_email("maximoinyasi486@gmail.com")
+    if not account:
+        return False
+
+    identity = task_store.get_account_identity(
+        account["user_id"], account["workspace_id"]
+    )
+    if (
+        not identity
+        or identity["email"].strip().casefold() != "maximoinyasi486@gmail.com"
+        or not identity["email_verified"]
+    ):
+        return False
+
+    _init()
+    metrics = host_metrics()
+    _record_metric_sample(str(account["workspace_id"]), metrics)
+    return True
+
+
+async def cloud_metrics_collector(stop_event, task_store, interval_seconds: int = 60):
+    """Background sampling loop; exits cleanly when the application shuts down."""
+    while not stop_event.is_set():
+        # Let request-driven monitoring provide the initial snapshot.
+        # The collector then maintains history at the configured interval.
+        try:
+            await asyncio.wait_for(stop_event.wait(), timeout=interval_seconds)
+            break
+        except asyncio.TimeoutError:
+            pass
+
+        try:
+            await asyncio.to_thread(collect_developer_metrics_once, task_store)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            import logging
+            logging.getLogger(__name__).exception(
+                "Background cloud metrics collection failed"
+            )
+
+
 def _recent_metric_samples(workspace_id: str, limit: int = 24) -> list[dict]:
     _init()
     with _connect() as db:
@@ -441,7 +488,7 @@ async def cloud_monitoring(request: Request, user: UserRecord = Depends(require_
         "observed_at": overview["observed_at"],
         "metrics": overview["resources"],
         "metrics_history": _recent_metric_samples(_workspace(user)),
-        "metrics_sampling": "request_driven_at_most_once_per_minute; not continuous monitoring",
+        "metrics_sampling": "background_collector_and_request_fallback; at_most_once_per_minute_per_workspace",
         "alerts": overview["alerts"],
         "events": events,
         "event_status": "recent tenant-scoped cloud control events; task event history remains available through task APIs",

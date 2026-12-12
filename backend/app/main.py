@@ -7,7 +7,7 @@ from fastapi import Depends,FastAPI,HTTPException,Query,Request
 from pydantic import BaseModel,Field,SecretStr,ConfigDict
 from zoneinfo import ZoneInfo,ZoneInfoNotFoundError
 import httpx
-from .cloud import router as cloud_router
+from .cloud import router as cloud_router, cloud_metrics_collector
 from fastapi.responses import FileResponse,StreamingResponse
 from .auth import LoginRequest,RegisterRequest,UserRecord,hash_password,issue_token,require_user,verify_password
 from .auth_rate_limit import AuthRateLimiter
@@ -73,12 +73,24 @@ async def initialize_task_store():
   app.state.worker=worker
   app.state.worker_stop=stop_event
   app.state.worker_task=asyncio.create_task(worker.serve(stop_event,idle_sleep_seconds=poll_seconds))
+ cloud_task=getattr(app.state,"cloud_metrics_task",None)
+ if cloud_task is None or cloud_task.done():
+  app.state.cloud_metrics_stop=asyncio.Event()
+  app.state.cloud_metrics_task=asyncio.create_task(
+   cloud_metrics_collector(app.state.cloud_metrics_stop, app.state.task_store)
+  )
  if getattr(app.state,"schedule_worker_task",None) is None:
   app.state.schedule_worker_stop=asyncio.Event()
   app.state.schedule_worker_task=asyncio.create_task(schedule_worker(app.state.schedule_worker_stop))
 
 @app.on_event("shutdown")
 async def stop_background_worker():
+ cloud_stop=getattr(app.state,"cloud_metrics_stop",None)
+ cloud_task=getattr(app.state,"cloud_metrics_task",None)
+ if cloud_stop is not None: cloud_stop.set()
+ if cloud_task is not None: await cloud_task
+ for attribute in ("cloud_metrics_stop", "cloud_metrics_task"):
+  if hasattr(app.state, attribute): delattr(app.state, attribute)
  schedule_stop=getattr(app.state,"schedule_worker_stop",None)
  schedule_task=getattr(app.state,"schedule_worker_task",None)
  if schedule_stop is not None:schedule_stop.set()
