@@ -103,3 +103,57 @@ def test_api_container_uses_host_port_with_local_default():
     api = next(service for service in manifest["services"] if service["name"] == "tiger-ai-api")
     assert "--port ${PORT:-8000}" in dockerfile
     assert api["healthCheckPath"] == "/health"
+
+
+def test_tiger_host_bootstrap_refuses_termux_before_modifying_files():
+    script = (ROOT / "scripts/tiger-host-bootstrap.sh").read_text()
+
+    termux_guard = script.index(
+        '[[ ! -e /data/data/com.termux/files/usr/bin/bash ]]'
+    )
+    create_secrets = script.index('mkdir -p secrets')
+    env_copy = script.index('cp .env.example .env')
+
+    assert termux_guard < create_secrets
+    assert termux_guard < env_copy
+    assert "Termux is not a production Linux server" in script
+
+
+def test_tiger_host_bootstrap_refuses_partial_certificate_sets():
+    script = (ROOT / "scripts/tiger-host-bootstrap.sh").read_text()
+
+    required_files = (
+        "secrets/egress-ca.key",
+        "secrets/egress-ca.crt",
+        "secrets/egress.key",
+        "secrets/egress.crt",
+    )
+
+    for filename in required_files:
+        assert filename in script
+
+    assert "cert_count != 0 && cert_count != 4" in script
+    assert "Partial TLS files detected" in script
+
+
+def test_tiger_host_bootstrap_validates_existing_certificate_identity():
+    script = (ROOT / "scripts/tiger-host-bootstrap.sh").read_text()
+
+    assert "CA:TRUE" in script
+    assert "openssl verify -CAfile secrets/egress-ca.crt secrets/egress.crt" in script
+    assert "-checkhost egress-proxy" in script
+    assert "openssl pkey" in script
+    assert "openssl x509" in script
+    assert "chmod 600 .env secrets/egress-ca.key secrets/egress.key" in script
+
+
+def test_tiger_host_preflight_checks_private_api_and_ollama_ports():
+    script = (ROOT / "scripts/tiger-host-server-preflight.sh").read_text()
+
+    assert "docker compose version" in script
+    assert "docker compose -f compose.yaml -f infra/tiger-host/gateway.compose.yaml config -q" in script
+    assert "127\\.0\\.0\\.1:8000:8000" in script
+    assert "11434:11434" in script
+    assert "reverse_proxy api:8000" in script
+    assert "PREFLIGHT: FAILED" in script
+    assert "do not deploy" in script
