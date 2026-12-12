@@ -29,5 +29,3 @@ class AuthRateLimiter:
     def login_success(self, ip, email):
         with self._lock:
             self._events.pop(("login", ip, email.strip().casefold()), None)
-
-auth_rate_limiter = AuthRateLimiter()
