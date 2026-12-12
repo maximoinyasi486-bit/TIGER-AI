@@ -1,0 +1,90 @@
+name: Deployment Stack CI
+
+on:
+  push:
+    branches:
+      - "feature/backend-ollama-deployment"
+  pull_request:
+    branches:
+      - "development/**"
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-compose-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Validate Compose and build API and egress proxy images
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test ! -e .env
+          test ! -e secrets/egress-ca.crt
+          test ! -e secrets/egress-ca.key
+          test ! -e secrets/egress.crt
+          test ! -e secrets/egress.key
+          test ! -e secrets/egress.cnf
+          test ! -e secrets/egress.csr
+          test ! -e secrets/egress-ca.srl
+          cleanup() {
+            rm -f .env secrets/egress-ca.crt secrets/egress-ca.key \
+              secrets/egress.crt secrets/egress.key secrets/egress.cnf \
+              secrets/egress.csr secrets/egress-ca.srl
+            rmdir secrets 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          mkdir -p secrets
+          python - <<'PY'
+          from pathlib import Path
+          from secrets import token_urlsafe
+
+          Path(".env").write_text(
+              "TIGER_AI_AUTH_SECRET=" + token_urlsafe(48) + "\n"
+              "TIGER_EGRESS_AUTH_TOKEN=" + token_urlsafe(48) + "\n"
+              "TIGER_EGRESS_ALLOWED_HOSTS=www.wikipedia.org,en.wikipedia.org\n"
+              "TIGER_EGRESS_MAX_CONNECTIONS=32\n"
+              "TIGER_EGRESS_IDLE_TIMEOUT=60\n"
+              "TIGER_PUBLIC_DOMAIN=ci.example.invalid\n"
+              "TIGER_TLS_EMAIL=ci@example.invalid\n",
+              encoding="utf-8",
+          )
+          PY
+          chmod 600 .env
+
+          openssl req -x509 -newkey rsa:2048 -nodes -days 90 \
+            -keyout secrets/egress-ca.key -out secrets/egress-ca.crt \
+            -subj "/CN=TIGER CI temporary egress CA" \
+            -addext "basicConstraints=critical,CA:TRUE" \
+            -addext "keyUsage=critical,keyCertSign,cRLSign"
+          openssl req -new -newkey rsa:2048 -nodes \
+            -keyout secrets/egress.key -out secrets/egress.csr \
+            -subj "/CN=egress-proxy"
+          cat > secrets/egress.cnf <<'EOF'
+          basicConstraints=critical,CA:FALSE
+          keyUsage=critical,digitalSignature,keyEncipherment
+          extendedKeyUsage=serverAuth
+          subjectAltName=DNS:egress-proxy
+          EOF
+          openssl x509 -req -in secrets/egress.csr \
+            -CA secrets/egress-ca.crt -CAkey secrets/egress-ca.key \
+            -CAcreateserial -days 90 -extfile secrets/egress.cnf \
+            -out secrets/egress.crt
+          rm -f secrets/egress.csr secrets/egress-ca.srl
+          chmod 600 secrets/egress-ca.key secrets/egress.key
+
+          bash scripts/tiger-host-server-preflight.sh
+          docker compose config --quiet
+          docker compose build api egress-proxy
+      - name: Validate self-hosted PostgreSQL and MinIO stack
+        run: |
+          cp infra/tiger-cloud-storage/.env.example infra/tiger-cloud-storage/.env
+          docker compose --env-file infra/tiger-cloud-storage/.env -f infra/tiger-cloud-storage/compose.yaml config --quiet
+      - name: Build off-site backup runner
+        run: docker compose --env-file infra/tiger-cloud-storage/.env -f infra/tiger-cloud-storage/compose.yaml --profile offsite-backup build postgres-backup

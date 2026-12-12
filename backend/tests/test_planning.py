@@ -89,6 +89,73 @@ async def test_model_backed_planner_rejects_non_json_model_output():
 
 
 @pytest.mark.asyncio
+async def test_model_backed_planner_does_not_echo_invalid_provider_output():
+    import json
+    import traceback
+    task = TaskRecord(goal="Plan a task")
+    private_output = "PRIVATE_CONTEXT_SENTINEL"
+    router = StubRouter(json.dumps({
+        "task_id": str(task.task_id), "summary": private_output * 300,
+        "steps": [{"step_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+                   "title": "Step", "objective": "Do work"}],
+    }))
+    with pytest.raises(InvalidPlanError) as error:
+        await ModelBackedPlanner(router).create_plan(task)
+    rendered_error = "".join(traceback.format_exception(error.value))
+    assert private_output not in str(error.value)
+    assert private_output not in rendered_error
+
+
+@pytest.mark.asyncio
+async def test_model_backed_planner_keeps_relevant_multi_step_tools_in_catalog():
+    import json
+    task = TaskRecord(goal="Summarize a spreadsheet and save a report")
+    tools = tuple({"name": name, "description": description} for name, description in (
+        ("workspace.file.read", "Read a workspace file"),
+        ("spreadsheet.summarize", "Summarize spreadsheet data"),
+        ("workspace.file.write", "Write a report file"),
+        ("browser.open_page", "Open a web page"),
+        ("memory.list", "List project memory"),
+        ("connectors.send_email", "Send an email"),
+    ))
+    router = StubRouter(json.dumps({
+        "task_id": str(task.task_id), "summary": "Summarize and save",
+        "steps": [{"step_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+                   "title": "Summarize", "objective": "Summarize spreadsheet"}],
+    }))
+    await ModelBackedPlanner(router, available_tools=tools).create_plan(task)
+    available = json.loads(router.request.prompt)["available_tools"]
+    names = {tool["name"] for tool in available}
+    assert "spreadsheet.summarize" in names
+    assert "workspace.file.write" in names
+    assert len(available) <= 5
+
+
+@pytest.mark.asyncio
+async def test_model_backed_planner_rejects_missing_step_id_instead_of_fabricating_one():
+    import json
+    task = TaskRecord(goal="Plan a task")
+    router = StubRouter(json.dumps({
+        "task_id": str(task.task_id), "summary": "A plan",
+        "steps": [{"title": "Step", "objective": "Do work"}],
+    }))
+    with pytest.raises(InvalidPlanError, match="valid TIGER AI plan JSON"):
+        await ModelBackedPlanner(router).create_plan(task)
+
+
+@pytest.mark.asyncio
+async def test_model_backed_planner_rejects_unrecognized_output_fields():
+    import json
+    task = TaskRecord(goal="Plan a task")
+    router = StubRouter(json.dumps({
+        "task_id": str(task.task_id), "summary": "A plan", "internal_reasoning": "leak",
+        "steps": [{"step_id": "88888888-8888-4888-8888-888888888888", "title": "Step", "objective": "Do work"}],
+    }))
+    with pytest.raises(InvalidPlanError, match="valid TIGER AI plan JSON"):
+        await ModelBackedPlanner(router).create_plan(task)
+
+
+@pytest.mark.asyncio
 async def test_planning_engine_rejects_cyclic_dependencies():
     from uuid import UUID
     task = TaskRecord(goal="Plan dependent steps")

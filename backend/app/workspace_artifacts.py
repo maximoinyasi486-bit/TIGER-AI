@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .tool_gateway import RiskLevel, ToolGateway, ToolSpec
 from .workspace_files import WorkspaceFileService
+from .object_storage import S3ObjectStorage
 
 MAX_ARTIFACT_BYTES = 10 * 1024 * 1024
 MAX_ARTIFACTS_PER_WORKSPACE = 100
@@ -41,8 +42,9 @@ class CreateTextArtifactArguments(BaseModel):
 class WorkspaceArtifactStore:
     """Stores immutable user-uploaded artifacts under an authenticated workspace."""
 
-    def __init__(self, files: WorkspaceFileService) -> None:
+    def __init__(self, files: WorkspaceFileService, object_storage: S3ObjectStorage | None = None) -> None:
         self.files = files
+        self.object_storage = object_storage
 
     @staticmethod
     def _filename(value: str) -> str:
@@ -70,6 +72,19 @@ class WorkspaceArtifactStore:
         return directory
 
     def list_artifacts(self, context: dict[str, Any]) -> list[dict[str, Any]]:
+        if self.object_storage is not None:
+            workspace_id = self.files._workspace_id(context)
+            items = []
+            for name in self.object_storage.list(workspace_id, "artifacts"):
+                if not name.startswith("artifacts/") or not name.endswith(".json"):
+                    continue
+                try:
+                    item = json.loads(self.object_storage.get(workspace_id, name).decode("utf-8"))
+                    UUID(item["artifact_id"])
+                    items.append(item)
+                except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError, UnicodeDecodeError):
+                    continue
+            return sorted(items, key=lambda item: item.get("created_at", ""), reverse=True)[:MAX_ARTIFACTS_PER_WORKSPACE]
         directory = self._directory(context)
         items = []
         for metadata_path in sorted(directory.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True):
@@ -94,10 +109,31 @@ class WorkspaceArtifactStore:
             raise ValueError("Artifact content must not be empty")
         if len(content) > MAX_ARTIFACT_BYTES:
             raise ValueError("Artifacts are limited to 10 MiB")
-        directory = self._directory(context)
         if len(self.list_artifacts(context)) >= MAX_ARTIFACTS_PER_WORKSPACE:
             raise ValueError("Workspace artifact limit reached")
         artifact_id = uuid4()
+        if self.object_storage is not None:
+            workspace_id = self.files._workspace_id(context)
+            metadata = {
+                "artifact_id": str(artifact_id),
+                "filename": safe_name,
+                "extension": Path(safe_name).suffix.lower(),
+                "content_type": _ALLOWED_TYPES[Path(safe_name).suffix.lower()][0],
+                "bytes": len(content),
+                "sha256": hashlib.sha256(content).hexdigest(),
+                "created_at": datetime.now(timezone.utc).isoformat(),
+                "download_url": f"/artifacts/{artifact_id}/download",
+                "storage": "object",
+            }
+            prefix = f"artifacts/{artifact_id}"
+            self.object_storage.put(workspace_id, f"{prefix}.blob", content, metadata["content_type"])
+            try:
+                self.object_storage.put(workspace_id, f"{prefix}.json", json.dumps(metadata, ensure_ascii=False, separators=(",", ":")).encode("utf-8"), "application/json")
+            except Exception:
+                self.object_storage.delete(workspace_id, f"{prefix}.blob")
+                raise
+            return metadata
+        directory = self._directory(context)
         blob_path = directory / f"{artifact_id}.blob"
         metadata_path = directory / f"{artifact_id}.json"
         if blob_path.exists() or metadata_path.exists():
@@ -144,6 +180,30 @@ class WorkspaceArtifactStore:
         return self.save(context, filename, encoded)
 
     def get_download(self, context: dict[str, Any], artifact_id: UUID) -> tuple[Path, dict[str, Any]]:
+        if self.object_storage is not None:
+            workspace_id = self.files._workspace_id(context)
+            prefix = f"artifacts/{artifact_id}"
+            try:
+                metadata = json.loads(self.object_storage.get(workspace_id, f"{prefix}.json").decode("utf-8"))
+                content = self.object_storage.get(workspace_id, f"{prefix}.blob")
+            except (OSError, ValueError, KeyError, json.JSONDecodeError, UnicodeDecodeError) as error:
+                if isinstance(error, OSError) and not isinstance(error, FileNotFoundError):
+                    raise
+                raise FileNotFoundError("Artifact was not found") from error
+            if metadata.get("artifact_id") != str(artifact_id):
+                raise FileNotFoundError("Artifact was not found")
+            if len(content) != metadata.get("bytes") or hashlib.sha256(content).hexdigest() != metadata.get("sha256"):
+                raise PermissionError("Artifact integrity verification failed")
+            cache_root = Path(tempfile.gettempdir()) / "tiger-cloud-artifact-downloads"
+            cache_root.mkdir(mode=0o700, parents=True, exist_ok=True)
+            cached = cache_root / f"{artifact_id}.download"
+            with tempfile.NamedTemporaryFile(dir=cache_root, prefix=".download-", delete=False) as handle:
+                handle.write(content)
+                handle.flush()
+                os.fsync(handle.fileno())
+                temporary = Path(handle.name)
+            os.replace(temporary, cached)
+            return cached, metadata
         directory = self._directory(context)
         metadata_path = directory / f"{artifact_id}.json"
         blob_path = directory / f"{artifact_id}.blob"
