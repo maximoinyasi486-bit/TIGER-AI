@@ -190,3 +190,25 @@ def test_tiger_host_preflight_validates_tls_certificates_and_private_keys():
     assert "openssl verify -CAfile secrets/egress-ca.crt secrets/egress.crt" in script
     assert "Private key/certificate mismatch" in script
     assert "Private key permissions must be 600" in script
+
+
+def test_deployment_ci_runs_tiger_host_preflight_with_valid_temporary_tls():
+    workflow = yaml.safe_load(
+        (ROOT / ".github/workflows/deployment-stack-ci.yml").read_text()
+    )
+    steps = workflow["jobs"]["validate-compose-and-build"]["steps"]
+    build_step = next(
+        step for step in steps
+        if step.get("name", "").startswith("Validate Compose and build")
+    )
+    script = build_step["run"]
+
+    assert "TIGER_PUBLIC_DOMAIN=ci.example.invalid" in script
+    assert "TIGER_TLS_EMAIL=ci@example.invalid" in script
+    assert "-days 90" in script
+    assert "chmod 600 .env" in script
+    assert "chmod 600 secrets/egress-ca.key secrets/egress.key" in script
+    assert "bash scripts/tiger-host-server-preflight.sh" in script
+    assert script.index("bash scripts/tiger-host-server-preflight.sh") < script.index(
+        "docker compose build api egress-proxy"
+    )
