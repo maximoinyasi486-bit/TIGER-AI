@@ -53,7 +53,7 @@ while true; do
 
     # .git/info/exclude inalinda backups za kifaa hiki.
     # .gitignore inalinda .env, .venv na runtime files.
-    if ! git add -A -- . >> "$LOG" 2>&1; then
+    if ! git add -A >> "$LOG" 2>&1; then
         log "STAGE imeshindwa; hakuna commit."
         sleep 60
         continue
