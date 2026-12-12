@@ -43,42 +43,6 @@ if (( cert_count != 0 && cert_count != 4 )); then
     die "Partial TLS files detected. No files changed; inspect secrets/ and recover manually."
 fi
 
-if [[ ! -f .env ]]; then
-    [[ -f .env.example ]] || die "Missing .env.example"
-    cp .env.example .env
-    chmod 600 .env
-fi
-
-# Update only named settings; preserve every other existing .env value.
-python3 - "$DOMAIN" "$EMAIL" <<'PY'
-import pathlib, re, secrets, sys
-
-path = pathlib.Path(".env")
-domain, email = sys.argv[1:3]
-lines = path.read_text().splitlines()
-updates = {
-    "TIGER_PUBLIC_DOMAIN": domain,
-    "TIGER_TLS_EMAIL": email,
-}
-for key in ("TIGER_AI_AUTH_SECRET", "TIGER_EGRESS_AUTH_TOKEN"):
-    matches = [x for x in lines if x.startswith(key + "=")]
-    value = matches[0].split("=", 1)[1].strip() if matches else ""
-    if not value or value.startswith("REPLACE_WITH_"):
-        updates[key] = secrets.token_urlsafe(48)
-
-for key, value in updates.items():
-    indexes = [i for i, line in enumerate(lines) if line.startswith(key + "=")]
-    replacement = f"{key}={value}"
-    if indexes:
-        lines[indexes[0]] = replacement
-        for i in reversed(indexes[1:]):
-            del lines[i]
-    else:
-        lines.append(replacement)
-
-path.write_text("\n".join(lines) + "\n")
-path.chmod(0o600)
-PY
 
 if (( cert_count == 0 )); then
     tmp="$(mktemp -d secrets/.bootstrap.XXXXXX)"
@@ -138,6 +102,60 @@ else
         [[ "$a" == "$b" ]] || die "Existing key/certificate mismatch: $key"
     done
 fi
+# Update only named settings; preserve every other existing .env value.
+python3 - "$DOMAIN" "$EMAIL" <<'PY'
+import os, pathlib, secrets, sys, tempfile
+
+path = pathlib.Path(".env")
+domain, email = sys.argv[1:3]
+source_path = path if path.is_file() else pathlib.Path(".env.example")
+if not source_path.is_file():
+    raise SystemExit("Missing both .env and .env.example")
+lines = source_path.read_text().splitlines()
+updates = {
+    "TIGER_PUBLIC_DOMAIN": domain,
+    "TIGER_TLS_EMAIL": email,
+}
+for key in ("TIGER_AI_AUTH_SECRET", "TIGER_EGRESS_AUTH_TOKEN"):
+    matches = [x for x in lines if x.startswith(key + "=")]
+    value = matches[0].split("=", 1)[1].strip() if matches else ""
+    if not value or value.startswith("REPLACE_WITH_"):
+        updates[key] = secrets.token_urlsafe(48)
+
+for key, value in updates.items():
+    indexes = [i for i, line in enumerate(lines) if line.startswith(key + "=")]
+    replacement = f"{key}={value}"
+    if indexes:
+        lines[indexes[0]] = replacement
+        for i in reversed(indexes[1:]):
+            del lines[i]
+    else:
+        lines.append(replacement)
+
+content = "\n".join(lines) + "\n"
+temporary = None
+try:
+    with tempfile.NamedTemporaryFile(
+        mode="w",
+        encoding="utf-8",
+        dir=path.parent,
+        prefix=".env.bootstrap.",
+        delete=False,
+    ) as handle:
+        temporary = pathlib.Path(handle.name)
+        handle.write(content)
+        handle.flush()
+        os.fsync(handle.fileno())
+
+    temporary.chmod(0o600)
+    os.replace(temporary, path)
+    temporary = None
+finally:
+    if temporary is not None:
+        temporary.unlink(missing_ok=True)
+PY
+
+
 
 chmod 600 .env secrets/egress-ca.key secrets/egress.key
 chmod 644 secrets/egress-ca.crt secrets/egress.crt

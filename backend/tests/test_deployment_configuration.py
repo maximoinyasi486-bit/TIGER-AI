@@ -112,10 +112,10 @@ def test_tiger_host_bootstrap_refuses_termux_before_modifying_files():
         '[[ ! -e /data/data/com.termux/files/usr/bin/bash ]]'
     )
     create_secrets = script.index('mkdir -p secrets')
-    env_copy = script.index('cp .env.example .env')
+    env_write = script.index('os.replace(temporary, path)')
 
     assert termux_guard < create_secrets
-    assert termux_guard < env_copy
+    assert termux_guard < env_write
     assert "Termux is not a production Linux server" in script
 
 
