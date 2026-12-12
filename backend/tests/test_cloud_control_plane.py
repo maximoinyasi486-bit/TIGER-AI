@@ -272,7 +272,15 @@ def test_cloud_overview_and_infrastructure_are_authenticated_and_workspace_scope
         data = overview.json()
         assert data["uptime_seconds"] >= 0
         assert data["resources"]["cpu"]["logical_processors"]
-        assert data["resources"]["cpu"]["utilization_percent"] is None
+        cpu = data["resources"]["cpu"]
+        assert cpu["utilization_status"] in {
+            "available", "baseline_pending", "not_available"
+        }
+        if cpu["utilization_status"] == "available":
+            assert isinstance(cpu["utilization_percent"], (int, float))
+            assert 0 <= cpu["utilization_percent"] <= 100
+        else:
+            assert cpu["utilization_percent"] is None
         assert data["resources"]["disk_bytes"]["path_scope"] == "api_working_directory_fallback"
         assert data["resources"]["gpu"]["online_workers"] == 1
         assert all(alert["severity"] in {"warning", "error"} for alert in data["alerts"])
@@ -478,5 +486,13 @@ def test_monitoring_persists_bounded_tenant_scoped_metric_history(tmp_path, monk
     assert alice_first["metrics_sampling"].startswith("request_driven")
     assert len(alice_first["metrics_history"]) == 1
     assert alice_first["metrics_history"][0]["metrics"]["cpu"]["logical_processors"] == 101
-    assert alice_first["metrics_history"][0]["metrics"]["cpu"]["utilization_percent"] is None
+    cpu = alice_first["metrics_history"][0]["metrics"]["cpu"]
+    assert cpu["utilization_status"] in {
+        "available", "baseline_pending", "not_available"
+    }
+    if cpu["utilization_status"] == "available":
+        assert isinstance(cpu["utilization_percent"], (int, float))
+        assert 0 <= cpu["utilization_percent"] <= 100
+    else:
+        assert cpu["utilization_percent"] is None
     assert bob_history.status_code == 403
