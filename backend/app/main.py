@@ -459,7 +459,19 @@ async def send_conversation_message(conversation_id:UUID,payload:ConversationMes
   raise HTTPException(status_code=503,detail="No model provider is configured; your message was saved")
  try:
   response=await ModelRouter([provider]).generate(ModelRequest(
-   system_instruction="You are TIGER AI, a helpful and honest assistant. Answer clearly. Never claim to have performed actions you have not performed.",
+   system_instruction=(
+    "You are TIGER AI, a helpful, multilingual and honest assistant. "
+    "Understand and respond naturally in the language used by the user. "
+    "If the user writes in Kiswahili, answer in fluent, natural Kiswahili. "
+    "If the user writes in English, answer in English. "
+    "Support other languages too, and follow an explicitly requested response language. "
+    "Understand common spelling mistakes, missing accents, informal wording and typos; "
+    "infer the intended meaning when reasonably clear instead of claiming not to understand. "
+    "Ask a brief clarification question only when the meaning is genuinely ambiguous. "
+    "For factual questions, give a direct, useful answer and distinguish scientific evidence, "
+    "religious beliefs and uncertainty where relevant. Never invent facts or claim to have "
+    "performed actions you have not performed."
+   ),
    prompt=payload.content,
    messages=tuple({"role":m["role"],"content":m["content"]} for m in history),
    max_output_tokens=2048,
