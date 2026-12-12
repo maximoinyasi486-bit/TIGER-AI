@@ -89,7 +89,13 @@ if (( cert_count == 0 )); then
     openssl req -x509 -new -sha256 -days 3650 \
         -key "$tmp/egress-ca.key" \
         -out "$tmp/egress-ca.crt" \
-        -subj "/CN=TIGER HOST Egress Private CA"
+        -subj "/CN=TIGER HOST Egress Private CA" \
+        -addext "basicConstraints=critical,CA:TRUE" \
+        -addext "keyUsage=critical,keyCertSign,cRLSign" \
+        -addext "subjectKeyIdentifier=hash"
+
+    openssl x509 -in "$tmp/egress-ca.crt" -noout -ext basicConstraints |
+        grep -q "CA:TRUE" || die "Generated CA is not marked CA:TRUE"
 
     openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 \
         -out "$tmp/egress.key" >/dev/null 2>&1
@@ -117,6 +123,9 @@ EOF
     rm -rf "$tmp"
     trap - EXIT
 else
+    openssl x509 -in secrets/egress-ca.crt -noout -ext basicConstraints |
+        grep -q "CA:TRUE" ||
+        die "Existing CA certificate is not marked CA:TRUE"
     openssl verify -CAfile secrets/egress-ca.crt secrets/egress.crt >/dev/null ||
         die "Existing proxy certificate does not verify against existing CA"
     openssl x509 -in secrets/egress.crt -noout -checkhost egress-proxy >/dev/null ||
