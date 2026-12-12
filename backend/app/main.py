@@ -11,6 +11,7 @@ import httpx
 from .cloud import router as cloud_router
 from fastapi.responses import FileResponse,StreamingResponse
 from .auth import LoginRequest,RegisterRequest,UserRecord,hash_password,issue_token,require_user,verify_password
+from .auth_rate_limit import AuthRateLimiter
 from .email_service import EmailDeliveryError,EmailDeliveryUnavailable,send_verification_email
 import hashlib,secrets
 from .tasking import CheckpointCreate,TaskCheckpoint,TaskCreate,TaskRecord,TaskStatus,ExecutionBudget,transition_task
@@ -41,6 +42,7 @@ def create_task_store():
  return SQLiteTaskStore(os.getenv("TIGER_AI_DATABASE_PATH","data/tiger_ai.sqlite3"))
 @app.on_event("startup")
 async def initialize_task_store():
+ app.state.auth_rate_limiter=AuthRateLimiter()
  if getattr(app.state,"task_store",None) is None:
   app.state.task_store=create_task_store()
  app.state.schedule_store=ScheduleStore(os.getenv("TIGER_AI_POSTGRES_URL","").strip() or os.getenv("TIGER_AI_DATABASE_PATH","data/tiger_ai.sqlite3"))
@@ -181,6 +183,9 @@ async def project_blueprint():
  with Path(__file__).with_name("project_blueprint.json").open(encoding="utf-8") as f:return json.load(f)
 @app.post("/auth/register",status_code=201,tags=["auth"])
 async def register(payload:RegisterRequest,request:Request):
+ ip=request.client.host if request.client else "unknown"
+ retry=request.app.state.auth_rate_limiter.register(ip)
+ if retry:raise HTTPException(status_code=429,detail="Too many registration attempts. Try again later.",headers={"Retry-After":str(retry)})
  store=get_store(request);now=datetime.now(timezone.utc).isoformat()
  try:uid,wid=store.create_user(payload.email,hash_password(payload.password),now)
  except UserAlreadyExistsError as e:raise HTTPException(status_code=409,detail="Account already exists") from e
@@ -188,8 +193,13 @@ async def register(payload:RegisterRequest,request:Request):
  return {"access_token":issue_token(user),"token_type":"bearer","user":user.model_dump(mode="json")}
 @app.post("/auth/login",tags=["auth"])
 async def login(payload:LoginRequest,request:Request):
+ ip=request.client.host if request.client else "unknown"
  row=get_store(request).get_user_by_email(payload.email)
- if row is None or not verify_password(payload.password,row["password_hash"]):raise HTTPException(status_code=401,detail="Invalid email or password")
+ if row is None or not verify_password(payload.password,row["password_hash"]):
+  retry=request.app.state.auth_rate_limiter.login_failure(ip,payload.email)
+  if retry:raise HTTPException(status_code=429,detail="Too many login attempts. Try again later.",headers={"Retry-After":str(retry)})
+  raise HTTPException(status_code=401,detail="Invalid email or password")
+ request.app.state.auth_rate_limiter.login_success(ip,payload.email)
  user=UserRecord(user_id=UUID(row["user_id"]),workspace_id=UUID(row["workspace_id"]),email=row["email"],token_version=row["token_version"])
  return {"access_token":issue_token(user),"token_type":"bearer","user":user.model_dump(mode="json")}
 @app.post("/auth/email/verification-request",tags=["auth"])
