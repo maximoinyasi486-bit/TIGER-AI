@@ -90,6 +90,19 @@ def _init():
             UNIQUE(workspace_id,fingerprint)
         )""")
         db.execute("CREATE INDEX IF NOT EXISTS idx_cloud_alerts_workspace_status ON cloud_alerts(workspace_id,status,last_seen)")
+        db.execute("""CREATE TABLE IF NOT EXISTS cloud_alert_notifications(
+            notification_id TEXT PRIMARY KEY,
+            workspace_id TEXT NOT NULL,
+            alert_id TEXT NOT NULL,
+            event_type TEXT NOT NULL,
+            severity TEXT NOT NULL,
+            code TEXT NOT NULL,
+            message TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            read_at TEXT
+        )""")
+        db.execute("""CREATE INDEX IF NOT EXISTS idx_cloud_notifications_workspace
+                      ON cloud_alert_notifications(workspace_id,read_at,created_at)""")
 def _database_url() -> str:
     return (os.getenv("TIGER_CLOUD_POSTGRES_URL") or os.getenv("TIGER_CLOUD_DATABASE_URL") or os.getenv("DATABASE_URL") or "").strip()
 
@@ -234,7 +247,7 @@ def _evaluate_metric_alerts(workspace_id: str, metrics: dict) -> None:
             fingerprint = code
             breached = value >= threshold
             existing = db.execute(
-                "SELECT alert_id,status FROM cloud_alerts WHERE workspace_id=? AND fingerprint=?",
+                "SELECT alert_id,status,severity,code,message FROM cloud_alerts WHERE workspace_id=? AND fingerprint=?",
                 (workspace_id, fingerprint),
             ).fetchone()
 
@@ -255,6 +268,10 @@ def _evaluate_metric_alerts(workspace_id: str, metrics: dict) -> None:
                     _record_cloud_event(
                         db, workspace_id, "system", "cloud.alert.opened", alert_id, details
                     )
+                    _record_cloud_notification(
+                        db, workspace_id, alert_id, "opened",
+                        severity, code, message,
+                    )
                 else:
                     db.execute(
                         """UPDATE cloud_alerts SET severity=?,message=?,status='active',
@@ -267,6 +284,10 @@ def _evaluate_metric_alerts(workspace_id: str, metrics: dict) -> None:
                             db, workspace_id, "system", "cloud.alert.reopened",
                             existing["alert_id"], details,
                         )
+                        _record_cloud_notification(
+                            db, workspace_id, existing["alert_id"], "reopened",
+                            severity, code, message,
+                        )
             elif existing is not None and existing["status"] == "active":
                 db.execute(
                     """UPDATE cloud_alerts SET status='resolved',resolved_at=?,last_seen=?
@@ -276,6 +297,10 @@ def _evaluate_metric_alerts(workspace_id: str, metrics: dict) -> None:
                 _record_cloud_event(
                     db, workspace_id, "system", "cloud.alert.resolved",
                     existing["alert_id"], {"recovered_at": now},
+                )
+                _record_cloud_notification(
+                    db, workspace_id, existing["alert_id"], "resolved",
+                    existing["severity"], existing["code"], existing["message"],
                 )
 
 
@@ -350,6 +375,19 @@ def _record_cloud_event(db, workspace_id: str, actor_id: str, event_type: str, r
         "INSERT INTO cloud_audit_events(workspace_id,actor_id,event_type,resource_id,details,created_at) VALUES(?,?,?,?,?,?)",
         (workspace_id, actor_id, event_type, resource_id, json.dumps(details, sort_keys=True, separators=(",", ":")), _now()),
     )
+def _record_cloud_notification(
+    db, workspace_id, alert_id, event_type, severity, code, message
+):
+    db.execute(
+        """INSERT INTO cloud_alert_notifications(
+            notification_id,workspace_id,alert_id,event_type,severity,code,
+            message,created_at,read_at
+        ) VALUES(?,?,?,?,?,?,?,?,NULL)""",
+        (str(uuid4()), workspace_id, alert_id, event_type,
+         severity, code, message, _now()),
+    )
+
+
 class WorkerCreate(BaseModel):
     name: str = Field(min_length=2, max_length=80)
     endpoint: str | None = Field(default=None, max_length=500)
@@ -731,6 +769,57 @@ async def cloud_alert_history(
         "count": len(rows),
         "limit": limit,
     }
+
+
+@router.get("/notifications")
+async def cloud_notification_history(
+    status: Literal["unread", "all"] = "unread",
+    limit: int = Query(default=50, ge=1, le=100),
+    user: UserRecord = Depends(require_active_user),
+):
+    _init()
+    query = """SELECT notification_id,alert_id,event_type,severity,code,
+                      message,created_at,read_at
+               FROM cloud_alert_notifications WHERE workspace_id=?"""
+    params = [_workspace(user)]
+    if status == "unread":
+        query += " AND read_at IS NULL"
+    query += " ORDER BY created_at DESC LIMIT ?"
+    params.append(limit)
+    with _connect() as db:
+        rows = db.execute(query, tuple(params)).fetchall()
+    return {
+        "notifications": [dict(row) for row in rows],
+        "status": status,
+        "count": len(rows),
+        "limit": limit,
+    }
+
+
+@router.post("/notifications/{notification_id}/read")
+async def cloud_mark_notification_read(
+    notification_id: str,
+    user: UserRecord = Depends(require_active_user),
+):
+    _init()
+    workspace_id = _workspace(user)
+    with _connect() as db:
+        db.execute(
+            """UPDATE cloud_alert_notifications
+               SET read_at=COALESCE(read_at,?)
+               WHERE notification_id=? AND workspace_id=?""",
+            (_now(), notification_id, workspace_id),
+        )
+        row = db.execute(
+            """SELECT notification_id,alert_id,event_type,severity,code,
+                      message,created_at,read_at
+               FROM cloud_alert_notifications
+               WHERE notification_id=? AND workspace_id=?""",
+            (notification_id, workspace_id),
+        ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Notification not found")
+    return {"notification": dict(row)}
 
 
 @router.get("/audit/events")

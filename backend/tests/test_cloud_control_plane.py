@@ -612,3 +612,63 @@ def test_cloud_alert_history_returns_active_and_resolved_tenant_scoped_records(t
 
         forbidden = client.get("/cloud/alerts", headers=bob)
         assert forbidden.status_code == 403
+
+
+def test_cloud_alert_notifications_are_durable_and_mark_read_safely(tmp_path, monkeypatch):
+    from backend.app import cloud
+
+    client = make_client(tmp_path, monkeypatch)
+    metrics = {
+        "observed_at": 1,
+        "uptime_seconds": 100,
+        "cpu": {"logical_processors": 4, "utilization_percent": 97.0},
+        "memory_bytes": {"total": 1000, "used": 100, "available": 900},
+        "disk_bytes": {"total": 1000, "used": 100, "free": 900},
+        "gpu": {"utilization_percent": None},
+        "network": None,
+    }
+    monkeypatch.setattr(cloud, "host_metrics", lambda: dict(metrics))
+
+    with client:
+        alice = register_cloud(client, "notifications-alice@example.com")
+        bob = register(client, "notifications-bob@example.com")
+
+        assert client.get("/cloud/monitoring", headers=alice).status_code == 200
+        unread = client.get("/cloud/notifications?status=unread", headers=alice)
+        assert unread.status_code == 200
+        assert unread.json()["count"] == 1
+
+        item = unread.json()["notifications"][0]
+        assert item["event_type"] == "opened"
+        assert item["code"] == "cpu_utilization_high"
+        nid = item["notification_id"]
+
+        marked = client.post(f"/cloud/notifications/{nid}/read", headers=alice)
+        assert marked.status_code == 200
+        read_at = marked.json()["notification"]["read_at"]
+        assert read_at
+
+        again = client.post(f"/cloud/notifications/{nid}/read", headers=alice)
+        assert again.status_code == 200
+        assert again.json()["notification"]["read_at"] == read_at
+
+        assert client.get(
+            "/cloud/notifications?status=unread", headers=alice
+        ).json()["count"] == 0
+
+        metrics["cpu"]["utilization_percent"] = 10.0
+        assert client.get("/cloud/monitoring", headers=alice).status_code == 200
+
+        history = client.get("/cloud/notifications?status=all", headers=alice)
+        assert history.status_code == 200
+        assert {x["event_type"] for x in history.json()["notifications"]} == {
+            "opened", "resolved"
+        }
+
+        assert client.get("/cloud/notifications", headers=bob).status_code == 403
+        assert client.post(
+            f"/cloud/notifications/{nid}/read", headers=bob
+        ).status_code == 403
+        assert client.post(
+            "/cloud/notifications/not-a-real-id/read", headers=alice
+        ).status_code == 404
