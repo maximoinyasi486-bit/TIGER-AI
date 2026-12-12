@@ -57,7 +57,6 @@ jobs:
           )
           PY
           chmod 600 .env
-          PY
 
           openssl req -x509 -newkey rsa:2048 -nodes -days 90 \
             -keyout secrets/egress-ca.key -out secrets/egress-ca.crt \

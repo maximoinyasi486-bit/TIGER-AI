@@ -207,6 +207,7 @@ def test_deployment_ci_runs_tiger_host_preflight_with_valid_temporary_tls():
     assert "TIGER_TLS_EMAIL=ci@example.invalid" in script
     assert "-days 90" in script
     assert "chmod 600 .env" in script
+    assert script.count("\nPY\n") == 1
     assert "chmod 600 secrets/egress-ca.key secrets/egress.key" in script
     assert "bash scripts/tiger-host-server-preflight.sh" in script
     assert script.index("bash scripts/tiger-host-server-preflight.sh") < script.index(
