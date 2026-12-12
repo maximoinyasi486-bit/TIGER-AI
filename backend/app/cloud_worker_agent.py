@@ -6,6 +6,10 @@ executes arbitrary shell commands from the control plane.
 """
 from __future__ import annotations
 import json, os, subprocess, time
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .cloud_contracts import ModelRuntimeAdapter
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -50,17 +54,17 @@ def gpu_info():
     return {"gpu_name":name,"gpu_memory_mb":memory_mb,"driver":os.getenv("NVIDIA_DRIVER_VERSION"),"runtime":"ollama"}
 def heartbeat():
     return request(f"{API}/cloud/gpu/workers/{WORKER_ID}/heartbeat","POST",gpu_info())
-def ollama_pull(model):
+def ollama_pull(model, timeout_seconds=3600):
     body=json.dumps({"name":model,"stream":True}).encode()
     req=Request(OLLAMA+"/api/pull",data=body,headers={"Content-Type":"application/json"},method="POST")
-    with urlopen(req,timeout=3600) as response:
+    with urlopen(req,timeout=max(1,min(3600,timeout_seconds))) as response:
         for raw in response:
             if raw.strip():
                 event=json.loads(raw)
                 if event.get("error"): raise RuntimeError(event["error"])
-def ollama_infer(model):
+def ollama_infer(model, timeout_seconds=None):
     """Run a real inference request before reporting a model as running."""
-    timeout = int(os.getenv("TIGER_CLOUD_INFERENCE_TIMEOUT_SECONDS", "600"))
+    timeout = timeout_seconds if timeout_seconds is not None else int(os.getenv("TIGER_CLOUD_INFERENCE_TIMEOUT_SECONDS", "600"))
     timeout = max(30, min(1800, timeout))
     body = json.dumps({
         "model": model,
@@ -77,8 +81,25 @@ def ollama_infer(model):
     if not isinstance(content, str) or not content.strip():
         raise RuntimeError("Ollama inference verification returned an empty response.")
     return content.strip()
+class OllamaRuntimeAdapter:
+    """Concrete model runtime adapter; reports success only after real inference."""
+
+    runtime_id = "ollama"
+
+    def install_model(self, model_id: str, *, timeout_seconds: int = 3600) -> None:
+        ollama_pull(model_id, timeout_seconds=timeout_seconds)
+
+    def verify_inference(self, model_id: str, *, timeout_seconds: int | None = None) -> str:
+        return ollama_infer(model_id, timeout_seconds=timeout_seconds)
+
+
+def configured_model_runtime() -> "ModelRuntimeAdapter":
+    """Return the concrete runtime through its typed provider contract."""
+    return OllamaRuntimeAdapter()
+
+
 def update(job,status,endpoint=None,error=None):
-    return request(f"{API}/cloud/gpu/workers/{WORKER_ID}/jobs/{job['deployment_id']}/status","POST",{"status":status,"endpoint":endpoint,"error":error})
+    return request(f"{API}/cloud/gpu/workers/{WORKER_ID}/jobs/{job['deployment_id']}/status","POST",{"status":status,"attempt":job["attempt"],"endpoint":endpoint,"error":error})
 def main():
     if not all((API,WORKER_ID,TOKEN)): raise SystemExit("Set TIGER_CLOUD_API_URL, TIGER_CLOUD_WORKER_ID and TIGER_CLOUD_WORKER_TOKEN.")
     if not API.startswith("https://"): raise SystemExit("TIGER_CLOUD_API_URL must use HTTPS so the worker token is protected in transit.")
@@ -90,9 +111,10 @@ def main():
             job=result.get("job")
             if job:
                 try:
-                    if job["runtime"]!="ollama": raise RuntimeError("This worker agent currently supports Ollama runtime only.")
-                    ollama_pull(job["model_id"])
-                    ollama_infer(job["model_id"])
+                    runtime = configured_model_runtime()
+                    if job["runtime"] != runtime.runtime_id: raise RuntimeError("This worker agent currently supports Ollama runtime only.")
+                    runtime.install_model(job["model_id"], timeout_seconds=3600)
+                    runtime.verify_inference(job["model_id"])
                     public_endpoint=os.getenv("TIGER_CLOUD_WORKER_PUBLIC_ENDPOINT","").strip() or None
                     if public_endpoint and not public_endpoint.startswith("https://"):
                         raise RuntimeError("TIGER_CLOUD_WORKER_PUBLIC_ENDPOINT must use HTTPS.")

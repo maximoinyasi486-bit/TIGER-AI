@@ -27,7 +27,7 @@ TIGER AI follows a **hybrid, no-paid-API-first** approach. Model providers are r
 See [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md), [ARCHITECTURE.md](ARCHITECTURE.md), [AGENTS.md](AGENTS.md), and [PROGRESS.md](PROGRESS.md).
 
 ## Current stage
-Foundation branch: `development/tiger-ai-foundation`.
+Current development branch: `feature/backend-ollama-deployment`. The feature branch remains unmerged; see the roadmap and progress reports for verified status.
 
 ## Safety
 TIGER AI must use least-privilege tools, isolated workspaces, bounded autonomous runs, audit logs, and explicit approval for destructive or high-impact actions. Never put secrets in source control.

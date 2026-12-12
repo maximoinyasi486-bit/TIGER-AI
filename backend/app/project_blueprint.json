@@ -65,7 +65,7 @@
     "blocked_rule": "Record the exact blocker and do not silently skip a required gate.",
     "main_branch_rule": "Do not merge to main until required CI, review, security checks, and explicit merge authorization are satisfied."
   },
-  "current_phase": "phase_3_manus_execution",
+  "current_phase": "phase_6",
   "phases": [
     {
       "id": "phase_0",
@@ -172,13 +172,13 @@
           "id": "real_provider",
           "name": "At least one real inference adapter with verified connectivity and quota behavior",
           "status": "in_progress",
-          "note": "Added an HTTPX-backed OpenAI-compatible chat-completions adapter with optional bearer authentication, environment configuration, timeout/error handling and Ollama-compatible /v1 routing. Authenticated /system/providers/status performs a bounded (maximum five-second) live GET probe of the configured provider model-list endpoint, refuses redirects, reports reachable/unreachable, and never returns endpoint details or secrets. Mocked CI verifies chat-completion request/response parsing, model-list endpoint selection, redirect refusal, transport-error handling and status redaction. These tests verify adapter behavior only: no live model endpoint is configured or proven in this repository environment, so successful chat inference, model quality, quota/cost behavior and deployment integration remain unverified. A new local HTTP-server integration test exercises the real configured adapter → router → planner API → workspace persistence/retrieval path and cross-user denial; focused suite passed 42 tests and full backend suite passed 238 tests (1 skipped, 9 warnings). This is local adapter integration evidence only, not external provider connectivity, inference quality, or quota/cost verification."
+          "note": "Added an HTTPX-backed OpenAI-compatible chat-completions adapter with optional bearer authentication, environment configuration, timeout/error handling and Ollama-compatible /v1 routing. Authenticated /system/providers/status performs a bounded (maximum five-second) live GET probe of the configured provider model-list endpoint, refuses redirects, reports reachable/unreachable, and never returns endpoint details or secrets. Mocked CI verifies chat-completion request/response parsing, model-list endpoint selection, redirect refusal, transport-error handling and status redaction. These tests verify adapter behavior only: no live model endpoint is configured or proven in this repository environment, so successful chat inference, model quality, quota/cost behavior and deployment integration remain unverified. A new local HTTP-server integration test exercises the real configured adapter \u2192 router \u2192 planner API \u2192 workspace persistence/retrieval path and cross-user denial; focused suite passed 42 tests and full backend suite passed 238 tests (1 skipped, 9 warnings). This is local adapter integration evidence only, not external provider connectivity, inference quality, or quota/cost verification."
         },
         {
           "id": "planner",
           "name": "Structured planner and acceptance-criteria generator",
           "status": "in_progress",
-          "note": "ModelBackedPlanner requests strict JSON plans from ModelRouter, includes the registered ToolGateway catalog in its prompt, and rejects invented tool names. PlanningEngine validates task identity, step budget, unique IDs, acyclic known dependencies and secret-free arguments. Authenticated plan APIs persist plans per workspace. CI uses mocked providers; live model planning remains unverified. Planner receives bounded project memory from the authenticated user's workspace only; context is capped at 20 entries and 1,000 characters per value. Regression validation now requires explicit model-supplied step IDs and rejects unknown output schema fields. A local HTTP mock verifies actual adapter/router/planner/API integration, persisted retrieval and tenant isolation; this does not establish live inference quality."
+          "note": "ModelBackedPlanner requests strict JSON plans from ModelRouter, includes the registered ToolGateway catalog in its prompt, and rejects invented tool names. PlanningEngine validates task identity, step budget, unique IDs, acyclic known dependencies and secret-free arguments. Authenticated plan APIs persist plans per workspace. CI uses mocked providers; live model planning remains unverified. Planner receives bounded project memory from the authenticated user's workspace only; context is capped at 20 entries and 1,000 characters per value. Regression validation now requires explicit model-supplied step IDs and rejects unknown output schema fields. A local HTTP mock verifies actual adapter/router/planner/API integration, persisted retrieval and tenant isolation; this does not establish live inference quality. Local regression repair on 2026-12-12 restored bounded project-memory context, stable generic JSON validation errors, removed raw provider output from raised errors, retained up to five relevant tools for multi-step plans, restored safety instructions and budget-based output sizing. Focused planning suite: 15 passed; full backend: 305 passed, 1 skipped, 9 warnings. This validates local behavior only; live Qwen inference and planner-to-worker execution remain unverified."
         },
         {
           "id": "supervisor",
@@ -190,7 +190,7 @@
           "id": "project_memory",
           "name": "User/project-scoped memory with retention and deletion controls",
           "status": "completed",
-          "note": "Verified by CI: authenticated workspace-scoped create/list/upsert/delete/clear APIs; bounded 1–365 day retention; expiry cleanup; credential-like value rejection; planner context restricted to authenticated user's latest 20 memories (1,000 chars/value) and treated as untrusted context. Mobile dashboard exposes save/update, list, individual delete, retention selection and clear-all controls. CI runs 48329903808 and 48330196162 passed 97 tests. Independent privacy/security review and memory export remain."
+          "note": "Verified by CI: authenticated workspace-scoped create/list/upsert/delete/clear APIs; bounded 1\u2013365 day retention; expiry cleanup; credential-like value rejection; planner context restricted to authenticated user's latest 20 memories (1,000 chars/value) and treated as untrusted context. Mobile dashboard exposes save/update, list, individual delete, retention selection and clear-all controls. CI runs 48329903808 and 48330196162 passed 97 tests. Independent privacy/security review and memory export remain."
         }
       ],
       "exit_criteria": [
@@ -321,13 +321,14 @@
     {
       "id": "phase_6",
       "name": "Multi-user beta",
-      "status": "not_started",
+      "status": "in_progress",
       "goal": "Operate a limited multi-user service with clear quotas and observability.",
       "deliverables": [
         {
           "id": "accounts_quotas",
           "name": "Accounts, workspace membership, quotas and usage accounting",
-          "status": "not_started"
+          "status": "in_progress",
+          "note": "Partial local evidence (2026-12-12): optional TIGER_TASKS_PER_WORKSPACE_MONTH cap is reserved atomically with task creation; authenticated cloud usage reports per-workspace current-month usage/limit. Local backend suite: 311 passed, 1 PostgreSQL integration skipped; PostgreSQL integration is skipped and multi-user membership/RBAC plus other resource quotas remain incomplete."
         },
         {
           "id": "workers_queue",
@@ -347,12 +348,13 @@
       ],
       "exit_criteria": [
         "Isolated beta users can run bounded tasks with observable service limits"
-      ]
+      ],
+      "note": "TIGER CLOUD remains in_progress. Local Gate 2 acceptance includes typed provider/service/model-runtime contracts, concrete Ollama worker adapter, bounded deployment leases/retries/recovery, attempt fencing and tenant-scoped audit evidence. `/cloud/monitoring` stores tenant-scoped host snapshots at most once per minute on request, with 30-day retention and the latest 24 returned; this is not continuous collection. Developer access is now enforced on all user-facing Cloud API routes from the persisted account email plus email_verified record; normal users receive 403 and ordinary TIGER AI routes remain available. Worker heartbeat/job endpoints retain separate worker-token authentication. The dashboard gates Cloud links from server-derived `/auth/me` authorization. GPU inventory remains sourced only from registered workers and heartbeat-reported hardware. Focused Cloud/worker/dashboard/auth suite: 34 passed; full backend suite: 333 passed, 1 skipped, 9 warnings. PostgreSQL integration is skipped because TIGER_TEST_POSTGRES_URL is unset. Verification-email issuance/confirmation is not implemented; marking the sole developer account verified requires an out-of-band trusted account-store operation. Live provider, PostgreSQL multi-process recovery, continuous monitoring, service lifecycle, backups, browser/device rendering and deployment remain incomplete. Email verification was implemented on 2026-12-12: account-store tokens persist only SHA-256 hashes, expire after 30 minutes by default, are single-use and account-bound, and are invalidated on email change; per-account request cooldown and SMTP unavailable/failure reporting are present. The developer account gains Cloud access only after confirming its own link. Focused verification: 36 passed. PostgreSQL integration test was added but not run locally because TIGER_TEST_POSTGRES_URL is unset; real SMTP, browser/device and deployment are unverified. Phase 6 remains incomplete."
     },
     {
       "id": "phase_7",
       "name": "Advanced capabilities",
-      "status": "not_started",
+      "status": "in_progress",
       "goal": "Add optional long-running and specialized workflows.",
       "deliverables": [
         {
@@ -368,7 +370,8 @@
         {
           "id": "scheduled_tasks",
           "name": "Scheduled tasks and notifications",
-          "status": "not_started"
+          "status": "in_progress",
+          "note": "Partial local implementation (2026-12-12): authenticated workspace-scoped CRUD, pause/resume/delete/history, IANA timezone and once/hourly/daily/weekly/custom recurrence, persistent SQLite/PostgreSQL-compatible records, atomic overdue occurrence claims, basic dashboard form/list, and planner handoff. New focused tests 17 passed; full backend 328 passed, 1 skipped, 9 warnings in 47.22s. Stale planning handoffs now recover using stable task IDs and a bounded three-attempt cap; store recovery and a mocked planner handoff are tested. Not complete: live model plus configured task-worker E2E, retries for failed task side effects, PostgreSQL integration, notification delivery, edit UI, and browser/device checks. Task execution still depends on the existing worker configuration."
         },
         {
           "id": "media",
@@ -387,6 +390,10 @@
     }
   ],
   "next_required_work": [
+    "Complete scheduled-task retry and crash recovery with idempotent task linkage, then test actual planner-to-worker execution and truthful execution history; add edit UI and notification policy.",
+    "Gate 3: extend request-driven metric history with stronger real service health/event observations; preserve explicit unknown telemetry values.",
+    "Implement and test actual service lifecycle adapters for supported operations with authorization, tenant isolation, timeout, failure and recovery coverage.",
+    "Continue remaining TIGER CLOUD gates: model registry/configuration, compute, database/storage operations, deployments, queues, networking, security, quotas/settings, responsive browser verification and live deployment acceptance only with an authorized target.",
     "Deploy the HTTPS CONNECT proxy with a trusted certificate, private listener/firewall and outbound network policy; independently review it and perform a live allowlisted HTTPS fetch. Local mocks do not prove deployed network security.",
     "Configure an explicitly chosen OpenAI-compatible model endpoint and verify live inference, structured planning, research synthesis and quota/cost behavior; no live provider is currently verified.",
     "Complete an end-to-end bounded research task using live search, source collection, evidence dossier, model synthesis and approval-gated artifact publishing, then retain the task/event/artifact evidence.",
@@ -573,36 +580,25 @@
     ]
   },
   "last_verified_milestone": {
-    "date": "2026-12-11",
-    "area": "phase_3_deployment_stack_ci",
+    "date": "2026-12-12",
+    "area": "scheduled_tasks_partial",
     "commit": null,
     "ci_run": null,
-    "ci_result": "Local deployment configuration and live egress CLI tests: 10 passed. Focused proxy/research/browser tests: 80 passed, 5 warnings. Full backend suite: 302 passed, 1 skipped, 9 warnings; PostgreSQL integration skipped because TIGER_TEST_POSTGRES_URL is unset. pip check, compileall, blueprint JSON, Compose/Render YAML, and git diff --check passed. Local Docker is unavailable; GitHub Actions has not run, so Compose validation and both image builds are not yet verified.",
+    "ci_result": "Focused schedule/settings/dashboard suite: 17 passed, 5 warnings. Full backend suite: 329 passed, 1 skipped, 9 warnings in 47.75 seconds. PostgreSQL integration skipped because TIGER_TEST_POSTGRES_URL is unset. Deployment configuration regression, compileall, blueprint JSON and git diff --check passed. Local Uvicorn HTTP: / and /health returned 200 on configured PORT=8012. No browser/device, Docker build, live deployment or PostgreSQL integration verification.",
     "completed": [
-      "Added separately runnable HTTPS CONNECT proxy with exact-host allowlist, bearer proxy authentication and DNS resolution per new connection.",
-      "Validates all IPv4/IPv6 DNS answers and rejects mixed or non-global answers; connects directly to a validated sockaddr without a second DNS lookup.",
-      "Preserves destination TLS through CONNECT so the HTTPX client performs original-host certificate verification.",
-      "App research/search clients send proxy bearer token, disable environment proxy inheritance and refuse redirects; missing URL/allowlist/token leaves research tools disabled or fails startup configuration.",
-      "Added deterministic address, DNS answer change/failure, allowlist and no-socket-after-denial tests.",
-      "Added OpenSSL CLI-based ephemeral CA/server certificate helpers and loopback HTTPS proxy/origin tests; loopback DNS mapping is scoped to test monkeypatches and no production policy override is exposed.",
-      "Added separate non-root proxy image and Compose service with private service discovery, explicit shared-secret/allowlist configuration, CA trust, readiness check and bounded resources.",
-      "Added an opt-in live egress verification script that never claims external firewall isolation and does not print credentials.",
-      "Render private networking supports same-region backend-to-proxy traffic but does not enforce proxy-only public egress; Compose bridge networking also leaves backend direct egress available.",
-      "Mapped the Compose egress CA secret explicitly to /run/secrets/egress-ca.crt for both API and proxy and aligned their CA environment paths.",
-      "Moved live verifier token input to TIGER_EGRESS_VERIFY_TOKEN and suppresses unknown command-line values.",
-      "Documented Render Secret File names/paths, proxy certificate SAN, coordinated token rotation, and starter-plan cost status.",
-      "Added Docker-free Compose/Render and verifier CLI configuration tests.",
-      "Updated Deployment Stack CI to generate per-run cryptographically random CI-only API and egress tokens and temporary allowed-host configuration without printing values.",
-      "Workflow generates a short-lived temporary CA and proxy certificate with DNS SAN egress-proxy, then cleans the .env and certificate/key files using an EXIT trap.",
-      "Workflow runs docker compose config --quiet and docker compose build api egress-proxy; self-hosted PostgreSQL/MinIO validation and off-site backup-runner build remain enabled.",
-      "Added static regression coverage for both image build targets, temporary fixture generation/cleanup, Compose CA targets, TLS/auth configuration and the unpublished proxy port."
+      "Added authenticated GET/PUT /settings/general with strict schema, IANA timezone validation, and no secret fields.",
+      "Persisted settings per user/workspace with upsert and JSON-safe preferences.",
+      "Added responsive dashboard controls for theme, language, timezone, Enter-to-send, session status, save/reload, and error handling; dark/light/system theme behavior is wired.",
+      "Added regression tests for auth, validation, tenant isolation, persistence after store reopen, and dashboard wiring.",
+      "Added authenticated durable Scheduled Tasks CRUD/history, recurrence/timezone validation, atomic overdue claims, stale handoff recovery with a three-attempt cap, planner handoff, and dashboard create/list/pause/resume/delete/history controls.",
+      "Reproduced local dashboard and health endpoints with Uvicorn and curl (HTTP 200); container entrypoint now honors hosted PORT with local fallback. This is HTTP evidence only; no production deployment or browser rendering was verified."
     ],
     "remaining": [
-      "Deploy proxy with trusted certificate, private listener/firewall and outbound network policy; independently review and live-verify.",
-      "Complete live research/model task and semantic source verification.",
-      "Configure and independently verify host/network firewall rules that prevent backend direct Internet egress; Render private networking and Compose networking do not provide that control.",
-      "Live deployment, external firewall enforcement, and configured research/model integration remain unverified.",
-      "Run Deployment Stack CI on GitHub Actions to verify Compose parsing and both Docker image builds; then continue the independent live deployment, firewall, provider inference, and research-to-artifact security gates."
+      "Scheduled task support remains partial: actual configured model plus task-worker execution is not E2E verified, task side-effect retries are not implemented, and PostgreSQL multi-process recovery is unverified.",
+      "General settings remain partial: profile editing, notifications, task execution preferences, and per-user provider/model defaults have no implementation. Provider/model values remain server-managed.",
+      "No React/Vite/Tailwind migration or browser/mobile runtime test was performed; existing static dashboard architecture was retained.",
+      "Complete scheduled task execution/retry and notification acceptance; implement remaining General Settings fields and React/Vite only with safe integration; perform browser/device verification and PostgreSQL integration before acceptance."
     ]
-  }
+  },
+  "ci_result": "Focused `.venv/bin/python -m pytest backend/tests/test_cloud_control_plane.py backend/tests/test_cloud_worker_agent.py backend/tests/test_dashboard.py backend/tests/test_auth_workspace.py -q`: 34 passed, 5 warnings. Full `.venv/bin/python -m pytest -q`: 333 passed, 1 skipped, 9 warnings in 47.53 seconds. PostgreSQL integration skipped because TIGER_TEST_POSTGRES_URL is unset. Developer access, normal-user 403 denial, expired/revoked sessions, direct Cloud APIs, frontend visibility wiring, separate worker-token auth and heartbeat-reported GPU inventory are covered. No browser/device rendering, verification-email flow, live provider, deployment or PostgreSQL multi-process verification."
 }

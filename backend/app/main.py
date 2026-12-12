@@ -5,14 +5,17 @@ from pathlib import Path
 from uuid import UUID
 from fastapi import Depends,FastAPI,HTTPException,Query,Request
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel,Field,SecretStr
+from pydantic import BaseModel,Field,SecretStr,ConfigDict
+from zoneinfo import ZoneInfo,ZoneInfoNotFoundError
 import httpx
 from .cloud import router as cloud_router
 from fastapi.responses import FileResponse,StreamingResponse
 from .auth import LoginRequest,RegisterRequest,UserRecord,hash_password,issue_token,require_user,verify_password
-from .tasking import CheckpointCreate,TaskCheckpoint,TaskCreate,TaskRecord,TaskStatus,transition_task
+from .email_service import EmailDeliveryError,EmailDeliveryUnavailable,send_verification_email
+import hashlib,secrets
+from .tasking import CheckpointCreate,TaskCheckpoint,TaskCreate,TaskRecord,TaskStatus,ExecutionBudget,transition_task
 from .approvals import ApprovalDecision,ApprovalRequest
-from .task_store import ApprovalNotFoundError,CheckpointNotFoundError,PlanNotFoundError,PostgresTaskStore,SQLiteTaskStore,TaskNotFoundError,UserAlreadyExistsError
+from .task_store import ApprovalNotFoundError,CheckpointNotFoundError,PlanNotFoundError,PostgresTaskStore,SQLiteTaskStore,TaskNotFoundError,TaskQuotaExceeded,UserAlreadyExistsError
 from .planning import InvalidPlanError,ModelBackedPlanner,PlanningEngine,TaskPlan
 from .providers import ModelRequest,ModelRouter,NoModelProviderError
 from .openai_compatible import OpenAICompatibleProvider,ProviderRequestError
@@ -27,6 +30,7 @@ from .memory import MemoryCreate,ProjectMemory
 from .research import research_fetcher_from_env,register_research_tool
 from .browser import register_browser_tool
 from .connectors import ConnectorStore,ConnectorEncryptionNotConfigured,ConnectorNotFoundError
+from .scheduled_tasks import ScheduleInput,ScheduleStore
 app=FastAPI(title="TIGER AI API",description="Manus + Codex autonomous agent platform",version="0.6.0")
 app.add_middleware(CORSMiddleware,allow_origins=["https://tiger-cloud-dashboard.onrender.com"],allow_credentials=False,allow_methods=["GET","POST","PUT","PATCH","DELETE","OPTIONS"],allow_headers=["Authorization","Content-Type"]) 
 app.include_router(cloud_router)
@@ -39,6 +43,7 @@ def create_task_store():
 async def initialize_task_store():
  if getattr(app.state,"task_store",None) is None:
   app.state.task_store=create_task_store()
+ app.state.schedule_store=ScheduleStore(os.getenv("TIGER_AI_POSTGRES_URL","").strip() or os.getenv("TIGER_AI_DATABASE_PATH","data/tiger_ai.sqlite3"))
  if getattr(app.state,"tool_gateway",None) is None:
   gateway=ToolGateway()
   workspace_files=register_workspace_file_tools(gateway,os.getenv("TIGER_AI_WORKSPACE_ROOT"))
@@ -68,9 +73,16 @@ async def initialize_task_store():
   app.state.worker=worker
   app.state.worker_stop=stop_event
   app.state.worker_task=asyncio.create_task(worker.serve(stop_event,idle_sleep_seconds=poll_seconds))
+ if getattr(app.state,"schedule_worker_task",None) is None:
+  app.state.schedule_worker_stop=asyncio.Event()
+  app.state.schedule_worker_task=asyncio.create_task(schedule_worker(app.state.schedule_worker_stop))
 
 @app.on_event("shutdown")
 async def stop_background_worker():
+ schedule_stop=getattr(app.state,"schedule_worker_stop",None)
+ schedule_task=getattr(app.state,"schedule_worker_task",None)
+ if schedule_stop is not None:schedule_stop.set()
+ if schedule_task is not None:await schedule_task
  stop_event=getattr(app.state,"worker_stop",None)
  worker_task=getattr(app.state,"worker_task",None)
  if stop_event is not None:
@@ -136,6 +148,34 @@ async def provider_status(request:Request,user:UserRecord=Depends(require_user))
   },
   "secrets_exposed":False,
  }
+class EmailVerificationConfirm(BaseModel):
+ token: str = Field(min_length=40,max_length=128)
+
+class EmailChangeRequest(BaseModel):
+ email: str = Field(min_length=5,max_length=254)
+ password: str = Field(min_length=1,max_length=256)
+
+class GeneralSettings(BaseModel):
+ model_config=ConfigDict(extra="forbid")
+ theme: str = Field(default="dark",pattern="^(dark|light|system)$")
+ language: str = Field(default="en",pattern="^(en|sw)$")
+ timezone: str = Field(default="UTC",min_length=1,max_length=64)
+ enter_to_send: bool = True
+
+@app.get("/settings/general",tags=["settings"])
+async def get_general_settings(request:Request,user:UserRecord=Depends(require_user)):
+ store=get_store(request);verify_active_user(user,store)
+ result=store.get_settings(user.user_id,user.workspace_id)
+ return {"preferences":{"theme":"dark","language":"en","timezone":"UTC","enter_to_send":True,**result["preferences"]},"updated_at":result["updated_at"],"session":{"email":user.email or None,"authenticated":True,"secrets_exposed":False}}
+
+@app.put("/settings/general",tags=["settings"])
+async def save_general_settings(payload:GeneralSettings,request:Request,user:UserRecord=Depends(require_user)):
+ store=get_store(request);verify_active_user(user,store)
+ try: ZoneInfo(payload.timezone)
+ except (ZoneInfoNotFoundError,ValueError): raise HTTPException(status_code=422,detail="Unknown IANA timezone")
+ saved=store.save_settings(user.user_id,user.workspace_id,payload.model_dump(),datetime.now(timezone.utc).isoformat())
+ return {**saved,"session":{"email":user.email or None,"authenticated":True,"secrets_exposed":False}}
+
 @app.get("/project/blueprint")
 async def project_blueprint():
  with Path(__file__).with_name("project_blueprint.json").open(encoding="utf-8") as f:return json.load(f)
@@ -152,6 +192,57 @@ async def login(payload:LoginRequest,request:Request):
  if row is None or not verify_password(payload.password,row["password_hash"]):raise HTTPException(status_code=401,detail="Invalid email or password")
  user=UserRecord(user_id=UUID(row["user_id"]),workspace_id=UUID(row["workspace_id"]),email=row["email"],token_version=row["token_version"])
  return {"access_token":issue_token(user),"token_type":"bearer","user":user.model_dump(mode="json")}
+@app.post("/auth/email/verification-request",tags=["auth"])
+async def request_email_verification(request:Request,user:UserRecord=Depends(require_user)):
+ store=get_store(request);verify_active_user(user,store)
+ identity=store.get_account_identity(user.user_id,user.workspace_id) or {}
+ email=identity.get("email","")
+ if identity.get("email_verified"):
+  return {"status":"already_verified","message":"If verification is needed, instructions will be sent to the account email.","delivery":"not_needed"}
+ now=datetime.now(timezone.utc);raw=secrets.token_urlsafe(32);token_hash=hashlib.sha256(raw.encode("ascii")).hexdigest()
+ lifetime=int(os.getenv("TIGER_AI_EMAIL_VERIFICATION_TTL_SECONDS","1800"))
+ if not 300<=lifetime<=7200:lifetime=1800
+ result=store.issue_email_verification(user.user_id,user.workspace_id,email,token_hash,now.isoformat(),(now+timedelta(seconds=lifetime)).isoformat())
+ if result in {"missing","mismatch","verified"}:
+  return {"status":"accepted","message":"If verification is needed, instructions will be sent to the account email.","delivery":"not_available"}
+ if result=="rate_limited":
+  return {"status":"accepted","message":"If verification is needed, instructions will be sent to the account email.","delivery":"rate_limited"}
+ base=os.getenv("TIGER_AI_PUBLIC_BASE_URL",str(request.base_url)).rstrip("/")
+ link=base+"/#/verify-email?token="+raw
+ try:
+  await asyncio.to_thread(send_verification_email,email,link)
+  delivery="sent"
+ except EmailDeliveryUnavailable:
+  delivery="unavailable"
+ except EmailDeliveryError:
+  delivery="failed"
+ return {"status":"accepted","message":"If verification is needed, instructions will be sent to the account email.","delivery":delivery}
+
+@app.post("/auth/email/confirm",tags=["auth"])
+async def confirm_email_verification(payload:EmailVerificationConfirm,request:Request,user:UserRecord=Depends(require_user)):
+ store=get_store(request);verify_active_user(user,store)
+ token_hash=hashlib.sha256(payload.token.encode("utf-8")).hexdigest()
+ result=store.consume_email_verification(user.user_id,user.workspace_id,token_hash,datetime.now(timezone.utc).isoformat())
+ if result!="verified":raise HTTPException(status_code=400,detail="Verification link is invalid, expired, already used, or unavailable")
+ return {"status":"verified","email_verified":True}
+
+@app.post("/auth/email/change",tags=["auth"])
+async def change_account_email(payload:EmailChangeRequest,request:Request,user:UserRecord=Depends(require_user)):
+ store=get_store(request);verify_active_user(user,store)
+ identity=store.get_account_identity(user.user_id,user.workspace_id) or {}
+ row=store.get_user_by_email(identity.get("email",""))
+ if row is None or not verify_password(payload.password,row["password_hash"]):raise HTTPException(status_code=401,detail="Current password is invalid")
+ email=payload.email.strip().lower()
+ if "@" not in email or email.startswith("@") or email.endswith("@"):
+  raise HTTPException(status_code=422,detail="Enter a valid email address")
+ try:
+  if not store.set_account_email(user.user_id,user.workspace_id,email):raise HTTPException(status_code=401,detail="Account no longer exists")
+ except UserAlreadyExistsError as error:raise HTTPException(status_code=409,detail="Email address is already in use") from error
+ except Exception as error:
+  if getattr(error,"sqlstate",None)=="23505" or isinstance(error,__import__("sqlite3").IntegrityError):raise HTTPException(status_code=409,detail="Email address is already in use") from error
+  raise
+ return {"status":"updated","email_verified":False,"message":"Request a new verification message to verify this address."}
+
 @app.post("/auth/logout",status_code=204,tags=["auth"])
 async def logout(request:Request,user:UserRecord=Depends(require_user)):
  store=get_store(request);verify_active_user(user,store)
@@ -159,7 +250,11 @@ async def logout(request:Request,user:UserRecord=Depends(require_user)):
  return None
 @app.get("/auth/me",tags=["auth"])
 async def me(request:Request,user:UserRecord=Depends(require_user)):
- verify_active_user(user,get_store(request));return user.model_dump(mode="json")
+ store=get_store(request);verify_active_user(user,store)
+ identity=store.get_account_identity(user.user_id,user.workspace_id) or {}
+ account=user.model_dump(mode="json")
+ account.update(email=identity.get("email"),email_verified=identity.get("email_verified",False),developer_access=identity.get("email","").strip().casefold()=="maximoinyasi486@gmail.com" and identity.get("email_verified",False))
+ return account
 @app.post("/tasks/{task_id}/plan",response_model=TaskPlan,tags=["planning"])
 async def create_task_plan(task_id:UUID,request:Request,engine:PlanningEngine=Depends(get_planning_engine),user:UserRecord=Depends(require_user)):
  store=get_store(request);verify_active_user(user,store)
@@ -342,11 +437,11 @@ async def send_conversation_message(conversation_id:UUID,payload:ConversationMes
   raise HTTPException(status_code=503,detail="Model provider configuration is invalid; your message was saved")
  if provider is None:
   raise HTTPException(status_code=503,detail="No model provider is configured; your message was saved")
- prompt=json.dumps([{"role":m["role"],"content":m["content"]} for m in history],ensure_ascii=False)
  try:
   response=await ModelRouter([provider]).generate(ModelRequest(
    system_instruction="You are TIGER AI, a helpful and honest assistant. Answer clearly. Never claim to have performed actions you have not performed.",
-   prompt=prompt,
+   prompt=payload.content,
+   messages=tuple({"role":m["role"],"content":m["content"]} for m in history),
    max_output_tokens=2048,
   ))
  except NoModelProviderError:
@@ -358,7 +453,13 @@ async def send_conversation_message(conversation_id:UUID,payload:ConversationMes
 
 @app.post("/tasks",response_model=TaskRecord,status_code=201,tags=["tasks"])
 async def create_task(payload:TaskCreate,request:Request,user:UserRecord=Depends(require_user)):
- store=get_store(request);verify_active_user(user,store);return store.create(TaskRecord(goal=payload.goal,budget=payload.budget),user.user_id,user.workspace_id)
+ store=get_store(request);verify_active_user(user,store)
+ raw_quota=os.getenv("TIGER_TASKS_PER_WORKSPACE_MONTH","").strip()
+ try: quota=int(raw_quota) if raw_quota else None
+ except ValueError as error: raise HTTPException(status_code=503,detail="Task quota configuration is invalid") from error
+ if quota is not None and not 1<=quota<=1_000_000: raise HTTPException(status_code=503,detail="Task quota configuration is invalid")
+ try:return store.create(TaskRecord(goal=payload.goal,budget=payload.budget),user.user_id,user.workspace_id,monthly_task_quota=quota)
+ except TaskQuotaExceeded as error:raise HTTPException(status_code=429,detail=str(error)) from error
 @app.get("/tasks",response_model=list[TaskRecord],tags=["tasks"])
 async def list_tasks(request:Request,limit:int=Query(default=50,ge=1,le=200),user:UserRecord=Depends(require_user)):
  store=get_store(request);verify_active_user(user,store);return store.list(user.user_id,user.workspace_id,limit)
@@ -558,3 +659,95 @@ async def disconnect_connector(
         )
     except ConnectorNotFoundError as error:
         raise HTTPException(status_code=404,detail="Connector not found") from error
+
+
+def schedule_store_for(request):
+ store=getattr(request.app.state,"schedule_store",None)
+ if store is None:
+  url=os.getenv("TIGER_AI_POSTGRES_URL","").strip() or os.getenv("TIGER_AI_DATABASE_PATH","data/tiger_ai.sqlite3")
+  store=ScheduleStore(url);request.app.state.schedule_store=store
+ return store
+
+@app.get("/scheduled-tasks",tags=["scheduled tasks"])
+async def list_scheduled_tasks(request:Request,user:UserRecord=Depends(require_user)):
+ store=get_store(request);verify_active_user(user,store)
+ return schedule_store_for(request).list(user.user_id,user.workspace_id)
+
+@app.post("/scheduled-tasks",status_code=201,tags=["scheduled tasks"])
+async def create_scheduled_task(payload:ScheduleInput,request:Request,user:UserRecord=Depends(require_user)):
+ store=get_store(request);verify_active_user(user,store)
+ return schedule_store_for(request).create(user.user_id,user.workspace_id,payload,datetime.now(timezone.utc))
+
+@app.put("/scheduled-tasks/{schedule_id}",tags=["scheduled tasks"])
+async def update_scheduled_task(schedule_id:UUID,payload:ScheduleInput,request:Request,user:UserRecord=Depends(require_user)):
+ store=get_store(request);verify_active_user(user,store)
+ result=schedule_store_for(request).update(schedule_id,user.user_id,user.workspace_id,payload,datetime.now(timezone.utc))
+ if result is None:raise HTTPException(status_code=404,detail="Scheduled task not found")
+ return result
+
+@app.post("/scheduled-tasks/{schedule_id}/{action}",tags=["scheduled tasks"])
+async def control_scheduled_task(schedule_id:UUID,action:str,request:Request,user:UserRecord=Depends(require_user)):
+ store=get_store(request);verify_active_user(user,store)
+ if action not in {"pause","resume"}:raise HTTPException(status_code=404,detail="Action not found")
+ status="paused" if action=="pause" else "active";expected="active" if action=="pause" else "paused"
+ scheduler=schedule_store_for(request)
+ if scheduler.get(schedule_id,user.user_id,user.workspace_id) is None:raise HTTPException(status_code=404,detail="Scheduled task not found")
+ if not scheduler.set_status(schedule_id,user.user_id,user.workspace_id,status,datetime.now(timezone.utc),expected=expected):raise HTTPException(status_code=409,detail="Scheduled task cannot enter that state")
+ return {"status":status}
+
+@app.delete("/scheduled-tasks/{schedule_id}",status_code=204,tags=["scheduled tasks"])
+async def delete_scheduled_task(schedule_id:UUID,request:Request,user:UserRecord=Depends(require_user)):
+ store=get_store(request);verify_active_user(user,store)
+ if not schedule_store_for(request).delete(schedule_id,user.user_id,user.workspace_id):raise HTTPException(status_code=404,detail="Scheduled task not found")
+
+@app.get("/scheduled-tasks/{schedule_id}/history",tags=["scheduled tasks"])
+async def scheduled_task_history(schedule_id:UUID,request:Request,user:UserRecord=Depends(require_user)):
+ store=get_store(request);verify_active_user(user,store);scheduler=schedule_store_for(request)
+ if scheduler.get(schedule_id,user.user_id,user.workspace_id) is None:raise HTTPException(status_code=404,detail="Scheduled task not found")
+ return scheduler.history(schedule_id,user.user_id,user.workspace_id)
+
+async def schedule_worker(stop_event):
+ """Recover bounded planning handoffs and send persisted plans to the task worker queue."""
+ from datetime import timedelta
+ while not stop_event.is_set():
+  try:
+   scheduler=getattr(app.state,"schedule_store",None); now=datetime.now(timezone.utc)
+   if scheduler is not None:
+    for pending in scheduler.pending_executions():
+     try:
+      current=app.state.task_store.get(UUID(pending["task_id"]),UUID(pending["owner_user_id"]),UUID(pending["workspace_id"]))
+      if current.status in {TaskStatus.SUCCEEDED,TaskStatus.FAILED,TaskStatus.CANCELLED}:
+       scheduler.finish_execution(pending["execution_id"],current.status.value,current.task_id,f"Task reached terminal status: {current.status.value}.",datetime.now(timezone.utc))
+     except TaskNotFoundError:pass
+   item=scheduler.claim_stale_execution(now,now-timedelta(minutes=10)) if scheduler else None
+   if item is None and scheduler is not None:item=scheduler.claim_due(now)
+   if item:
+    sid=item["execution_id"];owner=UUID(item["owner_user_id"]);workspace=UUID(item["workspace_id"]);store=app.state.task_store
+    if store.get_token_version(owner,workspace) is None:
+     scheduler.finish_execution(sid,"failed",item.get("task_id"),"Owner account unavailable; execution not created.",datetime.now(timezone.utc))
+    else:
+     try:
+      task_id=UUID(sid)
+      try:task=store.get(task_id,owner,workspace)
+      except TaskNotFoundError:
+       task=store.create(TaskRecord(task_id=task_id,goal=item.get("goal") or "Scheduled task",budget=ExecutionBudget.model_validate(item.get("budget") or ExecutionBudget().model_dump())),owner,workspace)
+      if task.status != TaskStatus.QUEUED:
+       scheduler.finish_execution(sid,"failed",task.task_id,"Existing task is no longer queued; automatic replay stopped to avoid duplicate side effects.",datetime.now(timezone.utc))
+      else:
+       user=UserRecord(user_id=owner,workspace_id=workspace,email="");engine=get_planning_engine(type("Request",(),{"app":app})(),user)
+       last_error=None
+       attempts=max(1,int(item.get("attempts",0))+1)
+       for attempt in range(attempts,4):
+        scheduler.record_attempt(sid,datetime.now(timezone.utc))
+        try:
+         plan=await engine.plan(task);store.save_plan(plan,owner,workspace,datetime.now(timezone.utc));last_error=None;break
+        except Exception as error:last_error=error
+       if last_error is None:scheduler.finish_execution(sid,"queued",task.task_id,"Validated plan persisted and handed to the configured task worker.",datetime.now(timezone.utc))
+       else:scheduler.finish_execution(sid,"failed",task.task_id,f"Planning failed after bounded retries ({type(last_error).__name__}); task was not reported as executed.",datetime.now(timezone.utc))
+     except Exception as error:
+      scheduler.finish_execution(sid,"failed",item.get("task_id"),f"Execution preparation failed ({type(error).__name__}); no execution success was recorded.",datetime.now(timezone.utc))
+   else:
+    try:await asyncio.wait_for(stop_event.wait(),timeout=1)
+    except asyncio.TimeoutError:pass
+  except asyncio.CancelledError:raise
+  except Exception:await asyncio.sleep(1)

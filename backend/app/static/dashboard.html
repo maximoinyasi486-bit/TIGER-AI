@@ -8,6 +8,15 @@
   <style>
     :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif; background:#0b1220; color:#e8eef8; }
     * { box-sizing:border-box; }
+    :root[data-theme=light] {color-scheme:light;background:#f3f6fb;color:#172033}
+    @media(prefers-color-scheme:light) { :root[data-theme=system] {color-scheme:light;background:#f3f6fb;color:#172033} :root[data-theme=system] body {background:linear-gradient(160deg,#e9eff8,#f8faff 55%)} :root[data-theme=system] .app-sidebar,:root[data-theme=system] .app-main .panel,:root[data-theme=system] .panel {background:#fff;color:#172033;border-color:#d7deea} :root[data-theme=system] .app-nav button {color:#34435b} :root[data-theme=system] input,:root[data-theme=system] textarea,:root[data-theme=system] select {background:#fff;color:#172033;border-color:#c5cfde} :root[data-theme=system] .muted,:root[data-theme=system] label {color:#5b6880} :root[data-theme=system] .app-main .task-card {background:#f5f7fb;border-color:#d7deea} }
+    :root[data-theme=light] body {background:linear-gradient(160deg,#e9eff8,#f8faff 55%)}
+    :root[data-theme=light] .app-sidebar,:root[data-theme=light] .app-main .panel,:root[data-theme=light] .panel {background:#fff;color:#172033;border-color:#d7deea}
+    :root[data-theme=light] .app-nav button {color:#34435b}
+    :root[data-theme=light] .app-nav button.active {background:#e2ebfa;color:#152b4f}
+    :root[data-theme=light] input,:root[data-theme=light] textarea,:root[data-theme=light] select {background:#fff;color:#172033;border-color:#c5cfde}
+    :root[data-theme=light] .muted,:root[data-theme=light] label {color:#5b6880}
+    :root[data-theme=light] .app-main .task-card {background:#f5f7fb;border-color:#d7deea}
     body { margin:0; min-height:100vh; background:linear-gradient(160deg,#101d31 0%,#0b1220 55%); }
     button,input,textarea,select { font:inherit; }
     button { border:0; border-radius:12px; padding:12px 16px; color:#fff; background:#2463eb; font-weight:650; cursor:pointer; }
@@ -191,6 +200,11 @@
     </section>
 
     <section id="workspace" class="hidden">
+      <section class="panel" id="email-verification-panel" style="display:block;margin-bottom:14px" aria-live="polite">
+        <div class="section-title"><h2>Email verification</h2><span class="status" id="email-verification-state">Checking status</span></div>
+        <p class="muted" id="email-verification-message">TIGER AI remains available while you verify your account.</p>
+        <div class="actions"><button type="button" id="request-email-verification">Send verification email</button></div>
+      </section>
       <div class="app-layout">
         <button type="button" class="sidebar-backdrop" id="sidebar-backdrop" aria-label="Close navigation"></button>
         <aside class="app-sidebar" aria-label="Workspace navigation">
@@ -202,12 +216,29 @@
             <button type="button" data-target="projects-panel">▣ Projects</button>
             <button type="button" data-target="new-task-panel">⚡ New Task</button>
             <button type="button" data-target="task-history-panel">▤ Tasks</button>
+            <button type="button" data-target="scheduled-tasks-panel">◷ Scheduled Tasks</button>
             <button type="button" data-target="approvals-panel">✓ Approvals</button>
             <button type="button" data-target="files-panel">▧ Library & Files</button>
             <button type="button" data-target="connectors-panel">🔌 Connectors</button>
+            <div class="sidebar-caption hidden" id="cloud-sidebar-caption">TIGER CLOUD</div>
+            <button type="button" class="cloud-nav hidden" data-target="cloud-panel" data-cloud-path="/cloud/overview">Cloud Overview</button>
+            <button type="button" class="cloud-nav hidden" data-target="cloud-panel" data-cloud-path="/cloud/infrastructure">Infrastructure</button>
+            <button type="button" class="cloud-nav hidden" data-target="cloud-panel" data-cloud-path="/cloud/services">Services</button>
+            <button type="button" class="cloud-nav hidden" data-target="cloud-panel" data-cloud-path="/cloud/models/status">AI Models</button>
+            <button type="button" class="cloud-nav hidden" data-target="cloud-panel" data-cloud-path="/cloud/infrastructure">Compute</button>
+            <button type="button" class="cloud-nav hidden" data-target="cloud-panel" data-cloud-path="/cloud/database/status">Databases</button>
+            <button type="button" class="cloud-nav hidden" data-target="cloud-panel" data-cloud-path="/cloud/storage/status">Storage</button>
+            <button type="button" class="cloud-nav hidden" data-target="cloud-panel" data-cloud-path="/cloud/models/deployments">Deployments</button>
+            <button type="button" class="cloud-nav hidden" data-target="cloud-panel" data-cloud-path="/cloud/gpu/workers">Workers & Queues</button>
+            <button type="button" class="cloud-nav hidden" data-target="cloud-panel" data-cloud-path="/cloud/networking">Networking</button>
+            <button type="button" class="cloud-nav hidden" data-target="cloud-panel" data-cloud-path="/cloud/monitoring">Monitoring</button>
+            <button type="button" class="cloud-nav hidden" data-target="cloud-panel" data-cloud-path="/cloud/security">Security</button>
+            <button type="button" class="cloud-nav hidden" data-target="cloud-panel" data-cloud-path="/cloud/usage">Usage & Limits</button>
+            <button type="button" class="cloud-nav hidden" data-target="cloud-panel" data-cloud-path="/cloud/settings">Cloud Settings</button>
             <div class="sidebar-caption">Settings</div>
             <button type="button" data-target="provider-settings-panel">⚙ AI Models & Providers</button>
             <button type="button" data-target="memory-settings-panel">◉ Memory</button>
+            <button type="button" data-target="general-settings-panel">⚙ General Settings</button>
             <button type="button" data-target="failure-panel">⚠ Diagnostics</button>
           </nav>
           <div class="sidebar-note">TIGER AI · Autonomous workspace<br>Tasks, models and project tools</div>
@@ -250,6 +281,13 @@
           </section>
           <!-- END TIGER_CONVERSATION_UI_V1 -->
 
+          <section class="panel" id="cloud-panel">
+            <div class="section-title"><h2>TIGER CLOUD Control Panel</h2><button type="button" class="secondary" id="cloud-refresh-btn">Refresh</button></div>
+            <p class="muted">Live observations from this API host and configured providers. Unsupported controls are reported instead of simulated.</p>
+            <div id="cloud-view-title" class="status">Cloud Overview</div>
+            <pre id="cloud-view-data" class="empty" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere">Choose a cloud section to load its authenticated status.</pre>
+            <div class="error" id="cloud-error" role="alert"></div>
+          </section>
           <section class="panel task-form" id="new-task-panel">
             <div class="section-title"><h2>What can I help you with?</h2><span class="muted">TIGER AI workspace</span></div>
             <form id="task-form">
@@ -260,6 +298,33 @@
             <div class="error" id="task-error" role="alert"></div>
           </section>
 
+          <section class="panel" id="scheduled-tasks-panel">
+            <div class="section-title"><h2>Scheduled Tasks</h2><button type="button" class="secondary" id="schedules-refresh">Refresh</button></div>
+            <p class="muted">Schedules persist in your workspace. A scheduled item is reported as queued only after its plan is saved; the task worker must be enabled for execution.</p>
+            <form id="schedule-form">
+              <label for="schedule-goal">Task goal</label><textarea id="schedule-goal" required maxlength="10000"></textarea>
+              <label for="schedule-recurrence">Recurrence</label><select id="schedule-recurrence"><option value="once">Once</option><option value="hourly">Hourly</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="custom">Custom interval</option></select>
+              <label for="schedule-time">First run date and time</label><input id="schedule-time" type="datetime-local" required>
+              <label for="schedule-zone">IANA timezone</label><input id="schedule-zone" value="UTC" maxlength="64" required>
+              <label for="schedule-interval">Custom interval in minutes</label><input id="schedule-interval" type="number" min="5" max="525600" value="60">
+              <div class="actions"><button type="submit" id="schedule-create">Save schedule</button></div>
+            </form>
+            <div id="schedule-status" class="status" aria-live="polite">Schedules load from the backend.</div><div id="schedule-error" class="error" role="alert"></div>
+            <div id="schedule-list" class="task-list"><div class="empty">No schedules loaded.</div></div>
+          </section>
+          <section class="panel" id="general-settings-panel">
+            <div class="section-title"><h2>General Settings</h2><button type="button" class="secondary" id="settings-reload">Reload</button></div>
+            <p class="muted">Preferences are saved to your authenticated workspace. Provider credentials and model defaults are managed by the server and are never shown here.</p>
+            <form id="general-settings-form">
+              <label for="setting-theme">Theme</label><select id="setting-theme"><option value="dark">Dark</option><option value="light">Light</option><option value="system">System</option></select>
+              <label for="setting-language">Language</label><select id="setting-language"><option value="en">English</option><option value="sw">Kiswahili</option></select>
+              <label for="setting-timezone">IANA timezone</label><input id="setting-timezone" maxlength="64" placeholder="Africa/Dar_es_Salaam" required>
+              <label><input type="checkbox" id="setting-enter-send"> Enter sends chat messages</label>
+              <div class="actions"><button type="submit" id="settings-save">Save settings</button></div>
+            </form>
+            <div id="settings-status" class="status" aria-live="polite">Load settings to begin.</div><div id="settings-error" class="error" role="alert"></div>
+            <h3>Session</h3><div id="settings-session" class="muted">Session details load from the authenticated API.</div>
+          </section>
           <section class="panel" id="provider-settings-panel">
             <div class="section-title"><h2>AI Models & Provider diagnostics</h2><span class="muted">Live provider status</span></div>
             <p class="muted">Check whether the configured model is advertised by the inference provider. This does not send a prompt or expose credentials.</p>
@@ -379,6 +444,12 @@
   <script>
     const $ = (id) => document.getElementById(id);
     let token = sessionStorage.getItem("tiger_ai_access_token") || "";
+    let pendingVerificationToken = "";
+    if (location.hash.startsWith("#/verify-email?")) {
+      pendingVerificationToken = new URLSearchParams(location.hash.slice(location.hash.indexOf("?") + 1)).get("token") || "";
+      history.replaceState(null, "", location.pathname + location.search);
+    }
+    let enterToSend = false;
     let selectedTaskId = null;
     let refreshHandle = null;
     let eventStreamController = null;
@@ -484,13 +555,35 @@
       }
     }
 
-    function showWorkspace() {
+    let cloudAccess = false;
+    async function showWorkspace() {
+      try {
+        const account = await api("/auth/me");
+        cloudAccess = account.developer_access === true;
+        document.getElementById("cloud-sidebar-caption").classList.toggle("hidden", !cloudAccess);
+        document.querySelectorAll(".cloud-nav").forEach(item => item.classList.toggle("hidden", !cloudAccess));
+        const verified=account.email_verified===true;
+        $("email-verification-state").textContent=verified?"Verified":"Pending";
+        $("email-verification-state").className="status "+(verified?"succeeded":"waiting_approval");
+        $("email-verification-message").textContent=verified?"Your account email is verified.":"Your email is pending verification. Ordinary TIGER AI features remain available.";
+        $("request-email-verification").classList.toggle("hidden",verified);
+        if (pendingVerificationToken) {
+          const confirmation=pendingVerificationToken;pendingVerificationToken="";
+          try { await api("/auth/email/confirm",{method:"POST",body:JSON.stringify({token:confirmation})}); $("email-verification-state").textContent="Verified";$("email-verification-state").className="status succeeded";$("email-verification-message").textContent="Your account email is verified.";$("request-email-verification").classList.add("hidden"); }
+          catch(error) { $("email-verification-state").textContent="Confirmation error";$("email-verification-state").className="status failed";$("email-verification-message").textContent=error.message; }
+        }
+      } catch (_) {
+        cloudAccess = false;
+        document.getElementById("cloud-sidebar-caption").classList.add("hidden");
+        document.querySelectorAll(".cloud-nav").forEach(item => item.classList.add("hidden"));
+      }
       $("auth-panel").classList.add("hidden");
       $("workspace").classList.remove("hidden");
       $("app-actions").classList.remove("hidden");
       loadDashboard();
       if (refreshHandle) clearInterval(refreshHandle);
       refreshHandle = setInterval(loadDashboard, 15000);
+      if (token && location.hash) openCloudRoute(location.hash.slice(1));
     }
     function showAuth() {
       stopTaskEventStream();
@@ -518,6 +611,17 @@
       } catch (error) {
         setError("auth-error", error.message);
       } finally { button.disabled = false; }
+    });
+
+    $("request-email-verification").addEventListener("click",async()=>{
+      const button=$("request-email-verification"),state=$("email-verification-state"),message=$("email-verification-message");button.disabled=true;state.textContent="Sending";message.textContent="Requesting a verification message…";
+      try {const result=await api("/auth/email/verification-request",{method:"POST"});
+        if(result.delivery==="sent"){state.textContent="Pending";message.textContent="A verification message was sent to your account email. Check your inbox.";}
+        else if(result.delivery==="unavailable"){state.textContent="Delivery unavailable";message.textContent="Email delivery is not configured. TIGER AI remains available; contact the administrator.";}
+        else if(result.delivery==="failed"){state.textContent="Delivery error";message.textContent="The verification message could not be delivered. Try again later.";}
+        else if(result.delivery==="rate_limited"){state.textContent="Pending";message.textContent="A recent request is already being processed. Please wait before trying again.";}
+        else {state.textContent="Pending";message.textContent=result.message;}
+      } catch(error){state.textContent="Request error";message.textContent=error.message;}finally{button.disabled=false;}
     });
 
     $("task-form").addEventListener("submit", async (event) => {
@@ -692,6 +796,7 @@
       $("chat-input").focus({preventScroll:true});
     }
 
+    $("chat-input").addEventListener("keydown",event=>{if(enterToSend&&event.key==="Enter"&&!event.shiftKey&&!event.isComposing){event.preventDefault();$("chat-form").requestSubmit();}});
     $("chat-form").addEventListener("submit", async event => {
       event.preventDefault();
       if (conversationBusy) return;
@@ -1194,6 +1299,42 @@
     $("connectors-refresh-btn").addEventListener("click", loadConnectors);
     // END TIGER_CONNECTORS_UI_V1
 
+    let activeCloudPath = "/cloud/overview";
+    async function loadCloudView(path = activeCloudPath) {
+      activeCloudPath = path;
+      const button = [...document.querySelectorAll(".cloud-nav")].find(item => item.dataset.cloudPath === path);
+      $("cloud-view-title").textContent = button ? button.textContent.trim() : "Cloud status";
+      $("cloud-view-data").textContent = "Loading live status…";
+      setError("cloud-error");
+      try {
+        const result = await api(path);
+        $("cloud-view-data").textContent = JSON.stringify(result, null, 2);
+      } catch (error) {
+        $("cloud-view-data").textContent = "Status unavailable.";
+        setError("cloud-error", error.message);
+      }
+    }
+    const cloudPaths = new Set([...document.querySelectorAll(".cloud-nav")].map(button => button.dataset.cloudPath));
+    function openCloudRoute(path, updateAddress = false) {
+      if (!cloudAccess) return false;
+      if (!cloudPaths.has(path)) return false;
+      if (updateAddress && location.hash !== "#" + path) {
+        location.hash = path;
+        return true;
+      }
+      showPanel("cloud-panel");
+      document.querySelectorAll(".app-nav button").forEach(item => item.classList.toggle("active", item.dataset.target === "cloud-panel"));
+      loadCloudView(path);
+      return true;
+    }
+    document.querySelectorAll(".cloud-nav").forEach(button => button.addEventListener("click", () => {
+      const path = button.dataset.cloudPath;
+      if (location.hash === "#" + path) openCloudRoute(path);
+      else openCloudRoute(path, true);
+    }));
+    window.addEventListener("hashchange", () => openCloudRoute(location.hash.slice(1)));
+    $("cloud-refresh-btn").addEventListener("click", () => loadCloudView());
+
     $("provider-check-btn").addEventListener("click", async () => {
       const button = $("provider-check-btn");
       const output = $("provider-status");
@@ -1218,6 +1359,12 @@
       } finally { button.disabled = false; }
     });
 
+    async function loadGeneralSettings() {
+      const status=$("settings-status"), save=$("settings-save"); setError("settings-error"); status.textContent="Loading saved settings…"; save.disabled=true;
+      try { const result=await api("/settings/general"); const p=result.preferences; enterToSend=Boolean(p.enter_to_send); document.documentElement.lang=p.language; $("setting-theme").value=p.theme; $("setting-language").value=p.language; $("setting-timezone").value=p.timezone; $("setting-enter-send").checked=p.enter_to_send; $("settings-session").textContent=(result.session.email||"Signed-in account")+" · authenticated · secrets exposed: no"; document.documentElement.dataset.theme=p.theme; status.textContent=result.updated_at?"Settings loaded · last saved "+new Date(result.updated_at).toLocaleString():"Default settings loaded; not yet saved."; } catch(e) { status.textContent="Settings could not be loaded."; setError("settings-error",e.message); } finally {save.disabled=false;}
+    }
+    $("settings-reload").addEventListener("click",loadGeneralSettings);
+    $("general-settings-form").addEventListener("submit",async e=>{e.preventDefault(); const save=$("settings-save"), status=$("settings-status"); save.disabled=true;status.textContent="Saving…";setError("settings-error"); const preferences={theme:$("setting-theme").value,language:$("setting-language").value,timezone:$("setting-timezone").value.trim(),enter_to_send:$("setting-enter-send").checked}; try {const result=await api("/settings/general",{method:"PUT",body:JSON.stringify(preferences)});enterToSend=Boolean(result.preferences.enter_to_send);document.documentElement.lang=result.preferences.language;document.documentElement.dataset.theme=result.preferences.theme;status.textContent="Saved to your workspace · "+new Date(result.updated_at).toLocaleString();}catch(err){status.textContent="Save failed; your previous settings remain.";setError("settings-error",err.message);}finally{save.disabled=false;}});
     $("failure-refresh-btn").addEventListener("click", loadFailures);
     $("refresh-btn").addEventListener("click",loadDashboard);
     $("logout-btn").addEventListener("click",async () => {
@@ -1228,6 +1375,50 @@
     if (token) showWorkspace(); else showAuth();
 
 
+    async function loadSchedules() {
+      const list=$("schedule-list"), status=$("schedule-status"); list.replaceChildren(); status.textContent="Loading schedules…"; setError("schedule-error");
+      try {
+        const schedules=await api("/scheduled-tasks");
+        if (!schedules.length) addText(list,"div","empty","No scheduled tasks yet.");
+        for (const item of schedules) {
+          const card=document.createElement("article"); card.className="task-card";
+          addText(card,"div","task-goal",item.goal);
+          addText(card,"div","meta",`${item.recurrence} · ${item.timezone} · ${item.status} · next ${item.next_run_at||"none"}`);
+          const actions=document.createElement("div"); actions.className="actions";
+          if (item.status !== "completed") {
+            const control=document.createElement("button"); control.type="button"; control.className="secondary"; control.textContent=item.status==="paused"?"Resume":"Pause";
+            control.addEventListener("click",async()=>{await api(`/scheduled-tasks/${item.schedule_id}/${item.status==="paused"?"resume":"pause"}`,{method:"POST"});await loadSchedules();}); actions.append(control);
+          }
+          const history=document.createElement("button"); history.type="button"; history.className="secondary"; history.textContent="History";
+          history.addEventListener("click",async()=>{const records=await api(`/scheduled-tasks/${item.schedule_id}/history`);addText(card,"pre","empty",records.length?records.map(r=>`${r.status} · ${r.started_at||r.created_at} · ${r.log||""}`).join("\n"):"No execution history yet.");}); actions.append(history);
+          const remove=document.createElement("button"); remove.type="button"; remove.className="danger"; remove.textContent="Delete"; remove.addEventListener("click",async()=>{await api(`/scheduled-tasks/${item.schedule_id}`,{method:"DELETE"});await loadSchedules();}); actions.append(remove);
+          card.append(actions); list.append(card);
+        }
+        status.textContent=`${schedules.length} schedule${schedules.length===1?"":"s"} loaded.`;
+      } catch(error) { status.textContent="Schedule load failed.";setError("schedule-error",error.message); }
+    }
+    function scheduledWallTimeToIso(value, zone) {
+      const match=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value);
+      if(!match)throw new Error("Choose a valid first run date and time.");
+      const wanted=match.slice(1).map(Number);const target=Date.UTC(wanted[0],wanted[1]-1,wanted[2],wanted[3],wanted[4]);let candidate=target;
+      const formatter=new Intl.DateTimeFormat("en-CA",{timeZone:zone,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+      for(let i=0;i<4;i++){const parts=Object.fromEntries(formatter.formatToParts(new Date(candidate)).map(part=>[part.type,part.value]));const rendered=Date.UTC(Number(parts.year),Number(parts.month)-1,Number(parts.day),Number(parts.hour),Number(parts.minute));const delta=target-rendered;if(!delta)break;candidate+=delta;}
+      const check=Object.fromEntries(formatter.formatToParts(new Date(candidate)).map(part=>[part.type,part.value]));
+      if(Number(check.year)!==wanted[0]||Number(check.month)!==wanted[1]||Number(check.day)!==wanted[2]||Number(check.hour)!==wanted[3]||Number(check.minute)!==wanted[4])throw new Error("That local time does not exist in the selected timezone.");
+      return new Date(candidate).toISOString();
+    }
+    $("schedule-form").addEventListener("submit",async event=>{
+      event.preventDefault();const button=$("schedule-create");button.disabled=true;setError("schedule-error");$("schedule-status").textContent="Saving…";
+      const recurrence=$("schedule-recurrence").value;const zone=$("schedule-zone").value.trim();
+      let runAt;try{runAt=scheduledWallTimeToIso($("schedule-time").value,zone);}catch(error){button.disabled=false;$("schedule-status").textContent="Schedule was not saved.";setError("schedule-error",error.message);return;}
+      const body={goal:$("schedule-goal").value.trim(),recurrence,timezone:zone,run_at:runAt};
+      if(recurrence==="custom")body.interval_minutes=Number($("schedule-interval").value);
+      try {await api("/scheduled-tasks",{method:"POST",body:JSON.stringify(body)});$("schedule-goal").value="";await loadSchedules();}
+      catch(error){$("schedule-status").textContent="Schedule was not saved.";setError("schedule-error",error.message);}
+      finally{button.disabled=false;}
+    });
+    $("schedules-refresh").addEventListener("click",loadSchedules);
+
     // Sidebar navigation: show one workspace panel at a time.
     document.querySelectorAll(".app-nav [data-target]").forEach(button => {
       button.addEventListener("click", async () => {
@@ -1237,6 +1428,8 @@
             await createConversation();
           } else {
             showPanel(targetId);
+            if (targetId === "general-settings-panel") await loadGeneralSettings();
+            if (targetId === "scheduled-tasks-panel") await loadSchedules();
             if (targetId === "chat-history-panel") await loadConversations();
             if (targetId === "projects-panel") await loadProjects();
             if (targetId === "connectors-panel") await loadConnectors();

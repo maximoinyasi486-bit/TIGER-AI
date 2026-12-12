@@ -46,6 +46,12 @@ def test_postgres_task_store_and_cloud_control_plane_runtime(monkeypatch):
     assert store.user_exists(user_id, workspace_id)
     assert store.get_user_by_email("POSTGRES-RUNTIME@example.test")["user_id"] == str(user_id)
     assert store.get_token_version(user_id, workspace_id) == 0
+    token_hash = __import__("hashlib").sha256(b"postgres-integration-token").hexdigest()
+    created = "2026-12-10T00:00:00+00:00"
+    assert store.issue_email_verification(user_id, workspace_id, "postgres-runtime@example.test", token_hash, created, "2026-12-10T00:30:00+00:00") == "issued"
+    assert store.consume_email_verification(user_id, workspace_id, token_hash, "2026-12-10T00:01:00+00:00") == "verified"
+    assert store.get_account_identity(user_id, workspace_id)["email_verified"] is True
+    assert store.consume_email_verification(user_id, workspace_id, token_hash, "2026-12-10T00:02:00+00:00") == "used"
 
     task = TaskRecord(goal="verify PostgreSQL task queue")
     store.create(task, user_id, workspace_id)

@@ -59,7 +59,10 @@ def test_chat_uses_model_router_and_saves_reply(client,monkeypatch):
         is_available=True
         def supports(self,capability):return True
         async def generate(self,request):
-            assert "Hello TIGER" in request.prompt
+            assert request.prompt == "Hello TIGER"
+            assert [(m.role,m.content) for m in request.messages] == [
+                ("user","Hello TIGER")
+            ]
             return ModelResponse(text="Hello from TIGER AI",provider_id=self.provider_id,model_id="test-model")
     monkeypatch.setattr("backend.app.main.OpenAICompatibleProvider.from_env",lambda:FakeProvider())
     r=client.post(f"/conversations/{item['conversation_id']}/messages",headers=h,json={"content":"Hello TIGER"})

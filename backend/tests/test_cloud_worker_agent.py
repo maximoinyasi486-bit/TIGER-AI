@@ -53,3 +53,31 @@ def test_worker_does_not_report_empty_ollama_inference_as_running(monkeypatch):
 
     with pytest.raises(RuntimeError, match="empty response"):
         agent.ollama_infer("qwen2.5-coder:7b")
+
+
+def test_ollama_runtime_adapter_delegates_to_real_install_and_inference(monkeypatch):
+    observed = []
+    monkeypatch.setattr(agent, "ollama_pull", lambda model, timeout_seconds: observed.append(("install", model, timeout_seconds)))
+    monkeypatch.setattr(agent, "ollama_infer", lambda model, timeout_seconds=None: observed.append(("infer", model, timeout_seconds)) or "verified")
+    runtime = agent.OllamaRuntimeAdapter()
+
+    runtime.install_model("qwen2.5:3b", timeout_seconds=120)
+    result = runtime.verify_inference("qwen2.5:3b", timeout_seconds=60)
+
+    assert runtime.runtime_id == "ollama"
+    assert observed == [("install", "qwen2.5:3b", 120), ("infer", "qwen2.5:3b", 60)]
+    assert result == "verified"
+
+
+def test_worker_status_report_includes_claim_attempt(monkeypatch):
+    calls = []
+    monkeypatch.setattr(agent, "API", "https://cloud.example.test")
+    monkeypatch.setattr(agent, "WORKER_ID", "worker-123")
+    monkeypatch.setattr(agent, "TOKEN", "worker-token")
+    monkeypatch.setattr(agent, "request", lambda *args, **kwargs: calls.append((args, kwargs)) or {"status": "running"})
+
+    result = agent.update({"deployment_id": "deployment-456", "attempt": 2}, "running")
+
+    assert result == {"status": "running"}
+    assert calls[0][0][0] == "https://cloud.example.test/cloud/gpu/workers/worker-123/jobs/deployment-456/status"
+    assert calls[0][0][2] == {"status": "running", "attempt": 2, "endpoint": None, "error": None}

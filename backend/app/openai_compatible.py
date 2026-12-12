@@ -176,7 +176,10 @@ class OpenAICompatibleProvider:
         messages = []
         if request.system_instruction:
             messages.append({"role": "system", "content": request.system_instruction})
-        messages.append({"role": "user", "content": request.prompt})
+        if request.messages is not None:
+            messages.extend(message.model_dump() for message in request.messages)
+        else:
+            messages.append({"role": "user", "content": request.prompt})
         headers = {"Content-Type": "application/json"}
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"

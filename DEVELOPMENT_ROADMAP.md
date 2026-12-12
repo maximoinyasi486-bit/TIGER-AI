@@ -89,6 +89,10 @@ The target is Manus + Codex capability, delivered in verifiable stages. A roadma
 
 **Exit criteria:** isolated beta users can run bounded tasks with observability and documented service limits.
 
+**TIGER CLOUD control-panel checkpoint (2026-12-12):** authenticated local read views and all 14 mobile dashboard sections are wired and covered by backend/static tests. Host metrics intentionally leave unavailable CPU/GPU utilization null. Lifecycle providers, durable audit/metrics, backups, quota enforcement and live deployment are incomplete; see `COMPLETE_GAP_REGISTER.md`. This checkpoint is not Phase 6 acceptance.
+
+**Developer access checkpoint (2026-12-12):** Cloud user routes now require a valid, unrevoked session plus a persisted account row whose email is `maximoinyasi486@gmail.com` and whose `email_verified` flag is true. Other authenticated users retain normal TIGER AI APIs and receive 403 on user-facing Cloud APIs. Worker heartbeat/job routes continue to use worker tokens separately. The dashboard shows Cloud navigation only after `/auth/me` grants access. Focused suite: 34 passed; full backend suite: 333 passed, 1 skipped, 9 warnings. Account verification email issuance/confirmation has not been implemented, so a trusted operator must verify the developer account in the account store; browser/device and production deployment checks remain pending.
+
 ## Phase 7 — Advanced capabilities
 - [ ] Spreadsheet/data-analysis agent.
 - [ ] Long-running project workflows.
@@ -441,3 +445,54 @@ This section explains how the existing components fit together. It describes the
 - **Not yet delivered:** Codex repository engineering workflow, production multi-process deployment, independent security review, full interactive browser, scheduled workflows and production multi-user operations.
 - Keep `main` protected. Continue implementation and documentation on the feature branch, preserve local uncommitted work and backups, and do not merge without explicit authorization and passing required gates.
 
+
+
+### Phase 6 quota increment — 2026-12-12
+- Added optional `TIGER_TASKS_PER_WORKSPACE_MONTH` enforcement. A task-usage bucket is reserved in the same transaction as task/event persistence; a full bucket returns HTTP 429. Invalid configured values fail closed with HTTP 503. No configured cap means unlimited task creation and is reported as such.
+- Authenticated `GET /cloud/usage` reports UTC month, task-creation count, configured cap and remaining count for the caller's workspace. Host CPU/RAM/disk/network observations retain their existing shared-host scope. Provider costs remain unavailable; no paid provisioning is exposed.
+- Focused account/quota/task-store tests: **25 passed, 1 skipped, 5 warnings**; full backend suite after this increment: **311 passed, 1 skipped, 9 warnings**. The skipped test requires PostgreSQL configuration. Live PostgreSQL, cross-process quota behavior, additional resource quotas and beta membership/RBAC remain unverified. Phase 6 stays in progress.
+
+**TIGER CLOUD Gate 2 update (2026-12-12):** Typed `CloudProvider`/`CloudServiceAdapter` protocols and observation/job contracts are in `backend/app/cloud_contracts.py`. The Ollama worker deployment queue now has durable two-hour leases, three bounded claims, expiry recovery and tenant-scoped audit events. Focused cloud/dashboard/blueprint tests passed **20 tests**; full backend suite passed **313, 1 skipped** (PostgreSQL integration unavailable). Gate 2's local contract/recovery acceptance is met; live provider and PostgreSQL multi-process behavior are not verified. Next: Gate 3 persistent metric history and real health/event observations, then actual lifecycle adapters. See `COMPLETE_GAP_REGISTER.md`.
+### TIGER CLOUD deployment lease fencing — 2026-12-12
+Worker status reports are bound to the claimed attempt and active lease. Focused cloud/dashboard/blueprint suite passed **21 tests, 9 warnings**; full backend suite passed **314 tests, 1 skipped, 9 warnings in 44.64 seconds**. PostgreSQL integration was skipped because `TIGER_TEST_POSTGRES_URL` is unset. Static compile and diff checks passed. Gate 2 local contract/runtime/job acceptance is met; service lifecycle adapters and live or multi-process queue behavior remain unverified. Next: Gate 3 stronger health/event observations; current metric history is request-driven, not continuous.
+
+**Gate 2 final local verification (2026-12-12):** The `ModelRuntimeAdapter` contract is used by a concrete Ollama runtime in the registered worker. It installs models and requires real inference before reporting success. Deployment claims use bounded leases, retries, recovery and attempt fencing. Focused cloud control-plane/worker/dashboard/blueprint tests: **27 passed**; full backend suite: **315 passed, 1 skipped, 9 warnings in 43.85 seconds**. PostgreSQL integration was skipped because its test URL is unset. Gate 2 is locally accepted; the complete cloud service lifecycle and live infrastructure are not. Next: Gate 3 stronger health/event observations; current metric history is request-driven, not continuous.
+
+## Final same-session cloud verification — 2026-12-12
+
+- The worker uses the typed `ModelRuntimeAdapter` contract through concrete `OllamaRuntimeAdapter`; it installs the requested model and requires a nonempty Ollama inference result before reporting `running`. Worker updates include the claimed attempt. The API rejects stale/expired attempts and accepts only terminal `running` or `failed` reports.
+- Focused cloud control-plane, worker-agent, dashboard and blueprint suite: **27 passed, 9 warnings**. Full backend suite: **316 passed, 1 skipped, 9 warnings in 42.28 seconds**. PostgreSQL integration skipped because `TIGER_TEST_POSTGRES_URL` is unset.
+- `pip check`, compileall of changed cloud modules/tests, blueprint JSON parsing and `git diff --check` passed. `pip-audit` is unavailable, so no dependency vulnerability scan is claimed.
+- This verifies local code and test doubles only. No live Ollama deployment worker, cloud provider, PostgreSQL multi-process recovery or external deployment was verified. Phase 6 remains `in_progress`; service lifecycle controls, persistent metrics, backup/restore, broader quotas and live acceptance remain open.
+- **Next incomplete cloud gate:** Gate 3 — strengthen real health/event observations; current metric history is request-driven, not continuous.
+
+**Gate 3 partial update (2026-12-12):** Cloud overview and monitoring now persist workspace-scoped host snapshots at most once per minute and return recent history; 30-day retention is applied. The API states that sampling is request-driven, not continuous. Focused cloud/worker/dashboard/blueprint tests: **28 passed**; full backend suite: **317 passed, 1 skipped, 9 warnings in 44.50 seconds**. PostgreSQL integration remains unconfigured. Gate 3 is incomplete until scheduled collection, service uptime history, thresholds and alert delivery are implemented and verified.
+
+## General Settings partial implementation — 2026-12-12
+
+Added authenticated `GET/PUT /settings/general`, user/workspace-scoped durable preference storage, strict fields, IANA timezone validation, and dashboard controls for theme (dark/light/system), language (English/Kiswahili), timezone and Enter-to-send. Session view reports no secrets. Provider/model defaults remain server-managed. Focused tests: **9 passed, 5 warnings**; compileall and `git diff --check` passed. Full backend suite and PostgreSQL integration were not run. Scheduled tasks, notifications, profile editing, task execution preferences and React/Vite migration remain incomplete; this is not acceptance of the requested frontend/settings/scheduling scope.
+
+Full backend regression after this increment: **320 passed, 1 skipped, 9 warnings in 44.89 seconds**; PostgreSQL integration skipped because TIGER_TEST_POSTGRES_URL is unset.
+
+
+### TIGER CLOUD frontend access checkpoint — 2026-12-12
+- Diagnosed the local startup: `/` serves the inline HTML/CSS/JavaScript dashboard and cloud/API requests are same-origin; there is no separate frontend build or asset server. A bare local server returned HTTP 200 for `/` but registration failed with HTTP 503 because `TIGER_AI_AUTH_SECRET` was unset. The documented startup command sets it.
+- Cloud sections now support `/#/cloud/<section>` fragments, hash-change navigation and refresh/deep-link loading. All cloud requests remain authenticated against the actual backend endpoints; no mock values were added.
+- Configured local HTTP smoke verified dashboard HTTP 200, registration 201, all 13 distinct cloud status endpoints 200, hash refresh 200, logout 204 and revoked-token API denial 401. Infrastructure and Compute share `/cloud/infrastructure`; General Settings is `/settings/general`.
+- Dashboard/cloud/settings focused tests after final hash-route edits: **23 passed, 5 warnings**. Full backend run during the earlier frontend edit: **320 passed, 1 skipped, 9 warnings**; a full rerun after the final small frontend assertion/code adjustment was not performed.
+- Chromium, Node, browser automation, Android browser, console and device network inspection are unavailable. Thus no browser rendering/mobile compatibility or production deployment is claimed. Exact local URL: `http://127.0.0.1:8000/` (on the same Android device running Termux); the documented startup command is in `backend/README.md`.
+
+
+### Scheduled Tasks partial implementation — 2026-12-12
+- Added authenticated schedule create/list/edit, pause/resume/delete and execution-history APIs, persisted in SQLite or PostgreSQL-compatible storage. Inputs validate IANA timezone, aware first-run time, recurrence-specific fields, bounded custom intervals and existing task execution budgets. Audit entries are workspace-scoped.
+- Added atomic due-occurrence claim and recurrence advancement for once/hourly/daily/weekly/custom schedules. A background loop starts with FastAPI, claims overdue schedules after restart and persists a planning handoff or planning failure. The handoff creates a normal task and persists its validated plan; actual task execution still depends on the existing `TIGER_AI_ENABLE_WORKER=true` worker configuration.
+- Added authenticated Scheduled Tasks dashboard navigation, creation form, listing, pause/resume, delete and history retrieval. Local wall-clock input is converted using the chosen IANA zone. Existing root dashboard delivery was reproduced with TestClient: `GET /` returned HTTP 200 and embedded HTML; no separate asset paths are used. This is HTTP/static evidence, not browser testing.
+- Focused schedule/settings/dashboard command: **17 passed, 5 warnings** (including DST wall-time, stale recovery/attempt cap, and mocked planner handoff). Full suite `.venv/bin/python -m pytest -q`: **329 passed, 1 skipped, 9 warnings in 47.75s**; PostgreSQL integration skipped because `TIGER_TEST_POSTGRES_URL` is unset. Local compileall passed.
+- Not accepted as done: stale planning handoffs recover with a stable task ID and a three-attempt cap; storage recovery and a mocked planner-to-store handoff are tested. Actual model planning plus configured task-worker execution is not E2E verified, failed task side effects are not automatically retried, and production multi-process recovery/PostgreSQL are unverified. Execution history records terminal task states when the configured worker reaches them; notifications and edit UI remain open. General Settings remains limited to theme/language/timezone/Enter-to-send. Profile, notification, provider/model defaults and task execution preferences are open. React/Vite migration and browser/device verification are unavailable (no Node/browser runtime); no browser success is claimed. Cloud remains local API/static verified only; no live provider/deployment.
+
+
+Hosted dashboard access investigation: local Uvicorn served `/` and `/health` successfully, and startup with `PORT=8012` returned HTTP 200 for both. The Docker command previously hardcoded port 8000 despite the hosted `PORT` contract; the entrypoint now honors `PORT` with an 8000 local fallback. Static deployment configuration regression is covered by the backend suite. No image build, live deployment, browser rendering or production root cause confirmation was performed.
+
+## Email verification increment — 2026-12-12
+
+Implemented SQLite/PostgreSQL-compatible hashed verification-token storage, expiry/single-use/revocation, account binding, a one-minute issuance cooldown, SMTP delivery reporting, authenticated confirmation and email-change invalidation. Developer Cloud access remains restricted to the exact persisted developer email after confirmation; normal users retain TIGER AI access and get 403 from user-facing Cloud APIs. Focused suite: 36 passed. PostgreSQL runtime integration is added but unavailable locally; browser/device, SMTP delivery, and deployment remain unverified. Phase 6 remains in progress.

@@ -109,7 +109,7 @@ The `research.synthesize_dossier` tool is registered only when both `TIGER_AI_MO
 - No live inference endpoint is configured or verified in the repository.
 - The approval UI is basic; external side-effect idempotency and independent security review remain outstanding.
 - SQLite is not suitable for multi-process production operation.
-- Authentication still needs rate limiting, email verification/recovery, stronger token lifecycle controls and security review.
+- Authentication now includes authenticated email verification and per-account issuance throttling. Account recovery, broader login abuse controls, refresh-token rotation and independent security review remain open.
 - These components are a working foundation, not full Manus/Codex feature parity or a production SaaS release.
 
 ## Run tests
@@ -138,6 +138,15 @@ The authenticated provider-status route performs a bounded reachability probe ag
 ### Connectivity probe test scope
 The connectivity probe is covered by mocked-transport tests for the model-list URL, bearer-header forwarding, redirect rejection and network errors. Backend CI run [48358307515](https://github.com/maximoinyasi486-bit/TIGER-AI/actions/runs/48358307515) passed 164 tests. These tests validate adapter behavior, not live endpoint availability or successful model inference.
 
+
+
+### Email verification and TIGER CLOUD access
+
+Authenticated clients request verification with `POST /auth/email/verification-request`; confirmation uses `POST /auth/email/confirm` with `{ "token": "…" }`. Tokens are generated with `secrets`, stored only as SHA-256 hashes, expire after 30 minutes by default (`TIGER_AI_EMAIL_VERIFICATION_TTL_SECONDS`, bounded to 5–120 minutes), are single-use, and older outstanding tokens are revoked on reissue. A one-minute per-account request cooldown is enforced in the account database. The confirmation endpoint requires the same authenticated account that requested the message. Changing an account email requires its current password and clears verification/revokes pending tokens.
+
+SMTP is optional. Configure `TIGER_AI_SMTP_HOST`, `TIGER_AI_SMTP_PORT`, `TIGER_AI_SMTP_FROM`, and, when required by the provider, `TIGER_AI_SMTP_USERNAME` and `TIGER_AI_SMTP_PASSWORD`. Gmail uses `smtp.gmail.com`, port `587` with STARTTLS (default), or port `465` with `TIGER_AI_SMTP_USE_SSL=true`; Gmail requires an app password when 2-Step Verification is enabled. Set `TIGER_AI_PUBLIC_BASE_URL` to the externally reachable dashboard origin so links target the right site. Secrets are read only from environment variables and are never returned or logged. If SMTP is absent or fails, the authenticated API and dashboard report that state; no delivery is claimed.
+
+Only the persisted account email `maximoinyasi486@gmail.com` with successful email verification receives server-derived `developer_access` and user-facing TIGER CLOUD access. Other accounts retain TIGER AI functionality and receive HTTP 403 from Cloud APIs. Cloud worker routes continue to use their separate worker-token authentication. The dashboard puts confirmation tokens in the URL fragment, removes the fragment from browser history before submitting, and does not persist tokens in browser storage. Browser/device rendering and live Gmail delivery have not been verified here.
 
 ### Separate proxy deployment and live verification — 2026-12-11
 

@@ -2,7 +2,7 @@ import httpx
 import pytest
 
 from backend.app.openai_compatible import OpenAICompatibleProvider, ProviderRequestError
-from backend.app.providers import ModelCapability, ModelRequest
+from backend.app.providers import ChatMessage, ModelCapability, ModelRequest
 
 
 @pytest.mark.asyncio
@@ -379,4 +379,42 @@ async def test_tiger_cloud_openai_compatible_bridge_uses_tenant_model_and_bearer
     assert seen[-1]["payload"]["messages"] == [
         {"role": "system", "content": "Reply briefly."},
         {"role": "user", "content": "Verify the TIGER CLOUD connection"},
+    ]
+
+
+@pytest.mark.asyncio
+async def test_openai_compatible_adapter_preserves_conversation_roles():
+    seen = {}
+
+    def handler(request):
+        seen["payload"] = __import__("json").loads(request.content)
+        return httpx.Response(200, json={
+            "choices": [{"message": {"content": "I can help with that."}}],
+        })
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    provider = OpenAICompatibleProvider(
+        "http://127.0.0.1:11434/v1", "qwen2.5:3b", client=client
+    )
+    history = (
+        ChatMessage(role="user", content="Hello"),
+        ChatMessage(role="assistant", content="Hi!"),
+        ChatMessage(role="user", content="What can you do?"),
+    )
+
+    try:
+        result = await provider.generate(ModelRequest(
+            prompt="What can you do?",
+            messages=history,
+            system_instruction="You are TIGER AI.",
+        ))
+    finally:
+        await client.aclose()
+
+    assert result.text == "I can help with that."
+    assert seen["payload"]["messages"] == [
+        {"role": "system", "content": "You are TIGER AI."},
+        {"role": "user", "content": "Hello"},
+        {"role": "assistant", "content": "Hi!"},
+        {"role": "user", "content": "What can you do?"},
     ]

@@ -42,6 +42,10 @@ This matrix makes the product target explicit so the project can track what exis
 | C13 | Large task decomposition, checkpoints and safe resume | 5 | Planned |
 
 ## Shared platform foundations
+- **Phase 6 accounts and quotas (partial):** authenticated current-month workspace task-creation usage and an optional atomic task cap are implemented; membership/RBAC, model/resource/storage/bandwidth quotas, PostgreSQL concurrency verification and beta operations remain incomplete.
+- **TIGER CLOUD asynchronous model deployment (partial):** durable worker claims use bounded leases and retries; status updates are fenced by the claimed attempt and active lease. Tests cover stale/expired update rejection and current-attempt completion. Real provider lifecycle adapters and live/multi-process verification remain incomplete.
+- **TIGER CLOUD frontend access (HTTP/API verified, browser pending):** `/` serves the dashboard; authenticated cloud endpoints and login/logout were locally exercised, and cloud sections support refreshable `/#/cloud/...` links. No separate frontend package/build exists. No browser engine/device is available, so rendering, console/network behavior, responsive interaction and Android compatibility remain unverified; see `PROGRESS.md`.
+- **TIGER CLOUD developer authorization (locally tested):** all user-facing Cloud routes require the persisted account email `maximoinyasi486@gmail.com`, `email_verified=true`, and a valid non-revoked session; user-supplied email does not grant access. Other authenticated accounts receive 403 on direct Cloud APIs while retaining normal TIGER AI access. Cloud navigation is hidden unless `/auth/me` grants developer access. Worker heartbeat/job endpoints use worker-token authentication. GPU inventory contains only registered workers with heartbeat-reported hardware. Focused suite: 34 passed; full backend suite: 333 passed, 1 skipped. Email verification issuance/confirmation is not implemented; trusted account-store verification and browser/device testing remain blockers.
 
 - Model/provider registry, capability-aware routing, fallback and quota/error reporting; authenticated provider status diagnostics expose configured model identity and registered capabilities without secrets and probe the configured model-list endpoint (`reachable`/`unreachable`, five-second cap); chat inference, model quality and quota remain unverified until a real completion smoke test.
 - Task state machine, cancellation, bounded execution budgets and opt-in safe retries for failures guaranteed to precede side effects.
@@ -116,3 +120,21 @@ Compose now uses explicit long-syntax CA secret targets for both services, match
 - Workflow configuration creates random run-only credentials and temporary CA/proxy certificates with the required `egress-proxy` DNS SAN, cleans them on step exit, validates Compose, and requests builds for both Compose images. Existing self-hosted storage validation and backup-runner build remain.
 - Docker-free deployment configuration and live CLI tests: **10 passed**; focused proxy/research/browser: **80 passed**; backend: **302 passed, 1 skipped**. Compose/Render YAML, `pip check`, `compileall`, blueprint JSON and diff checks passed.
 - Workflow behavior, Docker Compose validation, and both image builds have not run in GitHub Actions. Docker is unavailable locally; this CI coverage is configured but not yet verified. Phase 3 stays in progress and Phase 4 is not started.
+
+### General Settings checkpoint — 2026-12-12
+
+Partial implementation only: authenticated, persisted theme/language/timezone/Enter-to-send preferences and session status are available in the existing responsive dashboard. Focused backend/dashboard tests passed 9 tests. User-level AI provider/model settings, profile editing, notifications, task execution preferences and full production/browser validation remain incomplete. Scheduled Tasks remains unimplemented.
+
+Full backend regression: **320 passed, 1 skipped, 9 warnings in 44.89 seconds**; PostgreSQL integration skipped (TIGER_TEST_POSTGRES_URL unset). No browser/device test.
+
+
+## Scheduled Tasks and requested frontend follow-up — 2026-12-12
+
+Scheduled task support is **in progress**: authenticated durable CRUD, recurrence/timezone validation, pause/resume/delete, execution history, atomic due claims and a dashboard list/create surface are implemented. Focused suite **17 passed, 5 warnings**; backend suite **329 passed, 1 skipped, 9 warnings in 47.75s** (PostgreSQL integration unavailable). Stale claim recovery with a stable task ID and three-attempt cap plus terminal task-state polling are implemented; recovery storage and a mocked planner-to-store handoff are tested. Retries after task side effects, live provider/task-worker end-to-end execution, edit UI, notifications, React/Vite migration, PostgreSQL integration, and browser/device verification remain open.
+
+
+Hosted dashboard access investigation: local Uvicorn served `/` and `/health` successfully, and startup with `PORT=8012` returned HTTP 200 for both. The Docker command previously hardcoded port 8000 despite the hosted `PORT` contract; the entrypoint now honors `PORT` with an 8000 local fallback. Static deployment configuration regression is covered by the backend suite. No image build, live deployment, browser rendering or production root cause confirmation was performed.
+
+## Email verification update — 2026-12-12
+
+Email verification is implemented for SQLite/PostgreSQL-shaped account stores: cryptographically random one-time token, SHA-256-only persistence, 30-minute default TTL, replacement revocation, per-account cooldown, authenticated account-bound confirmation and email-change invalidation. SMTP supports STARTTLS/implicit TLS from environment configuration and reports unavailable/failure honestly. Cloud access uses the persisted exact developer email plus verified state; ordinary TIGER AI access is unchanged. Local focused tests: 36 passed. PostgreSQL CI, live SMTP, browser/device and deployment behavior remain unverified.

@@ -72,7 +72,14 @@ class PostgresConnection:
         )
 
     def execute(self, sql: str, parameters: Any = ()):
-        return self._connection.execute(_translate_sql(sql), parameters)
+        translated = _translate_sql(sql)
+        # Psycopg starts a transaction automatically when autocommit=False.
+        # BEGIN IMMEDIATE is therefore already covered by the active
+        # connection transaction; issuing another BEGIN causes PostgreSQL
+        # to emit "there is already a transaction in progress".
+        if translated.strip().upper() == "BEGIN":
+            return self._connection.execute("SELECT 1")
+        return self._connection.execute(translated, parameters)
 
     def __enter__(self):
         self._connection.__enter__()

@@ -95,3 +95,11 @@ def test_render_manifest_points_to_manually_provisioned_secret_files():
     assert proxy["TIGER_EGRESS_TLS_KEY"] == "/etc/secrets/egress.key"
     assert services["tiger-ai-api"]["plan"] == "starter"
     assert services["tiger-ai-egress-proxy"]["plan"] == "starter"
+
+
+def test_api_container_uses_host_port_with_local_default():
+    dockerfile = (ROOT / "Dockerfile").read_text()
+    manifest = yaml.safe_load((ROOT / "render.yaml").read_text())
+    api = next(service for service in manifest["services"] if service["name"] == "tiger-ai-api")
+    assert "--port ${PORT:-8000}" in dockerfile
+    assert api["healthCheckPath"] == "/health"
