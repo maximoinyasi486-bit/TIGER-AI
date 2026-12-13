@@ -1,6 +1,5 @@
 """V10 integrated static asset/PBR/LOD pipeline test."""
 import sys
-import tempfile
 from pathlib import Path
 import numpy as np
 sys.path.insert(0,str(Path(__file__).resolve().parent))
@@ -29,16 +28,16 @@ def run():
     report=build_asset_bundle(make_mesh(),output,preset="painted_metal",
                               texture_size=64,seed=31,
                               lod_ratios=(1.0,0.5,0.25))
-        assert report["status"]=="GENERATED_AND_VALIDATED"
-        assert len(report["lod_levels"])==3
-        assert report["lod_levels"][0]["triangles"]==512
-        assert report["lod_levels"][1]["triangles"]<512
-        assert report["lod_levels"][2]["triangles"]<512
-        assert report["runtime_lod_switching"]=="NOT_IMPLEMENTED"
-        for level in report["lod_levels"]:
-            assert (Path(td)/level["path"]).is_file()
-            assert level["pbr_validation"]["valid"]
-        assert (Path(td)/"TIGER_V10_ASSET_MANIFEST.json").is_file()
+    assert report["status"]=="GENERATED_AND_VALIDATED"
+    assert len(report["lod_levels"])==3
+    assert report["lod_levels"][0]["triangles"]==512
+    assert report["lod_levels"][1]["triangles"]<512
+    assert report["lod_levels"][2]["triangles"]<512
+    assert report["runtime_lod_switching"]=="NOT_IMPLEMENTED"
+    for level in report["lod_levels"]:
+        assert (output/level["path"]).is_file()
+        assert level["pbr_validation"]["valid"]
+    assert (output/"TIGER_V10_ASSET_MANIFEST.json").is_file()
     print("V10 SOURCE MESH + PBR GLB PIPELINE: PASS")
     print("V10 MULTI-LEVEL STATIC LOD GENERATION: PASS")
     print("V10 PER-LEVEL GLB + PBR VALIDATION: PASS")
