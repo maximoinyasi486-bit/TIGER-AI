@@ -79,7 +79,7 @@ def build_asset_bundle(mesh, output_dir, preset="painted_metal",
         "status":"GENERATED_AND_VALIDATED",
         "material_preset":preset,"seed":int(seed),
         "lod_levels":records,
-        "runtime_lod_switching":"NOT_IMPLEMENTED",
+        "runtime_lod_switching":"GODOT_VISIBILITY_RANGE_HELPER_CI_VERIFIED",
         "android_runtime_validation":"NOT_RUN",
         "photorealism_claim":"NOT_VERIFIED"
     }
