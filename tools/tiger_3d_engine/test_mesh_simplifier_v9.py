@@ -1,9 +1,9 @@
 """V9 real static mesh simplification tests."""
 import sys
 from pathlib import Path
-import numpy as np
+import numpy as np\nimport tempfile
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from mesh_simplifier_v9 import simplify_mesh
+from mesh_simplifier_v9 import simplify_mesh\nfrom engine_v3_2 import Tiger3DEngineV3\nfrom engine_v4_1_v10 import verify_glb
 
 
 def make_grid(n=20):
@@ -31,6 +31,8 @@ def run():
     assert reduced["uv"].shape==(len(reduced["vertices"]),2)
     assert reduced["material"]==3
     assert np.isfinite(reduced["vertices"]).all()
+    assert reduced["normals"].shape == reduced["vertices"].shape
+    assert np.allclose(np.linalg.norm(reduced["normals"],axis=1),1.0,atol=1e-4)
     assert reduced["achieved_ratio"] < 1.0
     print("V9 ACTUAL STATIC MESH TRIANGLE REDUCTION: PASS")
     print("V9 VERTEX/INDEX/UV REMAP: PASS")
@@ -44,6 +46,15 @@ def run():
         else:
             raise AssertionError("invalid target ratio accepted")
     print("V9 SIMPLIFIER INPUT VALIDATION: PASS")
+
+    with tempfile.TemporaryDirectory() as td:
+        glb=Path(td)/"TIGER_V9_LOD_Test.glb"
+        Tiger3DEngineV3().export(glb,[reduced],[{
+            "name":"V9_LOD_Test","pbrMetallicRoughness":{
+                "baseColorFactor":[0.5,0.5,0.5,1.0]}}])
+        info=verify_glb(glb)
+        assert info["meshes"]==1
+    print("V9 SIMPLIFIED MESH GLB EXPORT: PASS")
 
 
 if __name__=="__main__":
