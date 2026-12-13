@@ -28,6 +28,17 @@ jobs:
         run: python tools/tiger_3d_engine/test_pbr_glb_v5.py
       - name: Test V6 skinned GLB export
         run: python tools/tiger_3d_engine/test_skinning_glb_v6.py
+      - name: Install Godot 4.4.1 headless
+        run: |
+          wget -q https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip
+          unzip -q Godot_v4.4.1-stable_linux.x86_64.zip
+          chmod +x Godot_v4.4.1-stable_linux.x86_64
+          echo "$PWD/Godot_v4.4.1-stable_linux.x86_64" >> "$GITHUB_PATH"
+      - name: Import and validate V6 GLB in Godot 4.4.1
+        run: |
+          cp assets/engine/TIGER_V6_Skinned_Test.glb tools/tiger_3d_engine/godot_v6_fixture/
+          godot --headless --editor --path tools/tiger_3d_engine/godot_v6_fixture --import --quit
+          godot --headless --path tools/tiger_3d_engine/godot_v6_fixture --script res://validate_v6.gd
       - name: Upload build evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -40,4 +51,6 @@ jobs:
             tools/tiger_3d_engine/skinning_glb_v6.py
             tools/tiger_3d_engine/test_skinning_glb_v6.py
             assets/engine/TIGER_V6_Skinned_Test.glb
+            tools/tiger_3d_engine/godot_v6_fixture/project.godot
+            tools/tiger_3d_engine/godot_v6_fixture/validate_v6.gd
           if-no-files-found: warn
