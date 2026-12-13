@@ -1,7 +1,8 @@
 """V8 procedural city geometry regression tests."""
 import sys
 from pathlib import Path
-import numpy as np\nimport tempfile
+import numpy as np
+import tempfile
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from procedural_city_v8 import generate_procedural_city, validate_city, export_city_glb
 
