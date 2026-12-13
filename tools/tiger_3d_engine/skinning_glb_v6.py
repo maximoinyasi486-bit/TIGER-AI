@@ -42,6 +42,9 @@ class _Binary:
         view_index = len(self.views)
         self.views.append(view)
         count = int(a.shape[0])
+        expected_width = {"SCALAR":1,"VEC2":2,"VEC3":3,"VEC4":4,"MAT4":16}[accessor_type]
+        if a.reshape(count, -1).shape[1] != expected_width:
+            raise ValueError("accessor data width does not match glTF type")
         acc = {"bufferView":view_index, "componentType":component_type,
                "count":count, "type":accessor_type}
         if normalized:
@@ -211,6 +214,15 @@ def validate_skinned_glb(path):
         raise ValueError("invalid BIN chunk")
     if doc.get("buffers", [{}])[0].get("byteLength") > blen:
         raise ValueError("buffer exceeds BIN chunk")
+    # Validate every accessor's declared element width and binary bounds.
+    component_bytes = {5121:1,5123:2,5125:4,5126:4}
+    element_width = {"SCALAR":1,"VEC2":2,"VEC3":3,"VEC4":4,"MAT4":16}
+    for accessor in doc.get("accessors", []):
+        width = component_bytes[accessor["componentType"]] * element_width[accessor["type"]]
+        view = doc["bufferViews"][accessor["bufferView"]]
+        needed = accessor["count"] * width
+        if accessor.get("byteOffset",0) + needed > view["byteLength"]:
+            raise ValueError("accessor exceeds its bufferView")
     primitive = doc["meshes"][0]["primitives"][0]
     attrs = primitive["attributes"]
     for key in ("POSITION","NORMAL","JOINTS_0","WEIGHTS_0"):
@@ -239,6 +251,14 @@ def validate_skinned_glb(path):
     ibm = doc["accessors"][skin["inverseBindMatrices"]]
     if ibm["type"] != "MAT4" or ibm["count"] != len(skin["joints"]):
         raise ValueError("inverse bind matrix count/type mismatch")
+    animation = doc["animations"][0]
+    sampler = animation["samplers"][0]
+    key_times = accessor_array(sampler["input"]).reshape(-1)
+    quaternions = accessor_array(sampler["output"])
+    if (quaternions.shape[1] != 4 or len(key_times) != len(quaternions) or
+            np.any(np.diff(key_times) <= 0) or
+            not np.allclose(np.linalg.norm(quaternions, axis=1), 1.0, atol=1e-5)):
+        raise ValueError("invalid animation time or quaternion data")
     return {"valid":True,"glb_bytes":len(data),"joint_count":len(skin["joints"]),
-            "skinned_vertices":int(ja.shape[0]),"animation_channels":len(doc["animations"][0]["channels"]),
-            "attributes":sorted(attrs)}
+            "skinned_vertices":int(ja.shape[0]),"animation_channels":len(animation["channels"]),
+            "animation_keyframes":len(key_times),"attributes":sorted(attrs)}
