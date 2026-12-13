@@ -56,6 +56,10 @@ jobs:
           cp assets/engine/v10_lod_bundle/*.glb tools/tiger_3d_engine/godot_v6_fixture/v10_lod_bundle/
           "$GODOT_BIN" --headless --editor --path tools/tiger_3d_engine/godot_v6_fixture --import --quit
           "$GODOT_BIN" --headless --path tools/tiger_3d_engine/godot_v6_fixture --script res://validate_lod_v10.gd
+          mkdir -p tools/tiger_3d_engine/godot_v6_fixture/v10_vehicle_sedan
+          cp assets/engine/v10_vehicle_sedan/*.glb tools/tiger_3d_engine/godot_v6_fixture/v10_vehicle_sedan/
+          "$GODOT_BIN" --headless --editor --path tools/tiger_3d_engine/godot_v6_fixture --import --quit
+          "$GODOT_BIN" --headless --path tools/tiger_3d_engine/godot_v6_fixture --script res://validate_vehicle_v10.gd
       - name: Upload build evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -86,4 +90,5 @@ jobs:
             tools/tiger_3d_engine/godot_v6_fixture/validate_city_v8.gd
             tools/tiger_3d_engine/godot_v6_fixture/lod_group_v10.gd
             tools/tiger_3d_engine/godot_v6_fixture/validate_lod_v10.gd
+            tools/tiger_3d_engine/godot_v6_fixture/validate_vehicle_v10.gd
           if-no-files-found: warn
