@@ -6,7 +6,7 @@ func _initialize() -> void:
 func _validate_sedan() -> void:
     var levels := ["LOD0", "LOD1", "LOD2"]
     for level in levels:
-        var path := "res://v10_vehicle_sedan/TIGER_V10_" + level + ".glb"
+        var path: String = "res://v10_vehicle_sedan/TIGER_V10_" + level + ".glb"
         var packed: PackedScene = load(path)
         if packed == null:
             push_error("Godot could not import sedan " + level)
