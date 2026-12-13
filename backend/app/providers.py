@@ -5,7 +5,7 @@ be registered later; when none are usable, the router fails explicitly rather
 than pretending that inference succeeded.
 """
 from enum import StrEnum
-from typing import Protocol, Sequence
+from typing import Literal, Protocol, Sequence
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -16,10 +16,18 @@ class ModelCapability(StrEnum):
     VISION = "vision"
 
 
+class ChatMessage(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=100_000)
+
+
 class ModelRequest(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     prompt: str = Field(min_length=1, max_length=100_000)
+    messages: tuple[ChatMessage, ...] | None = None
     system_instruction: str | None = Field(default=None, max_length=20_000)
     capability: ModelCapability = ModelCapability.TEXT_GENERATION
     max_output_tokens: int = Field(default=2048, ge=1, le=16_384)

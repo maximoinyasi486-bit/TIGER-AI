@@ -1,0 +1,107 @@
+name: tiger-cloud-storage
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-tiger_cloud}
+      POSTGRES_USER: ${POSTGRES_USER:-tiger_cloud}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      TIGER_APP_DB_USER: ${TIGER_APP_DB_USER:-tiger_app}
+      TIGER_APP_DB_PASSWORD: ${TIGER_APP_DB_PASSWORD:?Set TIGER_APP_DB_PASSWORD in .env}
+    volumes:
+      - tiger_postgres_data:/var/lib/postgresql/data
+      - ./init-multiple-databases.sh:/docker-entrypoint-initdb.d/10-create-tiger-ai-db.sh:ro
+    networks: [tiger_private]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tiger_cloud} -d ${POSTGRES_DB:-tiger_cloud}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    security_opt:
+      - no-new-privileges:true
+
+
+  postgres-backup:
+    profiles: ["offsite-backup"]
+    build:
+      context: ../..
+      dockerfile: infra/tiger-cloud-storage/backup.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      TIGER_AI_POSTGRES_URL: postgresql://${TIGER_APP_DB_USER:-tiger_app}:${TIGER_APP_DB_PASSWORD}@postgres:5432/tiger_ai
+      TIGER_CLOUD_POSTGRES_URL: postgresql://${TIGER_APP_DB_USER:-tiger_app}:${TIGER_APP_DB_PASSWORD}@postgres:5432/${POSTGRES_DB:-tiger_cloud}
+      TIGER_CLOUD_BACKUP_BUCKET: ${TIGER_CLOUD_BACKUP_BUCKET:-}
+      TIGER_CLOUD_BACKUP_ENDPOINT_URL: ${TIGER_CLOUD_BACKUP_ENDPOINT_URL:-}
+      TIGER_CLOUD_BACKUP_ACCESS_KEY_ID: ${TIGER_CLOUD_BACKUP_ACCESS_KEY_ID:-}
+      TIGER_CLOUD_BACKUP_SECRET_ACCESS_KEY: ${TIGER_CLOUD_BACKUP_SECRET_ACCESS_KEY:-}
+      TIGER_CLOUD_BACKUP_REGION: ${TIGER_CLOUD_BACKUP_REGION:-us-east-1}
+      TIGER_CLOUD_BACKUP_PREFIX: ${TIGER_CLOUD_BACKUP_PREFIX:-tiger-cloud/postgres}
+      TIGER_CLOUD_BACKUP_RETENTION: ${TIGER_CLOUD_BACKUP_RETENTION:-14}
+      TIGER_CLOUD_BACKUP_SSE: ${TIGER_CLOUD_BACKUP_SSE:-AES256}
+      TIGER_CLOUD_BACKUP_INTERVAL_SECONDS: ${TIGER_CLOUD_BACKUP_INTERVAL_SECONDS:-86400}
+    networks: [tiger_private]
+    security_opt:
+      - no-new-privileges:true
+
+  minio:
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
+    volumes:
+      - tiger_object_data:/data
+    networks: [tiger_private]
+    ports:
+      - "127.0.0.1:${MINIO_API_PORT:-9000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
+    security_opt:
+      - no-new-privileges:true
+
+  bucket-init:
+    image: minio/mc:RELEASE.2025-04-16T18-13-26Z
+    depends_on:
+      minio:
+        condition: service_started
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
+      MINIO_APP_ACCESS_KEY: ${MINIO_APP_ACCESS_KEY:-tiger-cloud-app}
+      MINIO_APP_SECRET_KEY: ${MINIO_APP_SECRET_KEY:?Set MINIO_APP_SECRET_KEY in .env}
+      TIGER_BUCKET: ${TIGER_CLOUD_OBJECT_BUCKET:-tiger-cloud-data}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        mc alias set tiger http://minio:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD"
+        mc mb --ignore-existing "tiger/$TIGER_BUCKET"
+        mc anonymous set none "tiger/$TIGER_BUCKET"
+        cat >/tmp/tiger-cloud-app-policy.json <<EOF
+        {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:ListBucket","s3:GetBucketLocation"],"Resource":["arn:aws:s3:::$TIGER_BUCKET"]},{"Effect":"Allow","Action":["s3:GetObject","s3:PutObject","s3:DeleteObject"],"Resource":["arn:aws:s3:::$TIGER_BUCKET/workspaces/*"]}]}
+        EOF
+        if ! mc admin policy info tiger tiger-cloud-app >/dev/null 2>&1; then
+          mc admin policy create tiger tiger-cloud-app /tmp/tiger-cloud-app-policy.json
+        fi
+        if ! mc admin user info tiger "$MINIO_APP_ACCESS_KEY" >/dev/null 2>&1; then
+          mc admin user add tiger "$MINIO_APP_ACCESS_KEY" "$MINIO_APP_SECRET_KEY"
+        fi
+        mc admin policy attach tiger tiger-cloud-app --user "$MINIO_APP_ACCESS_KEY"
+    networks: [tiger_private]
+    restart: "no"
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  tiger_private:
+    driver: bridge
+
+volumes:
+  tiger_postgres_data:
+  tiger_object_data:

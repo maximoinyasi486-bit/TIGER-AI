@@ -1,3 +1,4 @@
+import io
 import uuid
 
 import pytest
@@ -12,6 +13,7 @@ from backend.app.workspace_artifacts import (
     register_workspace_artifact_tools,
 )
 from backend.app.workspace_files import WorkspaceFileService
+from backend.app.object_storage import ObjectStorageSettings, S3ObjectStorage
 
 
 def context():
@@ -136,3 +138,65 @@ async def test_generated_text_artifact_tool_requires_approval_and_is_downloadabl
     path, metadata = artifacts.get_download(owner, uuid.UUID(created["artifact_id"]))
     assert path.read_text(encoding="utf-8") == arguments["content"]
     assert metadata["sha256"] == created["sha256"]
+
+
+class MemoryS3:
+    def __init__(self):
+        self.objects = {}
+
+    def put_object(self, **kwargs):
+        self.objects[(kwargs["Bucket"], kwargs["Key"])] = {
+            "Body": kwargs["Body"], "Metadata": kwargs["Metadata"]
+        }
+
+    def get_object(self, **kwargs):
+        item = self.objects[(kwargs["Bucket"], kwargs["Key"])]
+        return {"Body": io.BytesIO(item["Body"]), "Metadata": item["Metadata"]}
+
+    def delete_object(self, **kwargs):
+        self.objects.pop((kwargs["Bucket"], kwargs["Key"]), None)
+
+    def get_paginator(self, operation):
+        assert operation == "list_objects_v2"
+        client = self
+        class Paginator:
+            def paginate(self, **kwargs):
+                keys = [key for bucket, key in client.objects if bucket == kwargs["Bucket"] and key.startswith(kwargs["Prefix"])]
+                return [{"Contents": [{"Key": key} for key in keys]}]
+        return Paginator()
+
+
+def test_artifact_store_uses_object_storage_for_persistent_upload_list_and_download(tmp_path):
+    client = MemoryS3()
+    object_store = S3ObjectStorage(
+        ObjectStorageSettings("http://minio:9000", "tiger-cloud-data", "access", "secret"),
+        client=client,
+    )
+    files = WorkspaceFileService(tmp_path / "workspace-files")
+    artifacts = WorkspaceArtifactStore(files, object_store)
+    alice, bob = context(), context()
+
+    saved = artifacts.save(alice, "cloud-report.txt", b"stored outside the app container")
+    assert saved["storage"] == "object"
+    assert artifacts.list_artifacts(alice)[0]["artifact_id"] == saved["artifact_id"]
+    assert artifacts.list_artifacts(bob) == []
+
+    path, metadata = artifacts.get_download(alice, uuid.UUID(saved["artifact_id"]))
+    assert path.read_bytes() == b"stored outside the app container"
+    assert metadata["sha256"] == saved["sha256"]
+    assert not list((tmp_path / "workspace-files" / alice["workspace_id"]).glob("artifacts/*"))
+
+
+def test_object_storage_artifact_integrity_failure_is_rejected(tmp_path):
+    client = MemoryS3()
+    object_store = S3ObjectStorage(
+        ObjectStorageSettings("http://minio:9000", "tiger-cloud-data", "access", "secret"),
+        client=client,
+    )
+    artifacts = WorkspaceArtifactStore(WorkspaceFileService(tmp_path), object_store)
+    owner = context()
+    saved = artifacts.save(owner, "proof.txt", b"trusted")
+    key = object_store._key(owner["workspace_id"], f"artifacts/{saved['artifact_id']}.blob")
+    client.objects[("tiger-cloud-data", key)]["Body"] = b"modified"
+    with pytest.raises(PermissionError, match="integrity"):
+        artifacts.get_download(owner, uuid.UUID(saved["artifact_id"]))

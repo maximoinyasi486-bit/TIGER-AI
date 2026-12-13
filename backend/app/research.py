@@ -13,6 +13,7 @@ import html
 import ipaddress
 import json
 import os
+import ssl
 import re
 from datetime import datetime, timezone
 from html.parser import HTMLParser
@@ -42,6 +43,16 @@ class ResearchConfigurationError(ValueError):
 
 class ResearchFetchError(RuntimeError):
     """A public source could not be fetched or safely processed."""
+
+
+def _https_proxy(proxy_url: str, token: str | None, ca_file: str):
+    if not token and not ca_file:
+        return proxy_url
+    context = ssl.create_default_context()
+    if ca_file:
+        context.load_verify_locations(cafile=ca_file)
+    headers = {"Proxy-Authorization": f"Bearer {token}"} if token else {}
+    return httpx.Proxy(proxy_url, headers=headers, ssl_context=context)
 
 
 class FetchPageArguments(BaseModel):
@@ -214,12 +225,15 @@ class ProxyResearchFetcher:
         *,
         timeout_seconds: float = 15.0,
         client: httpx.AsyncClient | None = None,
+        proxy_token: str | None = None,
     ) -> None:
         self.proxy_url = _validate_proxy_url(proxy_url)
         if not 1 <= timeout_seconds <= 30:
             raise ResearchConfigurationError("Research timeout must be between 1 and 30 seconds")
         self.allowed_domains = _normalize_allowed_domains(allowed_domains)
         self.timeout_seconds = timeout_seconds
+        self.proxy_token = proxy_token
+        self.proxy_ca_file = os.getenv("TIGER_AI_RESEARCH_PROXY_CA_FILE", "").strip()
         self._client = client
 
     async def fetch(self, raw_url: str) -> ResearchSource:
@@ -228,7 +242,7 @@ class ProxyResearchFetcher:
         owns_client = client is None
         if owns_client:
             client = httpx.AsyncClient(
-                proxy=self.proxy_url,
+                proxy=_https_proxy(self.proxy_url, self.proxy_token, self.proxy_ca_file),
                 timeout=httpx.Timeout(self.timeout_seconds),
                 follow_redirects=False,
                 trust_env=False,
@@ -344,6 +358,7 @@ class ProxyDuckDuckGoSearch:
         *,
         timeout_seconds: float = 15.0,
         client: httpx.AsyncClient | None = None,
+        proxy_token: str | None = None,
     ) -> None:
         self.proxy_url = _validate_proxy_url(proxy_url)
         self.allowed_domains = _normalize_allowed_domains(allowed_domains)
@@ -352,6 +367,8 @@ class ProxyDuckDuckGoSearch:
         if not 1 <= timeout_seconds <= 30:
             raise ResearchConfigurationError("Search timeout must be between 1 and 30 seconds")
         self.timeout_seconds = timeout_seconds
+        self.proxy_token = proxy_token
+        self.proxy_ca_file = os.getenv("TIGER_AI_RESEARCH_PROXY_CA_FILE", "").strip()
         self._client = client
 
     async def search(self, query: str, max_results: int = 5) -> list[dict[str, str]]:
@@ -365,7 +382,7 @@ class ProxyDuckDuckGoSearch:
         owns_client = client is None
         if owns_client:
             client = httpx.AsyncClient(
-                proxy=self.proxy_url,
+                proxy=_https_proxy(self.proxy_url, self.proxy_token, self.proxy_ca_file),
                 timeout=httpx.Timeout(self.timeout_seconds),
                 follow_redirects=False,
                 trust_env=False,
@@ -447,19 +464,35 @@ class ResearchAgent:
         self.fetcher = fetcher
 
     async def research(self, urls: list[str]) -> list[ResearchSource]:
+        sources, failures = await self.research_with_failures(urls)
+        if not sources and failures:
+            raise ResearchFetchError("No research sources could be retrieved")
+        return sources
+
+    async def research_with_failures(
+        self, urls: list[str]
+    ) -> tuple[list[ResearchSource], list[dict[str, str]]]:
+        """Fetch each bounded URL independently so one outage does not erase evidence."""
         if not 1 <= len(urls) <= MAX_RESEARCH_SOURCES:
             raise ResearchFetchError(f"Research accepts between 1 and {MAX_RESEARCH_SOURCES} sources")
         unique_urls = list(dict.fromkeys(urls))
-        # A maximum of five concurrent fetches keeps the whole operation inside
-        # the worker's 60-second lease while each request has a 15-second timeout.
-        fetched = await asyncio.gather(*(self.fetcher.fetch(url) for url in unique_urls))
+        # The input cap bounds concurrency at five; per-request timeouts bound the
+        # total wait, while return_exceptions preserves successful sources.
+        fetched = await asyncio.gather(
+            *(self.fetcher.fetch(url) for url in unique_urls), return_exceptions=True
+        )
         results: list[ResearchSource] = []
+        failures: list[dict[str, str]] = []
         seen: set[str] = set()
-        for source in fetched:
+        for url, item in zip(unique_urls, fetched):
+            if isinstance(item, Exception):
+                failures.append({"url": url, "status": "unavailable"})
+                continue
+            source = item
             if source.url not in seen:
                 seen.add(source.url)
                 results.append(source)
-        return results
+        return results, failures
 
 
 def register_research_tool(
@@ -497,7 +530,7 @@ def register_research_tool(
     )
 
     async def collect_sources(arguments: dict) -> dict:
-        sources = await ResearchAgent(fetcher).research(arguments["urls"])
+        sources, failures = await ResearchAgent(fetcher).research_with_failures(arguments["urls"])
         return {
             "sources": [
                 {
@@ -508,6 +541,7 @@ def register_research_tool(
                 for source in sources
             ],
             "source_count": len(sources),
+            "unavailable_sources": failures,
             "content_is_untrusted": True,
         }
 
@@ -524,7 +558,7 @@ def register_research_tool(
     )
 
     if search_provider is None and isinstance(fetcher, ProxyResearchFetcher) and ProxyDuckDuckGoSearch.SEARCH_HOST in fetcher.allowed_domains:
-        search_provider = ProxyDuckDuckGoSearch(fetcher.proxy_url, fetcher.allowed_domains)
+        search_provider = ProxyDuckDuckGoSearch(fetcher.proxy_url, fetcher.allowed_domains, proxy_token=fetcher.proxy_token)
 
     if search_provider is not None:
         async def search_web(arguments: dict) -> dict:
@@ -563,7 +597,7 @@ def register_research_tool(
             urls = list(dict.fromkeys(urls))[:arguments["limit"]]
             if not urls:
                 raise ResearchFetchError("No allowlisted search results are available to fetch")
-            sources = await ResearchAgent(fetcher).research(urls)
+            sources, failures = await ResearchAgent(fetcher).research_with_failures(urls)
             return {
                 "sources": [
                     {
@@ -574,6 +608,7 @@ def register_research_tool(
                     for source in sources
                 ],
                 "source_count": len(sources),
+                "unavailable_sources": failures,
                 "content_is_untrusted": True,
             }
 
@@ -621,7 +656,8 @@ def register_research_tool(
             prompt = json.dumps({
                 "task_goal": str(context.get("task_goal", ""))[:2000],
                 "sources": prompt_sources,
-                "instructions": "Write a concise evidence-based report with sections Findings, Agreements, Conflicts, and Limitations. Cite factual claims using only the supplied citation IDs. Distinguish what the sources say from inference. Do not invent facts.",
+                "unavailable_sources": dossier.get("unavailable_sources", []),
+                "instructions": "Write a concise evidence-based report with sections Findings, Agreements, Conflicts, and Limitations. Cite factual claims using only the supplied citation IDs. Distinguish sourced statements from model-generated inference and unresolved claims. Mention unavailable sources as a limitation without treating them as evidence. Do not invent facts.",
             }, ensure_ascii=False)
             response = await synthesis_router.generate(ModelRequest(
                 system_instruction=(
@@ -672,6 +708,8 @@ def register_research_tool(
         if not isinstance(results, dict):
             raise ResearchFetchError("Supervisor step results are unavailable")
         sources: list[dict] = []
+        unavailable_sources: list[dict[str, str]] = []
+        seen_unavailable: set[str] = set()
         seen: set[str] = set()
         for step_id in arguments["step_ids"]:
             if step_id not in completed or step_id not in allowed_dependencies or step_id not in results:
@@ -679,6 +717,21 @@ def register_research_tool(
             step_result = results[step_id]
             if not isinstance(step_result, dict) or not isinstance(step_result.get("sources"), list):
                 raise ResearchFetchError("Referenced step did not return collected research sources")
+            raw_unavailable = step_result.get("unavailable_sources", [])
+            if isinstance(raw_unavailable, list):
+                for unavailable in raw_unavailable:
+                    if (
+                        isinstance(unavailable, dict)
+                        and isinstance(unavailable.get("url"), str)
+                        and unavailable.get("status") == "unavailable"
+                        and unavailable["url"] not in seen_unavailable
+                        and len(unavailable_sources) < MAX_RESEARCH_SOURCES
+                    ):
+                        seen_unavailable.add(unavailable["url"])
+                        unavailable_sources.append({
+                            "url": unavailable["url"][:2048],
+                            "status": "unavailable",
+                        })
             for raw_source in step_result["sources"]:
                 source = ResearchSource.model_validate(raw_source)
                 if source.source_id in seen:
@@ -697,6 +750,7 @@ def register_research_tool(
             "dossier_type": "evidence_dossier",
             "source_count": len(sources),
             "sources": sources,
+            "unavailable_sources": unavailable_sources,
             "citation_index": [{"citation": source["citation"], "title": source["title"], "url": source["url"]} for source in sources],
             "content_is_untrusted": True,
             "synthesis_performed": False,
@@ -815,8 +869,9 @@ def register_research_tool(
 def research_fetcher_from_env() -> ProxyResearchFetcher | None:
     proxy = os.getenv("TIGER_AI_RESEARCH_PROXY_URL", "").strip()
     domains = os.getenv("TIGER_AI_RESEARCH_ALLOWED_DOMAINS", "").strip()
+    token = os.getenv("TIGER_AI_RESEARCH_PROXY_TOKEN", "").strip()
     if not proxy and not domains:
         return None
-    if not proxy or not domains:
-        raise ResearchConfigurationError("Both TIGER_AI_RESEARCH_PROXY_URL and TIGER_AI_RESEARCH_ALLOWED_DOMAINS are required")
-    return ProxyResearchFetcher(proxy, set(domains.split(",")))
+    if not proxy or not domains or len(token) < 32:
+        raise ResearchConfigurationError("Research proxy URL, hostname allowlist and a 32-character proxy token are required")
+    return ProxyResearchFetcher(proxy, set(domains.split(",")), proxy_token=token)

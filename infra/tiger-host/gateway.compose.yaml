@@ -1,0 +1,26 @@
+services:
+  tiger-gateway:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      TIGER_PUBLIC_DOMAIN: ${TIGER_PUBLIC_DOMAIN:?Set TIGER_PUBLIC_DOMAIN}
+      TIGER_TLS_EMAIL: ${TIGER_TLS_EMAIL:?Set TIGER_TLS_EMAIL}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./infra/tiger-host/Caddyfile:/etc/caddy/Caddyfile:ro
+      - tiger_gateway_data:/data
+      - tiger_gateway_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - default
+
+volumes:
+  tiger_gateway_data:
+  tiger_gateway_config:

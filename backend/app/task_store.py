@@ -1,5 +1,5 @@
 from __future__ import annotations
-"""SQLite persistence for accounts, workspaces, tasks, events and checkpoints."""
+"""SQLite/PostgreSQL persistence for accounts, workspaces, tasks, events and checkpoints."""
 import json,sqlite3
 from datetime import datetime,timezone
 from pathlib import Path
@@ -7,18 +7,28 @@ from uuid import UUID,uuid4
 from .tasking import TaskCheckpoint,TaskRecord,TaskStatus,transition_task
 from .planning import TaskPlan
 from .approvals import ApprovalRequest,ApprovalStatus
+from .database import connect_database
 class TaskNotFoundError(LookupError): pass
 class UserAlreadyExistsError(LookupError): pass
 class CheckpointNotFoundError(LookupError): pass
 class PlanNotFoundError(LookupError): pass
 class ApprovalNotFoundError(LookupError): pass
+class TaskQuotaExceeded(LookupError): pass
 class SQLiteTaskStore:
  def __init__(self,database_path):
-  self.database_path=str(database_path);Path(self.database_path).parent.mkdir(parents=True,exist_ok=True)
+  self.database_path=str(database_path)
+  if not self.database_path.startswith(("postgres://","postgresql://","postgresql+psycopg://")):
+   Path(self.database_path).parent.mkdir(parents=True,exist_ok=True)
   with self._connect() as c:
    c.execute("CREATE TABLE IF NOT EXISTS users(user_id TEXT PRIMARY KEY,email TEXT NOT NULL UNIQUE COLLATE NOCASE,password_hash TEXT NOT NULL,created_at TEXT NOT NULL,token_version INTEGER NOT NULL DEFAULT 0)")
    user_cols={x["name"] for x in c.execute("PRAGMA table_info(users)")}
    if "token_version" not in user_cols:c.execute("ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 0")
+   if "email_verified" not in user_cols:c.execute("ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0")
+   c.execute("""CREATE TABLE IF NOT EXISTS email_verification_tokens(
+    token_id TEXT PRIMARY KEY,user_id TEXT NOT NULL,email TEXT NOT NULL,token_hash TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL,expires_at TEXT NOT NULL,used_at TEXT,revoked_at TEXT,
+    FOREIGN KEY(user_id) REFERENCES users(user_id))""")
+   c.execute("CREATE INDEX IF NOT EXISTS idx_email_verification_user ON email_verification_tokens(user_id,created_at)")
    c.execute("CREATE TABLE IF NOT EXISTS workspaces(workspace_id TEXT PRIMARY KEY,owner_user_id TEXT NOT NULL UNIQUE,created_at TEXT NOT NULL,FOREIGN KEY(owner_user_id) REFERENCES users(user_id))")
    c.execute("CREATE TABLE IF NOT EXISTS tasks(task_id TEXT PRIMARY KEY,payload TEXT NOT NULL,created_at TEXT NOT NULL,owner_user_id TEXT,workspace_id TEXT)")
    cols={x["name"] for x in c.execute("PRAGMA table_info(tasks)")}
@@ -31,6 +41,9 @@ class SQLiteTaskStore:
    c.execute("CREATE TABLE IF NOT EXISTS task_events(event_id INTEGER PRIMARY KEY AUTOINCREMENT,task_id TEXT NOT NULL,event_type TEXT NOT NULL,payload TEXT NOT NULL,created_at TEXT NOT NULL,FOREIGN KEY(task_id) REFERENCES tasks(task_id))")
    c.execute("CREATE INDEX IF NOT EXISTS idx_task_events_task ON task_events(task_id,event_id)")
    c.execute("CREATE INDEX IF NOT EXISTS idx_tasks_owner_workspace ON tasks(owner_user_id,workspace_id,created_at)")
+   c.execute("""CREATE TABLE IF NOT EXISTS workspace_task_usage(
+    workspace_id TEXT NOT NULL, period TEXT NOT NULL, task_count INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(workspace_id,period))""")
    c.execute("CREATE TABLE IF NOT EXISTS task_checkpoints(checkpoint_id TEXT PRIMARY KEY,task_id TEXT NOT NULL,sequence INTEGER NOT NULL,state_json TEXT NOT NULL,created_at TEXT NOT NULL,UNIQUE(task_id,sequence),FOREIGN KEY(task_id) REFERENCES tasks(task_id))")
    c.execute("CREATE INDEX IF NOT EXISTS idx_checkpoints_task_sequence ON task_checkpoints(task_id,sequence)")
    c.execute("CREATE TABLE IF NOT EXISTS task_plans(task_id TEXT PRIMARY KEY,owner_user_id TEXT NOT NULL,workspace_id TEXT NOT NULL,plan_json TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,FOREIGN KEY(task_id) REFERENCES tasks(task_id))")
@@ -39,13 +52,67 @@ class SQLiteTaskStore:
    c.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_approvals_one_pending_per_task ON task_approvals(task_id) WHERE status='pending'")
    c.execute("CREATE TABLE IF NOT EXISTS project_memory(memory_id TEXT PRIMARY KEY,owner_user_id TEXT NOT NULL,workspace_id TEXT NOT NULL,memory_key TEXT NOT NULL,value TEXT NOT NULL,category TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,expires_at TEXT NOT NULL,UNIQUE(owner_user_id,workspace_id,memory_key),FOREIGN KEY(owner_user_id) REFERENCES users(user_id),FOREIGN KEY(workspace_id) REFERENCES workspaces(workspace_id))")
    c.execute("CREATE INDEX IF NOT EXISTS idx_project_memory_expiry ON project_memory(owner_user_id,workspace_id,expires_at)")
+   c.execute("""
+    CREATE TABLE IF NOT EXISTS failure_logs(
+     failure_id TEXT PRIMARY KEY,
+     task_id TEXT,
+     owner_user_id TEXT,
+     workspace_id TEXT,
+     stage TEXT NOT NULL,
+     error_type TEXT NOT NULL,
+     error_message TEXT NOT NULL,
+     traceback_text TEXT,
+     created_at TEXT NOT NULL,
+     status TEXT NOT NULL DEFAULT 'open'
+    )
+   """)
+   c.execute("CREATE INDEX IF NOT EXISTS idx_failure_logs_created ON failure_logs(created_at)")
+   c.execute("CREATE INDEX IF NOT EXISTS idx_failure_logs_task ON failure_logs(task_id)")
+
+   c.execute("""CREATE TABLE IF NOT EXISTS conversations(
+    conversation_id TEXT PRIMARY KEY,
+    owner_user_id TEXT NOT NULL,
+    workspace_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+   )""")
+   c.execute("CREATE INDEX IF NOT EXISTS idx_conversations_owner_updated ON conversations(owner_user_id,workspace_id,updated_at)")
+   c.execute("""CREATE TABLE IF NOT EXISTS conversation_messages(
+    message_id TEXT PRIMARY KEY,
+    conversation_id TEXT NOT NULL,
+    owner_user_id TEXT NOT NULL,
+    workspace_id TEXT NOT NULL,
+    role TEXT NOT NULL,
+    content TEXT NOT NULL,
+    provider_id TEXT,
+    model_id TEXT,
+    created_at TEXT NOT NULL
+   )""")
+   c.execute("CREATE INDEX IF NOT EXISTS idx_conversation_messages_history ON conversation_messages(conversation_id,owner_user_id,workspace_id,created_at)")
+   c.execute("""CREATE TABLE IF NOT EXISTS user_settings(owner_user_id TEXT NOT NULL,workspace_id TEXT NOT NULL,settings_json TEXT NOT NULL,updated_at TEXT NOT NULL,PRIMARY KEY(owner_user_id,workspace_id),FOREIGN KEY(owner_user_id) REFERENCES users(user_id),FOREIGN KEY(workspace_id) REFERENCES workspaces(workspace_id))""")
+   c.execute("""CREATE TABLE IF NOT EXISTS settings_audit_events(event_id TEXT PRIMARY KEY,owner_user_id TEXT NOT NULL,workspace_id TEXT NOT NULL,event_type TEXT NOT NULL,created_at TEXT NOT NULL)""")
+   c.execute("CREATE INDEX IF NOT EXISTS idx_settings_audit_owner ON settings_audit_events(owner_user_id,workspace_id,created_at)")
+
+
  def _connect(self):
-  c=sqlite3.connect(self.database_path,timeout=10);c.row_factory=sqlite3.Row;c.execute("PRAGMA foreign_keys=ON");return c
+  return connect_database(self.database_path)
+ def get_settings(self,uid,wid):
+  with self._connect() as c: row=c.execute("SELECT settings_json,updated_at FROM user_settings WHERE owner_user_id=? AND workspace_id=?",(str(uid),str(wid))).fetchone()
+  return {"preferences":json.loads(row["settings_json"]),"updated_at":row["updated_at"]} if row else {"preferences":{},"updated_at":None}
+ def save_settings(self,uid,wid,settings,updated_at):
+  encoded=json.dumps(settings,separators=(",",":"),sort_keys=True)
+  with self._connect() as c:
+   c.execute("INSERT INTO user_settings(owner_user_id,workspace_id,settings_json,updated_at) VALUES(?,?,?,?) ON CONFLICT(owner_user_id,workspace_id) DO UPDATE SET settings_json=excluded.settings_json,updated_at=excluded.updated_at",(str(uid),str(wid),encoded,updated_at))
+   c.execute("INSERT INTO settings_audit_events(event_id,owner_user_id,workspace_id,event_type,created_at) VALUES(?,?,?,?,?)",(str(uuid4()),str(uid),str(wid),"settings.general.updated",updated_at))
+  return {"preferences":settings,"updated_at":updated_at}
  def create_user(self,email,password_hash,created_at):
   uid,wid=uuid4(),uuid4()
   with self._connect() as c:
    try:c.execute("INSERT INTO users(user_id,email,password_hash,created_at) VALUES(?,?,?,?)",(str(uid),email.strip().lower(),password_hash,created_at))
-   except sqlite3.IntegrityError as e:raise UserAlreadyExistsError(email) from e
+   except Exception as e:
+    if not isinstance(e,sqlite3.IntegrityError) and getattr(e,"sqlstate",None)!="23505":raise
+    raise UserAlreadyExistsError(email) from e
    c.execute("INSERT INTO workspaces VALUES(?,?,?)",(str(wid),str(uid),created_at))
   return uid,wid
  def get_user_by_email(self,email):
@@ -56,17 +123,75 @@ class SQLiteTaskStore:
  def get_token_version(self,uid,wid):
   with self._connect() as c:r=c.execute("SELECT u.token_version FROM users u JOIN workspaces w ON w.owner_user_id=u.user_id WHERE u.user_id=? AND w.workspace_id=?",(str(uid),str(wid))).fetchone()
   return None if r is None else int(r["token_version"])
+ def get_account_identity(self,uid,wid):
+  with self._connect() as c:r=c.execute("SELECT u.email,u.email_verified FROM users u JOIN workspaces w ON w.owner_user_id=u.user_id WHERE u.user_id=? AND w.workspace_id=?",(str(uid),str(wid))).fetchone()
+  return None if r is None else {"email":r["email"],"email_verified":bool(r["email_verified"])}
+ def set_account_email(self,uid,wid,email):
+  with self._connect() as c:
+   cur=c.execute("UPDATE users SET email=?,email_verified=0 WHERE user_id=? AND EXISTS(SELECT 1 FROM workspaces WHERE owner_user_id=? AND workspace_id=?)",(email.strip().lower(),str(uid),str(uid),str(wid)))
+   if cur.rowcount:
+    now=datetime.now(timezone.utc).isoformat()
+    c.execute("UPDATE email_verification_tokens SET revoked_at=? WHERE user_id=? AND used_at IS NULL AND revoked_at IS NULL",(now,str(uid)))
+   return cur.rowcount==1
+ def issue_email_verification(self,uid,wid,email,token_hash,created_at,expires_at,cooldown_seconds=60):
+  with self._connect() as c:
+   c.execute("BEGIN IMMEDIATE")
+   account=c.execute("SELECT email,email_verified FROM users WHERE user_id=? AND EXISTS(SELECT 1 FROM workspaces WHERE owner_user_id=? AND workspace_id=?)",(str(uid),str(uid),str(wid))).fetchone()
+   if account is None:return "missing"
+   if account["email_verified"]:return "verified"
+   if account["email"].strip().casefold()!=email.strip().casefold():return "mismatch"
+   recent=c.execute("SELECT created_at FROM email_verification_tokens WHERE user_id=? ORDER BY created_at DESC LIMIT 1",(str(uid),)).fetchone()
+   if recent:
+    try: age=(datetime.fromisoformat(created_at)-datetime.fromisoformat(recent["created_at"])).total_seconds()
+    except ValueError: age=cooldown_seconds
+    if age<cooldown_seconds:return "rate_limited"
+   c.execute("UPDATE email_verification_tokens SET revoked_at=? WHERE user_id=? AND used_at IS NULL AND revoked_at IS NULL",(created_at,str(uid)))
+   c.execute("INSERT INTO email_verification_tokens(token_id,user_id,email,token_hash,created_at,expires_at) VALUES(?,?,?,?,?,?)",(str(uuid4()),str(uid),email,token_hash,created_at,expires_at))
+   return "issued"
+ def consume_email_verification(self,uid,wid,token_hash,now):
+  with self._connect() as c:
+   c.execute("BEGIN IMMEDIATE")
+   row=c.execute("SELECT token_id,email,expires_at,used_at,revoked_at FROM email_verification_tokens WHERE token_hash=? AND user_id=?",(token_hash,str(uid))).fetchone()
+   if row is None:return "invalid"
+   if row["used_at"] is not None:return "used"
+   if row["revoked_at"] is not None:return "revoked"
+   if row["expires_at"]<=now:
+    c.execute("UPDATE email_verification_tokens SET revoked_at=? WHERE token_id=?",(now,row["token_id"]))
+    return "expired"
+   marked=c.execute("UPDATE email_verification_tokens SET used_at=? WHERE token_id=? AND used_at IS NULL AND revoked_at IS NULL AND expires_at>?",(now,row["token_id"],now))
+   if marked.rowcount!=1:
+    current=c.execute("SELECT used_at,revoked_at,expires_at FROM email_verification_tokens WHERE token_id=?",(row["token_id"],)).fetchone()
+    if current and current["used_at"] is not None:return "used"
+    if current and current["revoked_at"] is not None:return "revoked"
+    return "expired"
+   cur=c.execute("UPDATE users SET email_verified=1 WHERE user_id=? AND email=? AND EXISTS(SELECT 1 FROM workspaces WHERE owner_user_id=? AND workspace_id=?)",(str(uid),row["email"],str(uid),str(wid)))
+   if cur.rowcount!=1:
+    c.execute("UPDATE email_verification_tokens SET used_at=NULL,revoked_at=? WHERE token_id=?",(now,row["token_id"]))
+    return "mismatch"
+   return "verified"
  def revoke_user_tokens(self,uid,wid):
   with self._connect() as c:
    cur=c.execute("UPDATE users SET token_version=token_version+1 WHERE user_id=? AND EXISTS(SELECT 1 FROM workspaces WHERE owner_user_id=? AND workspace_id=?)",(str(uid),str(uid),str(wid)))
    if cur.rowcount==0:return None
    return int(c.execute("SELECT token_version FROM users WHERE user_id=?",(str(uid),)).fetchone()["token_version"])
- def create(self,task,owner_id,workspace_id):
+ def create(self,task,owner_id,workspace_id,monthly_task_quota=None):
   task=task.model_copy(update={"owner_id":owner_id,"workspace_id":workspace_id});p=task.model_dump_json()
+  period=task.created_at.astimezone(timezone.utc).strftime("%Y-%m")
   with self._connect() as c:
+   c.execute("BEGIN IMMEDIATE")
+   c.execute("INSERT INTO workspace_task_usage(workspace_id,period,task_count) VALUES(?,?,0) ON CONFLICT(workspace_id,period) DO NOTHING",(str(workspace_id),period))
+   if monthly_task_quota is None:
+    c.execute("UPDATE workspace_task_usage SET task_count=task_count+1 WHERE workspace_id=? AND period=?",(str(workspace_id),period))
+   else:
+    reserved=c.execute("UPDATE workspace_task_usage SET task_count=task_count+1 WHERE workspace_id=? AND period=? AND task_count<?",(str(workspace_id),period,monthly_task_quota))
+    if reserved.rowcount != 1: raise TaskQuotaExceeded("Monthly task creation quota reached")
    c.execute("INSERT INTO tasks(task_id,payload,created_at,owner_user_id,workspace_id) VALUES(?,?,?,?,?)",(str(task.task_id),p,task.created_at.isoformat(),str(owner_id),str(workspace_id)))
    c.execute("INSERT INTO task_events(task_id,event_type,payload,created_at) VALUES(?,?,?,?)",(str(task.task_id),"task.created",p,task.created_at.isoformat()))
   return task
+ def task_usage(self,workspace_id,period):
+  with self._connect() as c:
+   row=c.execute("SELECT task_count FROM workspace_task_usage WHERE workspace_id=? AND period=?",(str(workspace_id),period)).fetchone()
+  return int(row["task_count"]) if row else 0
  def get(self,tid,uid,wid):
   with self._connect() as c:r=c.execute("SELECT payload FROM tasks WHERE task_id=? AND owner_user_id=? AND workspace_id=?",(str(tid),str(uid),str(wid))).fetchone()
   if r is None:raise TaskNotFoundError(str(tid))
@@ -300,3 +425,129 @@ class SQLiteTaskStore:
   with self._connect() as c:
    cur=c.execute("DELETE FROM project_memory WHERE owner_user_id=? AND workspace_id=?",(str(uid),str(wid)))
    return cur.rowcount
+
+
+
+ def _redact_failure_text(self, value):
+  import re
+  text = str(value or "")
+  text = re.sub(
+   r'(?i)(Authorization\s*:\s*)(?:(?:Bearer|Basic)\s+)?[^\s,;]+(?:\s+[A-Za-z0-9._~+/=-]+)?',
+   lambda m: m.group(1) + '[REDACTED]',
+   text,
+  )
+  pattern = r"""(?i)(["']?(?:password|secret|token|api[_-]?key|private[_-]?key)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;}]+)"""
+  text = re.sub(pattern, lambda m: m.group(1) + '"[REDACTED]"', text)
+  text = re.sub(
+   r'(?i)\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+',
+   lambda m: m.group(1) + ' [REDACTED]',
+   text,
+  )
+  return text[:20000]
+
+ def record_failure(
+  self, stage, error, task_id=None, owner_id=None,
+  workspace_id=None, traceback_text=None, created_at=None
+ ):
+  """Persist a sanitized diagnostic failure."""
+  failure_id = uuid4()
+  error_type = type(error).__name__ if isinstance(error, BaseException) else "Error"
+  message = self._redact_failure_text(error)
+  trace = self._redact_failure_text(traceback_text) if traceback_text else None
+  timestamp = created_at or datetime.now(timezone.utc)
+  if isinstance(timestamp, datetime):
+   timestamp = timestamp.isoformat()
+
+  with self._connect() as c:
+   c.execute(
+    "INSERT INTO failure_logs(failure_id,task_id,owner_user_id,workspace_id,stage,error_type,error_message,traceback_text,created_at,status) VALUES(?,?,?,?,?,?,?,?,?,?)",
+    (
+     str(failure_id), str(task_id) if task_id else None,
+     str(owner_id) if owner_id else None,
+     str(workspace_id) if workspace_id else None,
+     self._redact_failure_text(stage)[:120],
+     error_type[:120], message, trace, str(timestamp), "open",
+    ),
+   )
+  return failure_id
+
+ def list_failures(self, owner_id, workspace_id, limit=50):
+  """List failures belonging only to the requested workspace."""
+  limit = max(1, min(int(limit), 200))
+  with self._connect() as c:
+   rows = c.execute(
+    "SELECT * FROM failure_logs WHERE owner_user_id=? AND workspace_id=? ORDER BY created_at DESC LIMIT ?",
+    (str(owner_id), str(workspace_id), limit),
+   ).fetchall()
+  return [dict(row) for row in rows]
+
+ def update_failure_status(self, failure_id, owner_id, workspace_id, status):
+  """Update a failure only inside its owning workspace."""
+  allowed = {"open", "investigating", "resolved", "ignored"}
+  if status not in allowed:
+   raise ValueError("Invalid failure status")
+  with self._connect() as c:
+   cur = c.execute(
+    "UPDATE failure_logs SET status=? WHERE failure_id=? AND owner_user_id=? AND workspace_id=?",
+    (status, str(failure_id), str(owner_id), str(workspace_id)),
+   )
+  return cur.rowcount == 1
+
+
+
+ def create_conversation(self,owner_id,workspace_id,title="New chat"):
+  now=datetime.now(timezone.utc).isoformat()
+  item={"conversation_id":str(uuid4()),"owner_user_id":str(owner_id),"workspace_id":str(workspace_id),"title":title.strip() or "New chat","created_at":now,"updated_at":now}
+  with self._connect() as c:
+   c.execute("INSERT INTO conversations(conversation_id,owner_user_id,workspace_id,title,created_at,updated_at) VALUES(?,?,?,?,?,?)",(item["conversation_id"],item["owner_user_id"],item["workspace_id"],item["title"],now,now))
+  return item
+
+ def get_conversation(self,conversation_id,owner_id,workspace_id):
+  with self._connect() as c:
+   row=c.execute("SELECT * FROM conversations WHERE conversation_id=? AND owner_user_id=? AND workspace_id=?",(str(conversation_id),str(owner_id),str(workspace_id))).fetchone()
+  return dict(row) if row else None
+
+ def list_conversations(self,owner_id,workspace_id,limit=50):
+  with self._connect() as c:
+   rows=c.execute("SELECT * FROM conversations WHERE owner_user_id=? AND workspace_id=? ORDER BY updated_at DESC LIMIT ?",(str(owner_id),str(workspace_id),int(limit))).fetchall()
+  return [dict(row) for row in rows]
+
+ def rename_conversation(self,conversation_id,owner_id,workspace_id,title):
+  now=datetime.now(timezone.utc).isoformat()
+  with self._connect() as c:
+   cur=c.execute("UPDATE conversations SET title=?,updated_at=? WHERE conversation_id=? AND owner_user_id=? AND workspace_id=?",(title.strip(),now,str(conversation_id),str(owner_id),str(workspace_id)))
+  return self.get_conversation(conversation_id,owner_id,workspace_id) if cur.rowcount else None
+
+ def delete_conversation(self,conversation_id,owner_id,workspace_id):
+  with self._connect() as c:
+   c.execute("DELETE FROM conversation_messages WHERE conversation_id=? AND owner_user_id=? AND workspace_id=?",(str(conversation_id),str(owner_id),str(workspace_id)))
+   cur=c.execute("DELETE FROM conversations WHERE conversation_id=? AND owner_user_id=? AND workspace_id=?",(str(conversation_id),str(owner_id),str(workspace_id)))
+  return cur.rowcount == 1
+
+ def add_conversation_message(self,conversation_id,owner_id,workspace_id,role,content,provider_id=None,model_id=None):
+  now=datetime.now(timezone.utc).isoformat()
+  message={"message_id":str(uuid4()),"conversation_id":str(conversation_id),"owner_user_id":str(owner_id),"workspace_id":str(workspace_id),"role":role,"content":content,"provider_id":provider_id,"model_id":model_id,"created_at":now}
+  with self._connect() as c:
+   exists=c.execute("SELECT title FROM conversations WHERE conversation_id=? AND owner_user_id=? AND workspace_id=?",(str(conversation_id),str(owner_id),str(workspace_id))).fetchone()
+   if exists is None:
+    return None
+   c.execute("INSERT INTO conversation_messages(message_id,conversation_id,owner_user_id,workspace_id,role,content,provider_id,model_id,created_at) VALUES(?,?,?,?,?,?,?,?,?)",(message["message_id"],message["conversation_id"],message["owner_user_id"],message["workspace_id"],role,content,provider_id,model_id,now))
+   title=exists["title"]
+   if role=="user" and title=="New chat":
+    title=content.strip().replace("\\n"," ")[:80] or "New chat"
+   c.execute("UPDATE conversations SET title=?,updated_at=? WHERE conversation_id=? AND owner_user_id=? AND workspace_id=?",(title,now,str(conversation_id),str(owner_id),str(workspace_id)))
+  return message
+
+ def list_conversation_messages(self,conversation_id,owner_id,workspace_id,limit=100):
+  with self._connect() as c:
+   rows=c.execute("SELECT message_id,conversation_id,role,content,provider_id,model_id,created_at FROM conversation_messages WHERE conversation_id=? AND owner_user_id=? AND workspace_id=? ORDER BY created_at DESC,message_id DESC LIMIT ?",(str(conversation_id),str(owner_id),str(workspace_id),int(limit))).fetchall()
+  return [dict(row) for row in reversed(rows)]
+
+
+class PostgresTaskStore(SQLiteTaskStore):
+ """PostgreSQL runtime implementation of the task/account store interface."""
+
+ def __init__(self, database_url: str):
+  if not database_url.startswith(("postgres://", "postgresql://", "postgresql+psycopg://")):
+   raise ValueError("PostgresTaskStore requires a PostgreSQL connection URL")
+  super().__init__(database_url)

@@ -46,4 +46,60 @@ def test_dashboard_has_keyboard_focus_and_live_status_accessibility():
     assert "prefers-reduced-motion: reduce" in html
     assert 'id="artifact-count" aria-live="polite"' in html
     assert 'id="detail-status" aria-live="polite"' in html
+    assert 'id="sidebar-toggle"' in html
+    assert 'id="sidebar-backdrop"' in html
+    assert "@media(max-width:760px)" in html
+    assert 'body.sidebar-open .app-sidebar {transform:translateX(0)}' in html
+    assert 'aria-expanded", String(opening)' in html
+
+
+def test_dashboard_exposes_functional_workspace_views_and_honest_project_scope():
+    with TestClient(app) as client:
+        html = client.get("/").text
+    for panel in (
+        "chat-panel", "chat-history-panel", "projects-panel", "new-task-panel",
+        "task-history-panel", "task-detail-panel", "files-panel", "approvals-panel",
+        "memory-settings-panel", "provider-settings-panel", "connectors-panel", "failure-panel",
+    ):
+        assert f'id="{panel}"' in html
+    assert 'data-target="projects-panel"' in html
+    assert 'api("/memory?limit=100")' in html
+    assert 'api("/conversations/" + encodeURIComponent(id), {method:"PATCH"' in html
+    assert 'api("/conversations/" + encodeURIComponent(id), {method:"DELETE"' in html
+    assert 'pending.textContent = "TIGER AI is responding…"' in html
+    assert "Dedicated project records and project task grouping are not available yet." in html
     assert 'for="artifact-file"' in html
+
+
+def test_dashboard_has_mobile_cloud_sections_connected_to_authenticated_endpoints():
+    with TestClient(app) as client:
+        html = client.get("/").text
+    expected = {
+        "Cloud Overview": "/cloud/overview",
+        "Infrastructure": "/cloud/infrastructure",
+        "Services": "/cloud/services",
+        "AI Models": "/cloud/models/status",
+        "Compute": "/cloud/infrastructure",
+        "Databases": "/cloud/database/status",
+        "Storage": "/cloud/storage/status",
+        "Deployments": "/cloud/models/deployments",
+        "Workers & Queues": "/cloud/gpu/workers",
+        "Networking": "/cloud/networking",
+        "Monitoring": "/cloud/monitoring",
+        "Security": "/cloud/security",
+        "Usage & Limits": "/cloud/usage",
+        "Cloud Settings": "/cloud/settings",
+    }
+    for label, path in expected.items():
+        assert label in html
+        assert f'data-cloud-path="{path}"' in html
+    assert 'id="cloud-view-data"' in html
+    assert 'api(path)' in html
+    assert '$("cloud-view-data").textContent = JSON.stringify(result, null, 2)' in html
+    assert 'function openCloudRoute(path, updateAddress = false)' in html
+    assert 'if (!cloudAccess) return false' in html
+    assert 'api("/auth/me")' in html
+    assert 'class="cloud-nav hidden"' in html
+    assert 'window.addEventListener("hashchange"' in html
+    assert 'if (token && location.hash) openCloudRoute(location.hash.slice(1))' in html
+    assert 'api("/settings/general")' in html

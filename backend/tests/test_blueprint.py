@@ -17,7 +17,7 @@ def test_project_blueprint_exposes_all_phases_and_current_work():
         "phase_4", "phase_5", "phase_6", "phase_7",
     ]
     assert blueprint["phases"][0]["status"] == "completed"
-    assert blueprint["phases"][1]["status"] == "in_progress"
+    assert blueprint["phases"][1]["status"] == "completed"
     assert blueprint["phases"][2]["status"] == "in_progress"
     assert blueprint["next_required_work"]
 
