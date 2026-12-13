@@ -143,7 +143,7 @@ def export_skinned_glb(path, vertices, indices, joints, weights,
     # Small rotation about local Z, quaternion order x,y,z,w.
     angles = np.asarray([0.0, 0.35, 0.0], dtype=np.float32)
     rotations = np.stack([
-        np.zeros(3, dtype=np.float32).tolist() +
+        np.zeros(2, dtype=np.float32).tolist() +
         [float(np.sin(a/2)), float(np.cos(a/2))]
         for a in angles
     ]).astype(np.float32)
