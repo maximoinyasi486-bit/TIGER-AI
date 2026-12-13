@@ -39,4 +39,5 @@ jobs:
             tools/tiger_3d_engine/test_engine_v4_1_v10.py
             tools/tiger_3d_engine/skinning_glb_v6.py
             tools/tiger_3d_engine/test_skinning_glb_v6.py
+            assets/engine/TIGER_V6_Skinned_Test.glb
           if-no-files-found: warn
