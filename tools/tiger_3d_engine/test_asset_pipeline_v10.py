@@ -25,10 +25,10 @@ def make_mesh(n=16):
 
 
 def run():
-    with tempfile.TemporaryDirectory() as td:
-        report=build_asset_bundle(make_mesh(),td,preset="painted_metal",
-                                  texture_size=64,seed=31,
-                                  lod_ratios=(1.0,0.5,0.25))
+    output=Path("assets/engine/v10_lod_bundle")
+    report=build_asset_bundle(make_mesh(),output,preset="painted_metal",
+                              texture_size=64,seed=31,
+                              lod_ratios=(1.0,0.5,0.25))
         assert report["status"]=="GENERATED_AND_VALIDATED"
         assert len(report["lod_levels"])==3
         assert report["lod_levels"][0]["triangles"]==512
