@@ -1,0 +1,34 @@
+name: TIGER 3D Engine V4.1-V10 Builder
+
+on:
+  push:
+    branches:
+      - development/tiger-3d-engine-v10
+  pull_request:
+    paths:
+      - "tools/tiger_3d_engine/**"
+      - ".github/workflows/tiger-3d-engine-v10.yml"
+  workflow_dispatch:
+
+jobs:
+  engine-foundation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install lightweight engine dependencies
+        run: python -m pip install --upgrade pip numpy pillow
+      - name: Build and test V4.1-V10 foundations
+        run: python tools/tiger_3d_engine/build_tiger_engine_v10.py
+      - name: Upload build evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tiger-3d-engine-v10-report
+          path: |
+            tools/tiger_3d_engine/V10_BUILD_REPORT.json
+            tools/tiger_3d_engine/engine_v4_1_v10.py
+            tools/tiger_3d_engine/test_engine_v4_1_v10.py
+          if-no-files-found: warn
