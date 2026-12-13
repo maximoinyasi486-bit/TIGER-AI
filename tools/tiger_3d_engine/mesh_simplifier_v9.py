@@ -27,6 +27,12 @@ def _cluster_candidate(vertices, faces, cell_size, uv=None):
         canonical = np.sort(mapped,axis=1)
         _, first = np.unique(canonical,axis=0,return_index=True)
         mapped = mapped[np.sort(first)]
+    if not len(mapped):
+        return {"vertices":np.empty((0,3),dtype=np.float32),
+                "indices":np.empty((0,),dtype=np.uint32)}
+    used, compact = np.unique(mapped,return_inverse=True)
+    mapped = compact.reshape(-1,3)
+    out_v = out_v[used]
     out = {"vertices":out_v.astype(np.float32),
            "indices":mapped.astype(np.uint32).reshape(-1)}
     if uv is not None:
@@ -34,9 +40,17 @@ def _cluster_candidate(vertices, faces, cell_size, uv=None):
         out_uv=np.zeros((len(unique),2),dtype=np.float64)
         np.add.at(out_uv,inverse,source_uv)
         out_uv/=counts[:,None]
-        out["uv"]=out_uv.astype(np.float32)
-    if "material" in {}:
-        pass
+        out["uv"]=out_uv[used].astype(np.float32)
+    normals=np.zeros_like(out_v)
+    for tri in mapped:
+        a,b,c=out_v[tri]
+        normal=np.cross(b-a,c-a)
+        normals[tri]+=normal
+    lengths=np.linalg.norm(normals,axis=1)
+    if np.any(lengths<1e-12):
+        raise ValueError("simplification produced isolated or degenerate vertices")
+    normals/=lengths[:,None]
+    out["normals"]=normals.astype(np.float32)
     return out
 
 
