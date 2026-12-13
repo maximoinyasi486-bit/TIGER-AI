@@ -1,0 +1,60 @@
+{
+  "engine": "TIGER 3D ENGINE",
+  "target": "V10",
+  "started": "2026-12-13 14:33:42",
+  "tests": [
+    {
+      "name": "V3.1",
+      "status": "PASS",
+      "exit_code": 0,
+      "file": "tools/tiger_3d_engine/test_engine_v3.py"
+    },
+    {
+      "name": "V3.2",
+      "status": "PASS",
+      "exit_code": 0,
+      "file": "tools/tiger_3d_engine/test_v3_2.py"
+    },
+    {
+      "name": "V4 Geometry",
+      "status": "PASS",
+      "exit_code": 0,
+      "file": "tools/tiger_3d_engine/test_geometry_v4.py"
+    },
+    {
+      "name": "V4 GLB Export",
+      "status": "PASS",
+      "exit_code": 0,
+      "file": "tools/tiger_3d_engine/test_engine_v4.py"
+    },
+    {
+      "name": "V4.1 Geometry",
+      "status": "MISSING",
+      "file": "tools/tiger_3d_engine/test_geometry_v4_1.py"
+    },
+    {
+      "name": "V4.1 GLB Export",
+      "status": "MISSING",
+      "file": "tools/tiger_3d_engine/test_engine_v4_1.py"
+    }
+  ],
+  "versions": {
+    "V1": "FILES PRESENT; TEST STATUS REPORTED SEPARATELY",
+    "V2": "FILES PRESENT; TEST STATUS REPORTED SEPARATELY",
+    "V3.1": "FILES PRESENT; TEST STATUS REPORTED SEPARATELY",
+    "V3.2": "FILES PRESENT; TEST STATUS REPORTED SEPARATELY",
+    "V4": "FILES PRESENT; TEST STATUS REPORTED SEPARATELY",
+    "V4.1": "NOT VERIFIED",
+    "V5": "NOT VERIFIED",
+    "V6": "NOT VERIFIED",
+    "V7": "NOT VERIFIED",
+    "V8": "NOT VERIFIED",
+    "V9": "NOT VERIFIED",
+    "V10": "NOT VERIFIED"
+  },
+  "overall": "INCOMPLETE",
+  "finished": "2026-12-13 14:33:43",
+  "passed": 4,
+  "failed": 0,
+  "missing": 2
+}
