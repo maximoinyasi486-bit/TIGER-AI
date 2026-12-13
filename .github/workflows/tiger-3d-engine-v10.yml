@@ -50,6 +50,10 @@ jobs:
           cp assets/engine/TIGER_V8_City_Test.glb tools/tiger_3d_engine/godot_v6_fixture/
           "$GODOT_BIN" --headless --editor --path tools/tiger_3d_engine/godot_v6_fixture --import --quit
           "$GODOT_BIN" --headless --path tools/tiger_3d_engine/godot_v6_fixture --script res://validate_city_v8.gd
+          mkdir -p tools/tiger_3d_engine/godot_v6_fixture/v10_lod_bundle
+          cp assets/engine/v10_lod_bundle/*.glb tools/tiger_3d_engine/godot_v6_fixture/v10_lod_bundle/
+          "$GODOT_BIN" --headless --editor --path tools/tiger_3d_engine/godot_v6_fixture --import --quit
+          "$GODOT_BIN" --headless --path tools/tiger_3d_engine/godot_v6_fixture --script res://validate_lod_v10.gd
       - name: Upload build evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -71,7 +75,10 @@ jobs:
             tools/tiger_3d_engine/test_asset_pipeline_v10.py
             assets/engine/TIGER_V6_Skinned_Test.glb
             assets/engine/TIGER_V8_City_Test.glb
+            assets/engine/v10_lod_bundle/
             tools/tiger_3d_engine/godot_v6_fixture/project.godot
             tools/tiger_3d_engine/godot_v6_fixture/validate_v6.gd
             tools/tiger_3d_engine/godot_v6_fixture/validate_city_v8.gd
+            tools/tiger_3d_engine/godot_v6_fixture/lod_group_v10.gd
+            tools/tiger_3d_engine/godot_v6_fixture/validate_lod_v10.gd
           if-no-files-found: warn
