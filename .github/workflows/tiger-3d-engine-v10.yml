@@ -22,7 +22,9 @@ jobs:
         run: python -m pip install --upgrade pip numpy pillow
       - name: Build and test V4.1-V10 foundations
         run: python tools/tiger_3d_engine/build_tiger_engine_v10.py
-      - name: Test V5 procedural PBR texture generation\n        run: python tools/tiger_3d_engine/test_pbr_texture_v5.py\n      - name: Upload build evidence
+      - name: Test V5 procedural PBR texture generation
+        run: python tools/tiger_3d_engine/test_pbr_texture_v5.py
+      - name: Upload build evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
