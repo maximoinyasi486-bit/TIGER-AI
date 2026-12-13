@@ -1,9 +1,9 @@
 """V8 procedural city geometry regression tests."""
 import sys
 from pathlib import Path
-import numpy as np
+import numpy as np\nimport tempfile
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from procedural_city_v8 import generate_procedural_city, validate_city
+from procedural_city_v8 import generate_procedural_city, validate_city, export_city_glb
 
 
 def run():
@@ -39,6 +39,14 @@ def run():
     else:
         raise AssertionError("invalid road/block ratio accepted")
     print("V8 PARAMETER VALIDATION: PASS")
+
+    with tempfile.TemporaryDirectory() as td:
+        glb = Path(td) / "TIGER_V8_City_Test.glb"
+        exported = export_city_glb(city, glb)
+        assert exported["meshes"] == 57
+        assert exported["materials"] == 2
+        assert glb.read_bytes()[:4] == b"glTF"
+    print("V8 REAL GLB CITY SCENE EXPORT: PASS")
 
 
 if __name__ == "__main__":
