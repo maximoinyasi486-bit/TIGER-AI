@@ -1,9 +1,12 @@
 """V9 real static mesh simplification tests."""
 import sys
 from pathlib import Path
-import numpy as np\nimport tempfile
+import numpy as np
+import tempfile
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from mesh_simplifier_v9 import simplify_mesh\nfrom engine_v3_2 import Tiger3DEngineV3\nfrom engine_v4_1_v10 import verify_glb
+from mesh_simplifier_v9 import simplify_mesh
+from engine_v3_2 import Tiger3DEngineV3
+from engine_v4_1_v10 import verify_glb
 
 
 def make_grid(n=20):
