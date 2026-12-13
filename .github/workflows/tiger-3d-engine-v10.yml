@@ -46,6 +46,7 @@ jobs:
           echo "GODOT_BIN=$PWD/Godot_v4.4.1-stable_linux.x86_64" >> "$GITHUB_ENV"
       - name: Import and validate V6 GLB in Godot 4.4.1
         run: |
+          set -e
           cp assets/engine/TIGER_V6_Skinned_Test.glb tools/tiger_3d_engine/godot_v6_fixture/
           "$GODOT_BIN" --headless --editor --path tools/tiger_3d_engine/godot_v6_fixture --import --quit
           "$GODOT_BIN" --headless --path tools/tiger_3d_engine/godot_v6_fixture --script res://validate_v6.gd
