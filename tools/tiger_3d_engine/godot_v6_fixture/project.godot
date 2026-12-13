@@ -1,0 +1,9 @@
+; Minimal Godot project used to import and inspect the V6 GLB fixture.
+config_version=5
+
+[application]
+config/name="TIGER V6 GLB Import Validation"
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
