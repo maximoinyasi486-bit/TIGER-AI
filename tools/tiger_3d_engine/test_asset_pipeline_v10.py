@@ -33,7 +33,7 @@ def run():
     assert report["lod_levels"][0]["triangles"]==512
     assert report["lod_levels"][1]["triangles"]<512
     assert report["lod_levels"][2]["triangles"]<512
-    assert report["runtime_lod_switching"]=="NOT_IMPLEMENTED"
+    assert report["runtime_lod_switching"]=="GODOT_VISIBILITY_RANGE_HELPER_CI_VERIFIED"
     for level in report["lod_levels"]:
         assert (output/level["path"]).is_file()
         assert level["pbr_validation"]["valid"]
