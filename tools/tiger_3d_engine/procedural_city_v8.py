@@ -88,6 +88,68 @@ def generate_procedural_city(rows=3, columns=3, block_size=24.0,
     }
 
 
+def _flat_mesh(vertices, faces, name, material):
+    """Expand triangles for reliable flat normals and valid GLB vertex attributes."""
+    source = np.asarray(vertices, dtype=np.float32)
+    triangles = np.asarray(faces, dtype=np.uint32).reshape(-1,3)
+    expanded, normals, uvs, indices = [], [], [], []
+    center = source.mean(axis=0)
+    for tri in triangles:
+        points = source[tri].copy()
+        normal = np.cross(points[1]-points[0], points[2]-points[0])
+        length = float(np.linalg.norm(normal))
+        if length < 1e-10:
+            raise ValueError("degenerate city triangle")
+        normal /= length
+        # Building faces point away from the prism center. Roads are oriented +Y.
+        if material == 1 and float(np.dot(normal, points.mean(axis=0)-center)) < 0:
+            points[[1,2]] = points[[2,1]]
+            normal = -normal
+        if material == 0 and normal[1] < 0:
+            points[[1,2]] = points[[2,1]]
+            normal = -normal
+        base = len(expanded)
+        expanded.extend(points.tolist())
+        normals.extend([normal.tolist()]*3)
+        uvs.extend([[0,0],[1,0],[1,1]])
+        indices.extend([base,base+1,base+2])
+    return {"name":name,"vertices":np.asarray(expanded,dtype=np.float32),
+            "normals":np.asarray(normals,dtype=np.float32),
+            "uv":np.asarray(uvs,dtype=np.float32),
+            "indices":np.asarray(indices,dtype=np.uint32),
+            "material":material}
+
+
+def export_city_glb(city, path):
+    """Export the generated road/building geometry as an ordinary GLB scene."""
+    validate_city(city)
+    meshes = []
+    for i, road in enumerate(city["roads"]):
+        x0,x1,z0,z1 = road["x0"],road["x1"],road["z0"],road["z1"]
+        vertices = [[x0,0.02,z0],[x1,0.02,z0],
+                    [x1,0.02,z1],[x0,0.02,z1]]
+        faces = [[0,2,1],[0,3,2]]
+        meshes.append(_flat_mesh(vertices,faces,"TIGER_Road_%03d"%i,0))
+    for building in city["buildings"]:
+        meshes.append(_flat_mesh(building["vertices"],building["indices"],
+                                 building["name"],1))
+    materials = [
+        {"name":"TIGER_Asphalt","pbrMetallicRoughness":{
+            "baseColorFactor":[0.12,0.13,0.14,1.0],
+            "metallicFactor":0.0,"roughnessFactor":0.92}},
+        {"name":"TIGER_Building_Concrete","pbrMetallicRoughness":{
+            "baseColorFactor":[0.58,0.60,0.62,1.0],
+            "metallicFactor":0.05,"roughnessFactor":0.78}}
+    ]
+    from engine_v3_2 import Tiger3DEngineV3
+    from engine_v4_1_v10 import verify_glb
+    Tiger3DEngineV3().export(path,meshes,materials)
+    info = verify_glb(path)
+    if info["meshes"] != len(meshes) or info["materials"] != 2:
+        raise ValueError("city GLB export count mismatch")
+    return info
+
+
 def validate_city(city):
     if city.get("schema") != "tiger-city-v8":
         raise ValueError("unsupported city schema")
