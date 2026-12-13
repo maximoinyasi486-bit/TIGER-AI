@@ -33,12 +33,12 @@ jobs:
           wget -q https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip
           unzip -q Godot_v4.4.1-stable_linux.x86_64.zip
           chmod +x Godot_v4.4.1-stable_linux.x86_64
-          echo "$PWD/Godot_v4.4.1-stable_linux.x86_64" >> "$GITHUB_PATH"
+          echo "GODOT_BIN=$PWD/Godot_v4.4.1-stable_linux.x86_64" >> "$GITHUB_ENV"
       - name: Import and validate V6 GLB in Godot 4.4.1
         run: |
           cp assets/engine/TIGER_V6_Skinned_Test.glb tools/tiger_3d_engine/godot_v6_fixture/
-          godot --headless --editor --path tools/tiger_3d_engine/godot_v6_fixture --import --quit
-          godot --headless --path tools/tiger_3d_engine/godot_v6_fixture --script res://validate_v6.gd
+          "$GODOT_BIN" --headless --editor --path tools/tiger_3d_engine/godot_v6_fixture --import --quit
+          "$GODOT_BIN" --headless --path tools/tiger_3d_engine/godot_v6_fixture --script res://validate_v6.gd
       - name: Upload build evidence
         if: always()
         uses: actions/upload-artifact@v4
