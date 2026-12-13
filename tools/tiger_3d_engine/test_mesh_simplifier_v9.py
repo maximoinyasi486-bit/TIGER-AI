@@ -52,7 +52,9 @@ def run():
 
     with tempfile.TemporaryDirectory() as td:
         glb=Path(td)/"TIGER_V9_LOD_Test.glb"
-        Tiger3DEngineV3().export(glb,[reduced],[{
+        export_mesh=dict(reduced)
+        export_mesh["material"]=0
+        Tiger3DEngineV3().export(glb,[export_mesh],[{
             "name":"V9_LOD_Test","pbrMetallicRoughness":{
                 "baseColorFactor":[0.5,0.5,0.5,1.0]}}])
         info=verify_glb(glb)
