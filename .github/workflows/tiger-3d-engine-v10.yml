@@ -45,6 +45,9 @@ jobs:
           cp assets/engine/TIGER_V6_Skinned_Test.glb tools/tiger_3d_engine/godot_v6_fixture/
           "$GODOT_BIN" --headless --editor --path tools/tiger_3d_engine/godot_v6_fixture --import --quit
           "$GODOT_BIN" --headless --path tools/tiger_3d_engine/godot_v6_fixture --script res://validate_v6.gd
+          cp assets/engine/TIGER_V8_City_Test.glb tools/tiger_3d_engine/godot_v6_fixture/
+          "$GODOT_BIN" --headless --editor --path tools/tiger_3d_engine/godot_v6_fixture --import --quit
+          "$GODOT_BIN" --headless --path tools/tiger_3d_engine/godot_v6_fixture --script res://validate_city_v8.gd
       - name: Upload build evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -63,6 +66,8 @@ jobs:
             tools/tiger_3d_engine/mesh_simplifier_v9.py
             tools/tiger_3d_engine/test_mesh_simplifier_v9.py
             assets/engine/TIGER_V6_Skinned_Test.glb
+            assets/engine/TIGER_V8_City_Test.glb
             tools/tiger_3d_engine/godot_v6_fixture/project.godot
             tools/tiger_3d_engine/godot_v6_fixture/validate_v6.gd
+            tools/tiger_3d_engine/godot_v6_fixture/validate_city_v8.gd
           if-no-files-found: warn
