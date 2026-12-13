@@ -44,6 +44,9 @@ def run():
     with tempfile.TemporaryDirectory() as td:
         glb = Path(td) / "TIGER_V8_City_Test.glb"
         exported = export_city_glb(city, glb)
+        evidence=Path("assets/engine/TIGER_V8_City_Test.glb")
+        evidence.parent.mkdir(parents=True,exist_ok=True)
+        evidence.write_bytes(glb.read_bytes())
         assert exported["meshes"] == 57
         assert exported["materials"] == 2
         assert glb.read_bytes()[:4] == b"glTF"
