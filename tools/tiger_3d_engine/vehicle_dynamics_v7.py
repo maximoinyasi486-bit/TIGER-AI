@@ -133,11 +133,12 @@ def step_vehicle(state, throttle, brake, steering, dt,
     height = params.cg_height
     front_transfer = -params.mass * ax * height / (params.wheelbase * 2.0)
     side_transfer = -params.mass * ay * height / (params.track_width * 2.0)
-    static = params.mass * 9.81 / 4.0
-    loads = [static + front_transfer + side_transfer,
-             static + front_transfer - side_transfer,
-             static - front_transfer + side_transfer,
-             static - front_transfer - side_transfer]
+    front_static = params.mass * 9.81 * lr / params.wheelbase / 2.0
+    rear_static = params.mass * 9.81 * lf / params.wheelbase / 2.0
+    loads = [front_static + front_transfer + side_transfer,
+             front_static + front_transfer - side_transfer,
+             rear_static - front_transfer + side_transfer,
+             rear_static - front_transfer - side_transfer]
     old_pos = list(state["suspension_position"])
     old_vel = list(state["suspension_velocity"])
     suspension_pos, suspension_vel = [], []
