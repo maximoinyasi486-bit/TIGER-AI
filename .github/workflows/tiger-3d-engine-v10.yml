@@ -26,6 +26,8 @@ jobs:
         run: python tools/tiger_3d_engine/test_pbr_texture_v5.py
       - name: Test V5 embedded PBR GLB integration
         run: python tools/tiger_3d_engine/test_pbr_glb_v5.py
+      - name: Test V6 skinned GLB export
+        run: python tools/tiger_3d_engine/test_skinning_glb_v6.py
       - name: Upload build evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -35,4 +37,6 @@ jobs:
             tools/tiger_3d_engine/V10_BUILD_REPORT.json
             tools/tiger_3d_engine/engine_v4_1_v10.py
             tools/tiger_3d_engine/test_engine_v4_1_v10.py
+            tools/tiger_3d_engine/skinning_glb_v6.py
+            tools/tiger_3d_engine/test_skinning_glb_v6.py
           if-no-files-found: warn
